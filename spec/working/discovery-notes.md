@@ -287,3 +287,5 @@ Nothing here is assumed; anything not stated by the user lives under OPEN.
   - Prototype v3 (same link): at the Damage phase every striker swings its spear onto its target and lunges (~9 px, 140 ms out, short hold, ~340 ms back), all at once; impact spark at the contact point (amber = damage, grey = stopped at 0); damaged hoplites recoil; health ticks down with a pop at impact; strikes stopped at 0 make the shield rim flash (clang); Reveal fades the strike arrows in; Fallen hoplites fade and a cross draws in; "Replay the combat" button; no motion under prefers-reduced-motion. Awaiting user verdict.
   - Health numbers are drawn above strikes with a background-colour outline (fixed spot sits on a neighbour's strike line, so it must layer on top).
 - Q32 ASKED: does the jab animation feel right (then screens question, then draft).
+- DECIDED (Q32): "It's fine for now." -> spear-jab strike animation as in prototype v3 is accepted for v1 (tweaks later).
+- Q33 ASKED: v1 screens and extras (home, setup, game screen contents, game over, settings; sound, undo, save/resume, resign, move history, game-record export).
