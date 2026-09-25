@@ -14,3 +14,7 @@
     clippy::unimplemented,
     clippy::unreachable
 )]
+
+mod hex;
+
+pub use hex::{Dir, Facing, Group, Slot};

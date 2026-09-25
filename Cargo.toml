@@ -12,6 +12,8 @@ unsafe_code = "deny"
 
 [workspace.lints.clippy]
 pedantic = { level = "warn", priority = -1 }
+# Pure getters and constructors are everywhere; marking each #[must_use] adds noise, not safety.
+must_use_candidate = "allow"
 
 [profile.dev]
 opt-level = 1
