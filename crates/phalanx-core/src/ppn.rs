@@ -335,6 +335,7 @@ mod laws {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::testing::arb_state;
 
     const CANONICAL: [&str; 5] = [
         "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4",
@@ -343,32 +344,6 @@ mod laws {
         "A E 7 0-0 = D annihilation",
         "S E 120 4-4 AHe5N4 SHh8S4 SHi9S4 = S round-limit",
     ];
-
-    prop_compose! {
-        /// A valid position in phase M or C under the default ruleset: 1 to 6 pieces a side on
-        /// distinct tiles, any facings and health, any turn, points below the target.
-        fn arb_state()(
-            tiles in proptest::collection::btree_set(0u8..61, 2..=12),
-            split_seed in any::<usize>(),
-            looks in proptest::collection::vec((0u8..6, 1u8..=4), 12),
-            turn in 1u16..=120,
-            points in (0u8..5, 0u8..5),
-            combat in any::<bool>(),
-        ) -> State {
-            let tiles: Vec<u8> = tiles.into_iter().collect();
-            let n = tiles.len();
-            let (lo, hi) = (n.saturating_sub(6).max(1), 6.min(n - 1));
-            let split = lo + split_seed % (hi - lo + 1);
-            let board = Ruleset::default().board().clone();
-            let mut armies = [List::new(), List::new()];
-            for (i, &index) in tiles.iter().enumerate() {
-                let (facing, health) = looks[i];
-                let piece = Piece { tile: board.tile_at(index).unwrap(), facing: Facing::new(facing), health, kind: Kind::Hoplite };
-                assert!(armies[usize::from(i >= split)].push(piece));
-            }
-            State { armies, points: [points.0, points.1], turn, phase: if combat { Phase::Combat } else { Phase::Move } }
-        }
-    }
 
     proptest! {
         #[test]

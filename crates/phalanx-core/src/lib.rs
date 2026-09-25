@@ -26,6 +26,8 @@ mod ppn;
 mod ruleset;
 mod state;
 mod symmetry;
+#[cfg(test)]
+mod testing;
 mod turn;
 
 pub use action::{Action, ActionError, LegalActions};

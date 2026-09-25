@@ -531,3 +531,45 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod laws {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::testing::arb_state;
+
+    /// Every absolute index on the default board: 61 tiles × 42.
+    const INDICES: u16 = 61 * PER_TILE;
+
+    proptest! {
+        #[test]
+        fn apply_accepts_exactly_the_legal_actions(s in arb_state()) {
+            let rules = Ruleset::default();
+            let legal: Vec<u16> = rules.legal_actions(&s).map(Action::index).collect();
+            prop_assert!(legal.windows(2).all(|w| w[0] < w[1]), "indices strictly increase");
+            prop_assert_eq!(legal.is_empty(), s.phase() != Phase::Move, "a side with a piece can always act");
+            for i in 0..INDICES {
+                let a = Action::from_index(rules.board(), i).unwrap();
+                prop_assert_eq!(rules.apply_action(&s, a).is_ok(), legal.binary_search(&i).is_ok(), "{}", rules.show(&a));
+            }
+        }
+
+        #[test]
+        fn apply_commutes_with_every_symmetry(s in arb_state()) {
+            let rules = Ruleset::default();
+            let board = rules.board();
+            for g in Sym::ALL {
+                let image = s.map(g, board);
+                for i in 0..INDICES {
+                    let a = Action::from_index(board, i).unwrap();
+                    prop_assert_eq!(
+                        rules.apply_action(&image, a.map(g, board)),
+                        rules.apply_action(&s, a).map(|next| next.map(g, board)),
+                        "{:?} {}", g, rules.show(&a)
+                    );
+                }
+            }
+        }
+    }
+}
