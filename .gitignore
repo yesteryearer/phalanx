@@ -9,3 +9,6 @@ pkg/
 .venv/
 __pycache__/
 *.pyc
+
+# Drafted slices waiting to be compiled (local only)
+.pending/

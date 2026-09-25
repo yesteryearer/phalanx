@@ -352,7 +352,7 @@ From S4 onward, every slice that introduces a value type also adds its `Symmetri
 - Law: equivariance, where a mirror swaps `left` and `right`.
 
 **S13: Assignments** (5.4 notation), plus `Symmetric`.
-- Red: `A: g6>f6` parses. `S: c6>c5 e5>e4` is canonical and its reverse is NotCanonical. `A: g6>f6 g6>g7` is Duplicate. `A:` alone is Expected("striker"), and `A: g6f6` is Expected(">").
+- Red: `A: g6>f6` parses. `S: e5>e4 c6>c5` is canonical, because canonical tile order runs by rank first and e5 (rank 5) comes before c6 (rank 6). Its reverse is NotCanonical. (Corrected on 2026-09-26: the first version had this backwards.) `A: g6>f6 g6>g7` is Duplicate. `A:` alone is Expected("striker"), and `A: g6f6` is Expected(">").
 - An empty assignment is expressed by leaving it out of the container: an empty TSV column or no bracket in a record.
 
 **S14: `resolve_combat`,** plus `Symmetric` for the report.
