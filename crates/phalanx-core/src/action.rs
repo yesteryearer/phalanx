@@ -7,7 +7,7 @@ use crate::cursor::Cursor;
 use crate::hex::{Dir, Facing};
 use crate::notation::{Notation, ParseError, ParseErrorKind};
 use crate::ruleset::Ruleset;
-use crate::state::{Kind, Phase, Side, State};
+use crate::state::{Kind, Phase, Piece, Side, State};
 use crate::symmetry::{Sym, Symmetric};
 
 /// What a side does on its turn.
@@ -284,6 +284,144 @@ mod legal_tests {
         assert!(listed(&rules, combat).is_empty());
         assert!(listed(&rules, "A E 11 5-0 AHe5N4 SHi9S4 = A centre").is_empty());
         assert!(listed(&rules, "A E 7 0-0 = D annihilation").is_empty());
+    }
+}
+
+/// Why an action was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionError {
+    /// The position does not await an action.
+    WrongPhase,
+    /// The side to act has no piece on the action's tile.
+    NoPiece,
+    /// Not a step into an empty front tile on the board.
+    IllegalStep,
+    /// A facing the rules do not allow here.
+    IllegalFacing,
+}
+
+impl Ruleset {
+    /// Plays `action` for the side to act (spec 3.6) and returns the position with its combat pending.
+    ///
+    /// # Errors
+    /// Why the action is not legal in `state`.
+    pub fn apply_action(&self, state: &State, action: Action) -> Result<State, ActionError> {
+        if state.phase() != Phase::Move {
+            return Err(ActionError::WrongPhase);
+        }
+        let side = state.to_act();
+        let army = state.pieces(side);
+        let i = army
+            .binary_search_by_key(&action.piece(), |p| p.tile)
+            .map_err(|_| ActionError::NoPiece)?;
+        let piece = army[i];
+        let (slot, to) = match action {
+            Action::Turn { tile, .. } => (0, tile),
+            Action::Step { from, dir, .. } => {
+                let to = self.board().neighbour(from, dir).ok_or(ActionError::IllegalStep)?;
+                if state.piece_at(to).is_some() {
+                    return Err(ActionError::IllegalStep);
+                }
+                (1 + dir.index(), to)
+            }
+        };
+        let table = match piece.kind {
+            Kind::Hoplite => &HOPLITE[usize::from(piece.facing.index())],
+        };
+        let mut allowed = table.iter().filter(|(s, _)| *s == slot).peekable();
+        if allowed.peek().is_none() {
+            return Err(ActionError::IllegalStep);
+        }
+        if !allowed.any(|&(_, f)| f == action.facing()) {
+            return Err(ActionError::IllegalFacing);
+        }
+        let mut next = *state;
+        let army = next.armies[side.index()].as_mut_slice();
+        army[i] = Piece { tile: to, facing: action.facing(), ..piece };
+        army.sort_unstable_by_key(|p| p.tile);
+        next.phase = Phase::Combat;
+        Ok(next)
+    }
+}
+
+#[cfg(test)]
+mod apply_tests {
+    use super::*;
+
+    const START: &str = "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4";
+    const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
+
+    fn apply(ppn: &str, action: &str) -> Result<String, ActionError> {
+        let rules = Ruleset::default();
+        let state: State = rules.parse(ppn).expect("position");
+        let action: Action = rules.parse(action).expect("action");
+        rules.apply_action(&state, action).map(|s| rules.show(&s).to_string())
+    }
+
+    #[test]
+    fn a_step_and_a_turn() {
+        assert_eq!(
+            apply(START, "c2-c3:N").as_deref(),
+            Ok(
+                "A C 1 0-0 AHa2N4 AHb2N4 AHd2N4 AHe2N4 AHf2N4 AHc3N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4"
+            )
+        );
+        assert_eq!(
+            apply(START, "a2:NE").as_deref(),
+            Ok(
+                "A C 1 0-0 AHa2NE4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4"
+            )
+        );
+        assert_eq!(
+            apply(Q39, "g5-g6:NW").as_deref(),
+            Ok(
+                "A C 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3"
+            )
+        );
+    }
+
+    #[test]
+    fn refusals() {
+        use ActionError::{IllegalFacing, IllegalStep, NoPiece, WrongPhase};
+        let combat = "A C 1 0-0 AHa2N4 AHb2N4 AHd2N4 AHe2N4 AHf2N4 AHc3N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4";
+        assert_eq!(apply(combat, "c3:NE"), Err(WrongPhase));
+        assert_eq!(apply("A E 11 5-0 AHe5N4 SHi9S4 = A centre", "e5:S"), Err(WrongPhase));
+        assert_eq!(apply(START, "a3-a4:N"), Err(NoPiece));
+        assert_eq!(apply(START, "d8-d7:S"), Err(NoPiece), "Sparta's piece on Athens' turn");
+        assert_eq!(apply(Q39, "b3-c4:N"), Err(IllegalStep), "c4 is occupied");
+        assert_eq!(apply(START, "a2-a1:S"), Err(IllegalStep), "a1 is behind");
+        assert_eq!(apply(START, "c2-c3:S"), Err(IllegalFacing));
+        assert_eq!(apply(START, "a2:N"), Err(IllegalFacing), "turning to the same facing");
+        let rules = Ruleset::default();
+        let edge: State = rules.parse("A M 1 0-0 AHa5N4 SHi5S4").unwrap();
+        let a5 = rules.board().parse_tile("a5").unwrap();
+        let off_board = Action::Step { from: a5, dir: Dir::new(4), facing: Facing::N };
+        assert_eq!(rules.apply_action(&edge, off_board), Err(IllegalStep));
+    }
+
+    #[test]
+    fn applies_exactly_the_legal_actions() {
+        let rules = Ruleset::default();
+        let b = rules.board();
+        for ppn in [
+            START,
+            Q39,
+            "A M 1 0-0 AHa5N4 SHi5S4",
+            "S M 8 1-0 AHa2N4 AHb2N4 AHd2N4 AHe2N4 AHf2N4 AHe5SE4 SHh7S4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHi8N4",
+        ] {
+            let s: State = rules.parse(ppn).unwrap();
+            let legal: std::collections::BTreeSet<u16> =
+                rules.legal_actions(&s).map(Action::index).collect();
+            for i in 0..2562 {
+                let a = Action::from_index(b, i).unwrap();
+                assert_eq!(
+                    rules.apply_action(&s, a).is_ok(),
+                    legal.contains(&i),
+                    "{ppn}: {}",
+                    rules.show(&a)
+                );
+            }
+        }
     }
 }
 

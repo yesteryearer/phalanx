@@ -27,7 +27,7 @@ mod state;
 mod symmetry;
 mod turn;
 
-pub use action::{Action, LegalActions};
+pub use action::{Action, ActionError, LegalActions};
 pub use board::{Board, Tile};
 pub use hex::{Dir, Facing, Group, Slot};
 pub use notation::{Notation, ParseError, ParseErrorKind, Shown};
