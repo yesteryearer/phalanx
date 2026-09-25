@@ -16,6 +16,7 @@
 )]
 
 mod action;
+mod assignment;
 mod board;
 mod combat;
 mod cursor;
@@ -31,6 +32,7 @@ mod testing;
 mod turn;
 
 pub use action::{Action, ActionError, LegalActions};
+pub use assignment::{Assignment, Pick};
 pub use board::{Board, Tile};
 pub use combat::{Options, Strike, Striker, Strikers, WallLink};
 pub use hex::{Dir, Facing, Group, Slot};
