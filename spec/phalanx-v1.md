@@ -2,14 +2,14 @@
 
 | | |
 |---|---|
-| **Status** | Draft 1, for review |
+| **Status** | Approved for implementation (v1.0). The owner approved it on 2026-09-25: "Do it. Implement." |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
 | **Source of truth** | This document. Where an exploration page or the working notes disagree with it, this document wins. |
 | **Background** | `spec/working/discovery-notes.md` (every decision with the owner's own words), `spec/working/research-notes.md`, `spec/explorations/` (interactive pages and the simulators behind them) |
 
-The key words **must**, **must not**, **should** and **may** are used as in RFC 2119. Anything marked **(proposed)** is a detail filled in during drafting that the owner has not yet confirmed; section 13 lists all of them.
+The key words **must**, **must not**, **should** and **may** are used as in RFC 2119. Details filled in during drafting were confirmed at approval; section 13 lists them.
 
 ---
 
@@ -51,10 +51,10 @@ These are explicitly not v1, and the architecture must not preclude them:
   - Stronger AI, such as search (MCTS) and trained networks.
   - The campaign, a desktop or Steam build, and a phone layout.
 - **Removed from the design for now:** mods (in-game bonuses) and first strike.
-- **One action per turn.** The owner capped this at one, "we'll see". v1 has no parameter for more **(proposed)**: supporting more would first need a decision on whether one piece may act twice.
+- **One action per turn.** The owner capped this at one, "we'll see". v1 has no parameter for more: supporting more would first need a decision on whether one piece may act twice.
 - **Only one piece type in v1:** the engine is piece-agnostic, and v1 has only the hoplite.
 - **Not in the first version's screens:** sound, and a viewer for replaying finished games.
-- **Not in v1 at all:** accounts, telemetry, draw offers, and localisation. The game is in English only **(proposed)**.
+- **Not in v1 at all:** accounts, telemetry, draw offers, and localisation. The game is in English only.
 
 ### 1.6 Future-proofing requirements
 
@@ -184,7 +184,7 @@ Each turn runs these steps in order:
    - if points are level, more pieces wins;
    - otherwise it is a draw.
 
-   No scoring moment follows turn 120, so each side has exactly 60 scoring moments **(proposed detail)**.
+   No scoring moment follows turn 120, so each side has exactly 60 scoring moments.
 6. The other side becomes the side to move, and the next turn begins at step 1.
 
 Outside these steps, a game also ends when a side **resigns** (it loses) or when a **clock** runs out (section 8).
@@ -284,17 +284,16 @@ Each was considered and rejected or deferred, as recorded in the working notes.
 
 Every number above lives in one immutable, validated `Ruleset`. v1 ships the default; other values exist for experiments and future tuning.
 
-| Parameter | v1 default | Validation (proposed bounds) |
+| Parameter | v1 default | Validation |
 |---|---|---|
 | Board radius | 4 | 2..=8 |
 | Pieces per side | 6 | 1..=length of the starting row |
-| Starting row distance from the centre | 3 | 1..radius |
+| Starting row distance from the centre | 3 | 1..=radius |
 | Hoplite attack / armor / maximum health | 3 / 2 / 4 | attack 1..=9, armor 0..=8, health 1..=20 |
 | Wall bonus to attack | 1 (counted once) | 0..=3 |
 | Points to win | 5 | 1..=20 |
 | Round limit | 60 | 1..=200 |
 | Tiebreak order at the round limit | points, then pieces, then draw | fixed |
-| Clock defaults | game clock 10:00; turn timer 30 s per move, 15 s per assignment | 1 s..=3 h |
 
 - An invalid parameter set is rejected with a typed error; it never panics.
 - A ruleset has a stable **identifier**: `phalanx-v1` for the default, otherwise a canonical parameter string. Every game record carries it.
@@ -303,7 +302,7 @@ Every number above lives in one immutable, validated `Ruleset`. v1 ships the def
 
 ## 5. Notation
 
-These are compact text formats for tiles, actions, positions and whole games. They are used in tests, game records, reference data and the copy-game-record feature. **(Proposed design; the owner delegated the notation choice.)**
+These are compact text formats for tiles, actions, positions and whole games. They are used in tests, game records, reference data and the copy-game-record feature. The owner delegated the notation design.
 
 ### 5.1 Tiles
 
@@ -337,7 +336,10 @@ The codes are `N NE SE S SW NW`, for f = 0..5.
 ```
 
 - `<side>`: the side to act, `A` or `S`.
-- `<phase>`: `M` means it is awaiting an action. `C` means the action has been played and combat choices are pending; the side named is then the one that just moved.
+- `<phase>`:
+  - `M`: awaiting an action.
+  - `C`: the action has been played and combat choices are pending; the side named is the one that just moved.
+  - `E`: the game is over. The position ends with ` = <result> <reason>`, where the result is `A`, `S` or `D`, for example ` = S centre`. `<side>` and `<turn>` are the turn in which the game ended and the side whose turn it was.
 - `<turn>`: 1..120.
 - `<piece>`: `<side><kind><tile><facing><health>`. The kind is `H` for hoplite. For example, `AHd4N3` is an Athenian hoplite on d4 facing N with 3 health.
 - Pieces are listed Athens first, then Sparta, each side in canonical tile order.
@@ -421,6 +423,8 @@ The names are indicative; the behaviour is binding.
   - `apply_action(&State, Action) -> Result<State /* phase C */, ActionError>`;
   - `resolve_combat(&State /* phase C */, &Assignment /* A */, &Assignment /* S */) -> Result<(State, CombatReport), AssignmentError>`.
 
+  Each side's assignment must name a target for exactly that side's two-option strikers, no more and no fewer. Each target must be one of that striker's two options.
+
   `resolve_combat` covers the whole of steps 3–6 of section 3.5: the reveal, the damage, the annihilation and round-limit checks, and the next turn's scoring moment. Scoring can end the game.
 - **CombatReport** lists every strike (attacker, defender, group, damage), the pieces removed, any points scored, and the result.
 - **Preview.** `preview(&State, Action) -> Preview` gives:
@@ -444,7 +448,7 @@ The session owns one game in progress:
 - the game record;
 - in local test games, undo.
 
-Undo restores the full snapshot before the last action: state, clocks and record.
+Undo restores the full snapshot from before the last action: state, clocks and record. It can be repeated all the way back to the start of the game.
 
 Rules for the session:
 
@@ -459,6 +463,7 @@ The interface talks to an **authority** only through messages. In v1 the authori
 - **Client to authority:** `newGame(config)`, `legalActions()`, `preview(action)`, `submitAction(action)`, `submitAssignment(side, assignment)`, `presentationDone()`, `resign(side)`, `undo()` (local test games only), `exportRecord()`, `snapshot()`, `restore(snapshot)`.
 - **Authority to client:**
   - `view(state)`: after every change, for the viewing side;
+  - `played(side, action)`: whenever an action is applied, so the interface can show the move;
   - `reveal(combatReport)`;
   - `clocks(readings, authorityTime)`: sent when windows open or close. The client counts down locally from the last reading;
   - `gameOver(result, reason)`.
@@ -492,7 +497,7 @@ trait Player {
   3. run the checks of section 3.5;
   4. score the resulting state from the mover's side with the evaluation below.
 
-  Then take the 8 best-scoring actions and pick one by softmax with temperature 1.5: weight `exp((v − v_best) / 1.5)`, sampled with the player's seeded generator. Temperature 0 means always the best.
+  Then order the actions by score, highest first. Equal scores are ordered by increasing **perspective action index** (10.2), so the order is side-relative and symmetric. Take the first 8 and pick one by softmax with temperature 1.5: weight `exp((v − v_best) / 1.5)`, sampled with the player's seeded generator. Temperature 0 means always the first.
 - **Evaluation** (the simulator's `evaluate` for this win condition, corrected for symmetric armor), from side M's point of view against side O:
   - **Terminal states:** win `+1 000 000 − turn`, draw `−50`, loss `−1 000 000 + turn`.
   - **Otherwise**, add up these terms:
@@ -511,13 +516,14 @@ trait Player {
 
   **Exposure** counts, for each piece, its empty on-board **side and rear** tiles that are next to an enemy. The simulator counted only the right side; that was a leftover from the handed rules.
 
-  The simulator's "aggressive" profile uses 0.6 as that last weight **(proposed)**. The measured alternative is 0, "cautious". Both beat a random mover in 200 of 200 games.
+  The simulator's "aggressive" profile uses 0.6 as that last weight. The measured alternative is 0, "cautious". Both beat a random mover in 200 of 200 games.
 - **Assignment (stand-in rule):**
   - choose the targets that kill the most enemy pieces, then deal the most total damage;
-  - on a tie, each striker takes its own front-left target.
+  - on a tie, prefer front-left targets, comparing strikers in the acting side's own canonical order: the perspective of 10.1, rotated 180° for Sparta. This keeps the computer's behaviour mirror-symmetric between the sides.
 - **Determinism:**
   - the same seed gives the same choices on every platform;
   - the random generator is SplitMix64, implemented in the crate;
+  - each game's seed comes from the browser's cryptographic random source, and the game record shows it;
   - floats are limited to exactly reproducible operations: use a deterministic `exp`, for example the `libm` crate, not the platform's maths library.
 - The computer player is given only its public view, so it cannot see the opponent's assignment. Its thinking time counts against its clock.
 
@@ -525,7 +531,7 @@ trait Player {
 
 ## 8. Clocks
 
-A clock mode is chosen for each game in the New game screen:
+A clock mode is chosen for each game in the New game screen. It applies to games against the computer and to local test games. Clock settings belong to the game setup held by the session, not to the `Ruleset`. Each configurable time is validated to lie between 1 second and 3 hours.
 
 | Mode | Behaviour | Defaults |
 |---|---|---|
@@ -540,9 +546,9 @@ A clock mode is chosen for each game in the New game screen:
 - A side with nothing to decide has no running clock.
 - **Between windows no clock runs.** In v1 the next window opens when the interface reports `presentationDone()` after the combat animation. Online play will replace this with a fixed delay held by the server (a future spec).
 - **Running out of time loses.** Any timer reaching zero ends the game as a loss for that side, reason `time`. That covers the game clock, the move timer and the assignment timer.
-- **Simultaneous timeout.** Two timeouts at the same authority millisecond, for example both sides missing the same assignment deadline, make a draw **(proposed)**.
-- **Precision and display.** The authority keeps milliseconds. The display shows `m:ss`, switching to `s.t` under 10 seconds **(proposed)**.
-- **While the page is closed, time does not run.** A resumed game continues with the clock readings it had **(proposed)**.
+- **Simultaneous timeout.** Two timeouts at the same authority millisecond, for example both sides missing the same assignment deadline, make a draw.
+- **Precision and display.** The authority keeps milliseconds. The display shows `m:ss`, switching to `s.t` under 10 seconds.
+- **While the page is closed, time does not run.** A resumed game continues with the clock readings it had.
 
 ---
 
@@ -556,7 +562,7 @@ A clock mode is chosen for each game in the New game screen:
   - **Light:** ground `#EDF0F2`, tiles white, Athens `#1B5796`, Sparta `#A4262E`, strikes and damage `#94570A`.
   - **Dark:** ground `#0E1318`, tiles `#19212A`, Athens `#6CA8EA`, Sparta `#EC7880`, strikes and damage `#F2B655`.
   - The centre tile is tinted, with an inner ring in the strike colour.
-- **Type:** GFS Neohellenic for display, Commissioner for the body, IBM Plex Mono for numbers. The fonts are self-hosted, which their Open Font Licence allows, so the game needs no network **(proposed)**.
+- **Type:** GFS Neohellenic for display, Commissioner for the body, IBM Plex Mono for numbers. The fonts are self-hosted, which their Open Font Licence allows, so the game needs no network.
 - **The board.** Flat vector hexes, drawn in SVG from computed geometry.
 - **Pieces.** A round shield with a wedge pointing at the faced corner, carrying α (Athens) or Λ (Sparta). A thick line links wall partners.
 - **Health.** Each piece's health number sits at a **fixed spot, never turning with the piece**: below-left of the shield, 22 units out at 120°.
@@ -576,7 +582,7 @@ A clock mode is chosen for each game in the New game screen:
    - your side, against the computer: Athens, Sparta or Random;
    - the clock: Off; Game clock with minutes; or Turn timer with seconds per move and per assignment.
 3. **Game:** see 9.3.
-4. **Game over:** the winner and the reason in words, for example "Sparta held the centre for 5 points". Buttons: Rematch, Home, Copy game record.
+4. **Game over:** the winner and the reason in words, for example "Sparta held the centre for 5 points". Buttons: Rematch, Home, Copy game record. **Rematch** starts a new game with the same mode, side choice and clock. Random picks the side again, and the computer player gets a new seed.
 5. **Settings:**
    - **Combat preview:** on by default.
    - **Instant moves:** off by default. When on, the corner tap commits at once and there is no End turn button.
@@ -623,7 +629,7 @@ Every action is a single click or tap, and nothing depends on hover or dragging:
   5. **Lock in** is enabled once every striker is assigned.
 
   Lock-in chips show each side's status. The computer's assignment stays hidden until the reveal.
-- **Local test games:** no hiding. The side that moved assigns first, then the other side, openly on the same screen **(proposed order)**.
+- **Local test games:** no hiding. The side that moved assigns first, then the other side, openly on the same screen.
 - If neither side has choices, the phase is skipped.
 
 ### 9.6 Combat presentation
@@ -632,6 +638,7 @@ Timings are for Normal speed. Fast halves every duration, Off makes every change
 
 | Phase | What happens | Duration |
 |---|---|---|
+| Move | The action is shown for either side. The moved piece glides from its origin to its destination, or turns in place. The origin and destination tiles stay outlined as the **last move** until the next action. | 0.25 s |
 | Reveal | Strike arrows fade in (0.25 s) and damage badges appear | 1.3 s |
 | Damage | **The spear jab** (below). Health ticks down at impact. | 1.5 s |
 | Fallen | Dead pieces fade to 30% and a cross draws over them | 1.2 s |
@@ -651,11 +658,13 @@ Animation is driven frame by frame through the pieces' position and rotation att
 
 - **Settings** and the **in-progress game snapshot** are stored in the browser's local storage. The snapshot is saved after every action and every lock-in. Every access is wrapped so that the game works without storage.
 - **Resume.** On load, an unfinished game is offered for resume.
+- **Snapshot versions.** Snapshots carry a format version. A snapshot from an incompatible version is discarded with a short notice.
+- **Authority failure.** If the worker fails, the interface says so and offers to restore the last snapshot.
 - **Copy game record** puts the section 5.6 text on the clipboard. If the clipboard is unavailable, it falls back to a selectable text box.
 
 ### 9.8 Platforms and accessibility
 
-- **Browsers:** the latest two versions of Chrome, Edge, Firefox and Safari on desktop, and Safari and Chrome on tablets **(proposed)**.
+- **Browsers:** the latest two versions of Chrome, Edge, Firefox and Safari on desktop, and Safari and Chrome on tablets.
 - **Keyboard:** Enter ends the turn or locks in, and Esc cancels.
 - **Identity:** a piece's side is always shown by both colour and letter (α or Λ).
 - **Focus:** every control has a visible focus state.
@@ -670,7 +679,7 @@ The owner plans AlphaGo-style training: self-play, search and networks. The engi
 ### 10.1 Observation encoding
 
 - **Perspective.** The observation is always from the **acting side's** point of view. When Sparta acts, the state is first rotated 180°: tile `(q, r)` becomes `(−q, −r)` and facing `f` becomes `f + 3`. The acting side's pieces then always start at the bottom facing N.
-- **Grid.** A 9 × 9 grid indexed `[r + 4][q + 4]`; the 20 cells that are not on the board are zero.
+- **Grid.** A `(2R + 1) × (2R + 1)` grid for board radius `R`, indexed `[r + R][q + R]`: 9 × 9 in v1. The cells that are not on the board are zero; there are 20 of them in v1.
 - **Planes**, as `float32 [20, 9, 9]`:
 
 | Planes | Content |
@@ -683,19 +692,19 @@ The owner plans AlphaGo-style training: self-play, search and networks. The engi
 | 15 | on-board mask |
 | 16 | acting side's points ÷ points to win (a constant plane) |
 | 17 | opponent's points ÷ points to win |
-| 18 | turn ÷ 120 |
+| 18 | turn ÷ (2 × round limit), which is turn ÷ 120 in v1 |
 | 19 | phase: 1 while assignment is pending, else 0 |
 
 ### 10.2 Action indexing
 
-- **Moves.** A move's **absolute index** is `tile_index × 42 + slot × 6 + facing`, giving **2,562** indices.
+- **Moves.** A move's **absolute index** is `tile_index × 42 + slot × 6 + facing`, giving 42 per tile: **2,562** in v1.
   - `tile_index` (0..60) is the moving piece's tile, in canonical order.
   - `slot` is 0 for a turn in place, or `1 + k` for a step in direction `k`.
   - `facing` is 0..5.
 - The core's `legal_actions` lists actions in increasing absolute index.
 - **Perspective indices** are what training sees: the absolute index of the action after the perspective rotation of 10.1. They are the same as absolute indices when Athens acts.
 - A boolean **legal mask** over the 2,562 perspective indices is provided for every move decision.
-- **Assignments.** An assignment is one bit per acting-side striker that has two options: 0 means front-left and 1 means front-right. It is exposed as a length-61 mask and a length-61 choice vector over tiles.
+- **Assignments.** An assignment is one bit per acting-side striker that has two options: 0 means front-left and 1 means front-right. It is exposed as a mask and a choice vector over tiles, both length 61 and in the acting perspective.
 
 ### 10.3 Symmetries
 
@@ -734,7 +743,7 @@ The package ships type stubs (`.pyi`).
 - **Parity:**
   - 1,000 seeded random games played through Python produce byte-identical records to the same games played natively in Rust;
   - the same records replay identically through the WebAssembly build.
-- **Throughput targets (proposed):**
+- **Throughput targets:**
   - the native core sustains **≥ 250,000 random plies per second on one core** of the development machine;
   - `VecGame` sustains **≥ 100,000 plies per second per core** from Python.
 
@@ -797,11 +806,11 @@ This follows the owner's global instructions. The owner's standing rule is that 
   - the core serves every consumer;
   - the board renderer is a standalone component, so a future replay viewer can reuse it;
   - the clock logic lives only in the session.
-- **Coverage (proposed):** at least 95% line coverage for `phalanx-core` and `phalanx-session`, measured with `cargo llvm-cov`, and at least 90% for web logic modules. Coverage is a floor, never the goal.
+- **Coverage:** at least 95% line coverage for `phalanx-core` and `phalanx-session`, measured with `cargo llvm-cov`, and at least 90% for web logic modules. Coverage is a floor, never the goal.
 
 ### 11.4 What "bounded" means
 
-The owner asked for an engine that is *"properly tested and bounded"*. **(Proposed definition.)**
+The owner asked for an engine that is *"properly tested and bounded"*. It means:
 
 1. **Every input is validated at the boundary.** That covers rulesets, notation, actions, assignments and protocol messages. Invalid input returns a typed error.
 2. **No panic is reachable from any public API.** Fuzzing and property tests enforce this.
@@ -809,7 +818,7 @@ The owner asked for an engine that is *"properly tested and bounded"*. **(Propos
 4. **Memory and time per call are bounded by the ruleset.** Nothing grows with game length except the record.
 5. **Numeric types cannot overflow** within the ruleset's validated ranges.
 
-### 11.5 Performance targets (proposed)
+### 11.5 Performance targets
 
 | Target | Value |
 |---|---|
@@ -821,7 +830,7 @@ The owner asked for an engine that is *"properly tested and bounded"*. **(Propos
 
 `criterion` benchmarks and a bundle-size check run in CI, and the results are recorded.
 
-### 11.6 Tooling and CI (proposed)
+### 11.6 Tooling and CI
 
 - **GitHub Actions** runs on every push and pull request:
   - Rust format, lint, test and benchmark smoke run;
@@ -830,6 +839,22 @@ The owner asked for an engine that is *"properly tested and bounded"*. **(Propos
   - from milestone 4, the Python build and tests.
 - `main` must stay green.
 - The same commands are documented in the repository README and run locally.
+
+### 11.7 Development environment
+
+The development machine is an Apple Silicon Mac. As of 2026-09-25 it has Python 3.12, Homebrew, git, gh, and Node.js 22 LTS through nvm, which is installed but not loaded by default.
+
+| Tool | Need | Status |
+|---|---|---|
+| Rust stable (`rustup`), with the `wasm32-unknown-unknown` target, `clippy`, `rustfmt` and `llvm-tools` | milestone 1 onwards | to install |
+| `wasm-bindgen-cli`, matching the `wasm-bindgen` crate version, and `wasm-opt` from binaryen | milestone 2 onwards | to install |
+| Node.js 22 LTS and npm | milestone 2 onwards | present through nvm: `source ~/.nvm/nvm.sh && nvm use 22` |
+| Playwright's browsers | milestone 2 onwards | to install through `npx playwright install` |
+| `maturin`, in a project-local Python virtual environment | milestone 4 | to install |
+| macOS `jsc`, for the reference-data generator | milestone 1 | present |
+
+- Only the generator needs `jsc`. Its output is checked in, so CI never runs it.
+- **Load limit:** heavy local jobs (benchmarks, simulator batches, test runs) run at most two processes at a time and at low priority. The owner works on the same machine.
 
 ---
 
@@ -873,9 +898,9 @@ The owner's chosen order: be playing after milestone 2, and playing the computer
 
 ---
 
-## 13. Open questions and proposals to confirm
+## 13. Details confirmed at approval
 
-Each item below was filled in while drafting; the owner has not yet confirmed it. The recommended answer is the one written into the body of the spec.
+These details were filled in while drafting and confirmed when the owner approved the spec on 2026-09-25. They are listed for traceability.
 
 1. **Round limit timing.** No scoring moment follows turn 120, so each side has 60 (3.5).
 2. **Simultaneous timeout** is a draw (8).
@@ -892,6 +917,14 @@ Each item below was filled in while drafting; the owner has not yet confirmed it
 13. **English only** in v1, and **no draw offers** (1.5).
 14. **One action per turn**, fixed in v1 with no ruleset parameter for more (1.5).
 15. **Ruleset validation bounds** (4).
+16. **Details added in the final review:**
+    - how the opponent's move is shown (9.6);
+    - the `played` message (6.5);
+    - the finished-game position form (5.5);
+    - side-relative tie-breaks for the computer player (7);
+    - undo depth, Rematch, the computer player's seed, snapshot versions and authority failure (6.4, 9.2, 9.7);
+    - clocks in local test games (8);
+    - the development environment (11.7).
 
 ---
 
