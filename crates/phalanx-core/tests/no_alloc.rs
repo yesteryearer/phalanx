@@ -9,6 +9,9 @@ use std::hint::black_box;
 
 use phalanx_core::{Assignment, Options, Pick, Ruleset, Side, State};
 
+#[path = "core/support/rng.rs"]
+mod rng;
+
 thread_local! {
     static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
 }
@@ -42,7 +45,7 @@ fn allocations_during(work: impl FnOnce()) -> usize {
 const POSITIONS: &str = include_str!("../../../tests/reference/positions.tsv");
 
 /// Every legal action of every reference position, played: generation, apply, the combat queries, and
-/// resolve with every chooser striking left.
+/// resolve with every chooser striking left; then 10,000 random plies through whole games.
 #[test]
 fn a_ply_never_allocates() {
     let rules = Ruleset::default();
@@ -77,6 +80,9 @@ fn a_ply_never_allocates() {
                 );
             }
         }
+        rng::random_plies(&rules, 7, 10_000, |ply| {
+            let _ = black_box(ply);
+        });
     });
     assert_eq!(used, 0);
 }
