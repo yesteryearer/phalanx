@@ -4,7 +4,7 @@ use core::fmt;
 
 use crate::board::{Board, Tile};
 use crate::cursor::Cursor;
-use crate::hex::{Dir, Facing};
+use crate::hex::{Dir, Facing, Group};
 use crate::notation::{Notation, ParseError, ParseErrorKind};
 use crate::ruleset::Ruleset;
 use crate::state::{Kind, Phase, Piece, Side, State};
@@ -139,9 +139,10 @@ impl Notation for Action {
 }
 
 /// A hoplite's candidate actions for each facing, in increasing index order: the five turns (slot 0),
-/// then steps into its two front tiles (slot `1 + k`), each with its four legal facings.
-const HOPLITE: [[(u8, Facing); 13]; 6] = {
-    let mut table = [[(0, Facing::N); 13]; 6];
+/// then steps into its side and front tiles (slot `1 + k`, in increasing direction `k`), each with its
+/// four legal facings. A hoplite never steps into a rear tile.
+const HOPLITE: [[(u8, Facing); 21]; 6] = {
+    let mut table = [[(0, Facing::N); 21]; 6];
     let mut f = 0;
     while f < 6 {
         let mut n = 0;
@@ -153,19 +154,18 @@ const HOPLITE: [[(u8, Facing); 13]; 6] = {
             }
             g += 1;
         }
-        let fronts = Facing::new(f).front_dirs();
-        let (a, b) = (fronts[0].index(), fronts[1].index());
-        let dirs = if a < b { [a, b] } else { [b, a] };
-        let mut i = 0;
-        while i < 2 {
-            let facings = Dir::new(dirs[i]).step_facings();
-            let mut j = 0;
-            while j < 4 {
-                table[f as usize][n] = (1 + dirs[i], facings[j]);
-                n += 1;
-                j += 1;
+        let mut k = 0;
+        while k < 6 {
+            if !matches!(Facing::new(f).slot_of(Dir::new(k)).group(), Group::Rear) {
+                let facings = Dir::new(k).step_facings();
+                let mut j = 0;
+                while j < 4 {
+                    table[f as usize][n] = (1 + k, facings[j]);
+                    n += 1;
+                    j += 1;
+                }
             }
-            i += 1;
+            k += 1;
         }
         f += 1;
     }
@@ -254,17 +254,18 @@ mod legal_tests {
             &rules,
             "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3",
         );
-        assert_eq!(all.len(), 66);
+        assert_eq!(all.len(), 98);
         let per = |tile: &str| all.iter().filter(|a| a.starts_with(tile)).count();
         assert_eq!(
             [per("b3"), per("f3"), per("c4"), per("d4"), per("e4"), per("g5")],
-            [9, 13, 13, 9, 9, 13]
+            [17, 21, 17, 9, 13, 21]
         );
         let g5: Vec<&str> =
             all.iter().filter(|a| a.starts_with("g5")).map(String::as_str).collect();
         assert_eq!(
             g5.join(" "),
-            "g5:NE g5:SE g5:S g5:SW g5:NW g5-g6:N g5-g6:NE g5-g6:SW g5-g6:NW g5-h6:N g5-h6:NE g5-h6:SE g5-h6:NW"
+            "g5:NE g5:SE g5:S g5:SW g5:NW g5-h5:N g5-h5:NE g5-h5:SE g5-h5:S g5-f5:N g5-f5:S g5-f5:SW g5-f5:NW \
+             g5-g6:N g5-g6:NE g5-g6:SW g5-g6:NW g5-h6:N g5-h6:NE g5-h6:SE g5-h6:NW"
         );
     }
 
@@ -273,7 +274,7 @@ mod legal_tests {
         let rules = Ruleset::default();
         assert_eq!(
             listed(&rules, "A M 1 0-0 AHa5N4 SHi5S4").join(" "),
-            "a5:NE a5:SE a5:S a5:SW a5:NW a5-b6:N a5-b6:NE a5-b6:SE a5-b6:NW"
+            "a5:NE a5:SE a5:S a5:SW a5:NW a5-b5:N a5-b5:NE a5-b5:SE a5-b5:S a5-b6:N a5-b6:NE a5-b6:SE a5-b6:NW"
         );
     }
 
@@ -294,7 +295,7 @@ pub enum ActionError {
     WrongPhase,
     /// The side to act has no piece on the action's tile.
     NoPiece,
-    /// Not a step into an empty front tile on the board.
+    /// Not a step into an empty front or side tile on the board.
     IllegalStep,
     /// A facing the rules do not allow here.
     IllegalFacing,
@@ -373,6 +374,13 @@ mod apply_tests {
             )
         );
         assert_eq!(
+            apply(Q39, "g5-h5:SE").as_deref(),
+            Ok(
+                "A C 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHh5SE4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3"
+            ),
+            "a side step"
+        );
+        assert_eq!(
             apply(Q39, "g5-g6:NW").as_deref(),
             Ok(
                 "A C 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3"
@@ -391,6 +399,11 @@ mod apply_tests {
         assert_eq!(apply(Q39, "b3-c4:N"), Err(IllegalStep), "c4 is occupied");
         assert_eq!(apply(START, "a2-a1:S"), Err(IllegalStep), "a1 is behind");
         assert_eq!(apply(START, "c2-c3:S"), Err(IllegalFacing));
+        assert_eq!(
+            apply(Q39, "g5-h5:NW"),
+            Err(IllegalFacing),
+            "facing back toward g5 after a side step"
+        );
         assert_eq!(apply(START, "a2:N"), Err(IllegalFacing), "turning to the same facing");
         let rules = Ruleset::default();
         let edge: State = rules.parse("A M 1 0-0 AHa5N4 SHi5S4").unwrap();

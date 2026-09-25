@@ -14,6 +14,15 @@ The numbers here were computed from the prototype (`spec/explorations/q28-move-i
 A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3
 ```
 
+**Update for spec v1.2 (2026-09-26):**
+- **Side steps.** A selected hoplite's corner targets now also appear on its empty side tiles. On the 3.9 position, g5 has 21 corner targets: its own tile 5, and h5, f5, g6 and h6 four each. The engine's legal actions drive this, so there's no UI rule to change.
+- **Move history as a tree.** The move list becomes a navigable tree:
+  - step back and forth (click, ← and →), view-only in a live game, with a way back to the live position;
+  - in local test games and after a game ends, playing a different move from an earlier position starts a variation, where both sides' target choices are entered openly;
+  - the main line is the game; Copy game record exports it, and the resume snapshot keeps the variations.
+
+  The authority exposes the positions of the game's history, and an analysis tree built on the core's `apply_action` and `resolve_combat`. States are small Copy values, so every node stores its position.
+
 ## 0. Decisions at a glance
 
 - **Session.** A pure stage machine over the core `State`.

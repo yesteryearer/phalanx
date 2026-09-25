@@ -411,6 +411,14 @@ From S4 onward, every slice that introduces a value type also adds its `Symmetri
 - Doctests for 3.4, `g5-g6:NW`, `A: g6>f6` and a record.
 - Finalize the README, and tick off the spec section 12 checklist.
 
+**Update for spec v1.2 (2026-09-26): side steps.** Hoplites may also step into either side tile, never a rear tile, with the same facing rule. The movement-dependent fixtures changed:
+- S9 on the 3.9 position: 98 actions (b3 17, f3 21, c4 17, d4 9, e4 13, g5 21). g5's list is the 5 turns, then h5 (N NE SE S), f5 (N S SW NW), g6 (N NE SW NW) and h6 (N NE SE NW).
+- S9 at the board edge: `a5-b5` (N NE SE S) joins the list.
+- S10: `g5-h5:SE` is a legal side step; `g5-h5:NW` is IllegalFacing.
+- Unchanged: the start's 78 actions, because no side step is possible there.
+
+The reference data were regenerated under side steps: 250 games, 15,341 turns, 1,945 positions, and no game reached the round limit.
+
 ## 5. The reference-data generator and the replay
 
 **Format: tab-separated notation text, not JSON** (approved; this amends spec 6.1).

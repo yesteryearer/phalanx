@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved for implementation (v1.1). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). v1.1 adds the amendments from implementation planning; see section 14. |
+| **Status** | Approved for implementation (v1.2). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). v1.1 adds the amendments from implementation planning, and v1.2 the owner's changes during the build: side steps and the move-history tree. See section 14. |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
@@ -53,7 +53,7 @@ These are explicitly not v1, and the architecture must not preclude them:
 - **Removed from the design for now:** mods (in-game bonuses) and first strike.
 - **One action per turn.** The owner capped this at one, "we'll see". v1 has no parameter for more: supporting more would first need a decision on whether one piece may act twice.
 - **Only one piece type in v1:** the engine is piece-agnostic, and v1 has only the hoplite.
-- **Not in the first version's screens:** sound, and a viewer for replaying finished games.
+- **Not in the first version's screens:** sound.
 - **Not in v1 at all:** accounts, telemetry, draw offers, and localisation. The game is in English only.
 
 ### 1.6 Future-proofing requirements
@@ -170,7 +170,7 @@ Position notation (section 5.5):
 A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4
 ```
 
-Athens has exactly **78 legal actions** in the starting position: 6 hoplites, each with 2 steps × 4 facings plus 5 turns.
+Athens has exactly **78 legal actions** in the starting position: 6 hoplites, each with 2 front steps × 4 facings plus 5 turns. No side step is possible at the start: every side tile is occupied or off the board.
 
 ### 3.5 Turn structure
 
@@ -194,7 +194,7 @@ Outside these steps, a game also ends when a side **resigns** (it loses) or when
 
 A side chooses one of its own pieces and does one of the following:
 
-- **Step.** Move the piece to one of its **two front tiles**, directions `f+4` or `f+5`. The destination must be on the board and empty. Then choose the piece's new facing from the **four facings that do not have the tile it came from in front of them**. For a step in direction `k`, those are exactly facings `k, k+1, k+2, k+3` (mod 6).
+- **Step.** Move the piece to one of its **two front tiles or two side tiles**, directions `f+4`, `f+5`, `f` or `f+3`. Stepping into a rear tile is never allowed. The destination must be on the board and empty. Then choose the piece's new facing from the **four facings that do not have the tile it came from in front of them**. For a step in direction `k`, those are exactly facings `k, k+1, k+2, k+3` (mod 6).
 - **Turn in place.** Change the piece's facing to any of the other five facings, without moving.
 
 These rules also hold:
@@ -204,8 +204,8 @@ These rules also hold:
 - Pieces never share a tile or leave the board.
 
 Two facts useful for testing:
-- The facing a piece already had is always legal after a step.
-- A piece in the open has 13 actions: 8 steps and 5 turns.
+- The facing a piece already had is always legal after any step.
+- A piece in the open has 21 actions: 16 steps (4 directions × 4 facings) and 5 turns.
 
 ### 3.7 Combat
 
@@ -249,7 +249,7 @@ The turn number and points are illustrative. `q28-check/check.js` verifies every
 
 | Case | Expected |
 |---|---|
-| Actions for the hoplite on g5 | 13: steps to g6 (facings N, NE, SW, NW) and h6 (facings N, NE, SE, NW), plus 5 turns |
+| Actions for the hoplite on g5 | 21: 5 turns, then steps to h5 (facings N, NE, SE, S), f5 (N, S, SW, NW), g6 (N, NE, SW, NW) and h6 (N, NE, SE, NW). Athens has 98 actions in all. |
 | Combat if Athens makes a quiet move | d4→e5 front 1 (wall); e4→e5 front 1 (wall); e5 chooses e4 or d4, each a front strike for 0 |
 | After `g5-g6:NW` | g6 chooses f6 (side, 1) or g7 (front, 0); g7→g6 front 0; the e5 strikes as above |
 | After `g5-g6:SW` instead | g6→f6 side 1, and g7→g6 hits its **side** for 1: the facing matters |
@@ -610,7 +610,10 @@ A clock mode is chosen for each game in the New game screen. It applies to games
   - Cancel (Esc);
   - Resign, which asks for confirmation inside the page;
   - Undo, in local test games only.
-- **Move list:** a compact list in notation.
+- **Move history:** the moves in notation, as a tree.
+  - In any game you can step back and forth through the moves (click a move, or use ← and →) to see each position. While a game is live this is view-only, and one control returns to the live position.
+  - In local test games, and in any game once it has ended, playing a different move from an earlier position starts a **variation**: a branch shown indented in the tree, like a chess analysis board. The main line stays the game as played. In a variation you enter both sides' target choices openly.
+  - **Copy game record** exports the main line. Variations are kept in the resume snapshot, so they survive a reload.
 - **Record:** Copy game record.
 
 ### 9.4 Giving orders (the owner's choice: scheme B)
@@ -956,6 +959,11 @@ These details were filled in while drafting and confirmed when the owner approve
 11. **Records:** no clock readings in v1; the rule for games that end mid-turn is defined.
 12. **Other rulesets:** placement of fewer pieces than the row, and tile names for other radii.
 
+**v1.2 (2026-09-26): the owner's changes during the build.**
+
+1. **Side steps.** A step may also go into either side tile, never a rear tile. The facing rule after any step is unchanged: not facing back toward the tile it came from. Turning in place is unchanged. Simulated first (`q20-sim/exp14-*`): more flanking and earlier contact, no stalls, balance holds, and the kill-all path wins more games (46–77% instead of 14–42%). The owner chose it knowing that.
+2. **Move history as a tree** (section 9.3): browse the moves of any game, and try variations in local test games and after a game ends. This replaces the earlier deferral of a finished-game viewer.
+
 ---
 
 ## Appendix A: decision provenance
@@ -981,3 +989,4 @@ These details were filled in while drafting and confirmed when the owner approve
 | Milestone order; training specified now, built last | Q31 |
 | Spear-jab animation; fixed health numbers | Q31–Q32 feedback |
 | Screens and extras | Q33 |
+| Side steps; move-history tree | owner, during the build (2026-09-26) |
