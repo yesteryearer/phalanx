@@ -249,3 +249,9 @@ Nothing here is assumed; anything not stated by the user lives under OPEN.
   - Found (read-only checks): the GitHub CLI was logged in only to a work account; the SSH alias github.com-personal signs in as the personal account "yesteryearer"; the global git identity uses a work email, so this repo needs its own commit email.
 - Q25 ASKED: repo setup (confirm personal account yesteryearer; name; visibility; commit email; create now; gh login vs create on github.com and push via github.com-personal SSH alias).
 - Q25 partial answer: "yesteryearer" -> personal GitHub account confirmed = yesteryearer (id 127668272; noreply 127668272+yesteryearer@users.noreply.github.com). No repo named phalanx exists there yet (git ls-remote via github.com-personal: not found). Still OPEN: name, visibility, commit email, timing, creation route.
+- DECIDED (Q25): user ran `gh auth login` as yesteryearer after the defaults were listed ("Done, I should be logged in") -> proceeded with the listed defaults.
+  - Repo: https://github.com/yesteryearer/phalanx (private), default branch main. Remote: git@github.com-personal:yesteryearer/phalanx.git (personal SSH alias).
+  - Commit identity (repo-local): Rocco Vivier <127668272+yesteryearer@users.noreply.github.com>. Initial commit b717e57 (spec/explorations, q17-sim, q20-sim, spec/working, .gitignore).
+  - gh CLI: both accounts logged in; switched back to the work account as active after creating the repo.
+  - Spec to be committed as it develops.
+- Q26 ASKED: who moves first, and how sides are assigned (local and vs computer).
