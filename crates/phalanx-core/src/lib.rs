@@ -15,6 +15,7 @@
     clippy::unreachable
 )]
 
+mod action;
 mod board;
 mod cursor;
 mod hex;
@@ -26,6 +27,7 @@ mod state;
 mod symmetry;
 mod turn;
 
+pub use action::Action;
 pub use board::{Board, Tile};
 pub use hex::{Dir, Facing, Group, Slot};
 pub use notation::{Notation, ParseError, ParseErrorKind, Shown};
