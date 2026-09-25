@@ -7,7 +7,7 @@ use crate::cursor::Cursor;
 use crate::hex::{Dir, Facing};
 use crate::notation::{Notation, ParseError, ParseErrorKind};
 use crate::ruleset::Ruleset;
-use crate::state::Side;
+use crate::state::{Kind, Phase, Side, State};
 use crate::symmetry::{Sym, Symmetric};
 
 /// What a side does on its turn.
@@ -135,6 +135,155 @@ impl Notation for Action {
             Some(dir) => Action::Step { from, dir, facing },
             None => Action::Turn { tile: from, facing },
         })
+    }
+}
+
+/// A hoplite's candidate actions for each facing, in increasing index order: the five turns (slot 0),
+/// then steps into its two front tiles (slot `1 + k`), each with its four legal facings.
+const HOPLITE: [[(u8, Facing); 13]; 6] = {
+    let mut table = [[(0, Facing::N); 13]; 6];
+    let mut f = 0;
+    while f < 6 {
+        let mut n = 0;
+        let mut g = 0;
+        while g < 6 {
+            if g != f {
+                table[f as usize][n] = (0, Facing::new(g));
+                n += 1;
+            }
+            g += 1;
+        }
+        let fronts = Facing::new(f).front_dirs();
+        let (a, b) = (fronts[0].index(), fronts[1].index());
+        let dirs = if a < b { [a, b] } else { [b, a] };
+        let mut i = 0;
+        while i < 2 {
+            let facings = Dir::new(dirs[i]).step_facings();
+            let mut j = 0;
+            while j < 4 {
+                table[f as usize][n] = (1 + dirs[i], facings[j]);
+                n += 1;
+                j += 1;
+            }
+            i += 1;
+        }
+        f += 1;
+    }
+    table
+};
+
+/// The legal actions of a position in increasing absolute index, computed lazily without allocating.
+/// Empty unless the position awaits an action.
+pub struct LegalActions<'a> {
+    rules: &'a Ruleset,
+    state: &'a State,
+    piece: usize,
+    candidate: usize,
+}
+
+impl Iterator for LegalActions<'_> {
+    type Item = Action;
+
+    fn next(&mut self) -> Option<Action> {
+        if self.state.phase() != Phase::Move {
+            return None;
+        }
+        let board = self.rules.board();
+        let army = self.state.pieces(self.state.to_act());
+        while let Some(piece) = army.get(self.piece) {
+            let table = match piece.kind {
+                Kind::Hoplite => &HOPLITE[usize::from(piece.facing.index())],
+            };
+            while let Some(&(slot, facing)) = table.get(self.candidate) {
+                self.candidate += 1;
+                if slot == 0 {
+                    return Some(Action::Turn { tile: piece.tile, facing });
+                }
+                let dir = Dir::new(slot - 1);
+                if board
+                    .neighbour(piece.tile, dir)
+                    .is_some_and(|to| self.state.piece_at(to).is_none())
+                {
+                    return Some(Action::Step { from: piece.tile, dir, facing });
+                }
+            }
+            self.piece += 1;
+            self.candidate = 0;
+        }
+        None
+    }
+}
+
+impl Ruleset {
+    /// The legal actions of `state` (spec 3.6), in increasing absolute index.
+    pub fn legal_actions<'a>(&'a self, state: &'a State) -> LegalActions<'a> {
+        LegalActions { rules: self, state, piece: 0, candidate: 0 }
+    }
+}
+
+#[cfg(test)]
+mod legal_tests {
+    use super::*;
+
+    fn listed(rules: &Ruleset, ppn: &str) -> Vec<String> {
+        let state: State = rules.parse(ppn).unwrap_or_else(|e| panic!("{ppn}: {e:?}"));
+        rules.legal_actions(&state).map(|a| rules.show(&a).to_string()).collect()
+    }
+
+    #[test]
+    fn the_start_has_78_actions_in_index_order() {
+        let rules = Ruleset::default();
+        let s = rules.initial();
+        let actions: Vec<Action> = rules.legal_actions(&s).collect();
+        assert_eq!(actions.len(), 78);
+        let first: Vec<String> = actions[..13].iter().map(|a| rules.show(a).to_string()).collect();
+        assert_eq!(
+            first.join(" "),
+            "a2:NE a2:SE a2:S a2:SW a2:NW a2-a3:N a2-a3:NE a2-a3:SW a2-a3:NW a2-b3:N a2-b3:NE a2-b3:SE a2-b3:NW"
+        );
+        let indices: Vec<u16> = actions[..13].iter().map(|a| a.index()).collect();
+        assert_eq!(indices, [211, 212, 213, 214, 215, 240, 241, 244, 245, 246, 247, 248, 251]);
+        assert_eq!(rules.show(&actions[77]).to_string(), "f2-g3:NW");
+        assert!(actions.windows(2).all(|w| w[0].index() < w[1].index()));
+    }
+
+    #[test]
+    fn the_worked_example_position() {
+        let rules = Ruleset::default();
+        let all = listed(
+            &rules,
+            "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3",
+        );
+        assert_eq!(all.len(), 66);
+        let per = |tile: &str| all.iter().filter(|a| a.starts_with(tile)).count();
+        assert_eq!(
+            [per("b3"), per("f3"), per("c4"), per("d4"), per("e4"), per("g5")],
+            [9, 13, 13, 9, 9, 13]
+        );
+        let g5: Vec<&str> =
+            all.iter().filter(|a| a.starts_with("g5")).map(String::as_str).collect();
+        assert_eq!(
+            g5.join(" "),
+            "g5:NE g5:SE g5:S g5:SW g5:NW g5-g6:N g5-g6:NE g5-g6:SW g5-g6:NW g5-h6:N g5-h6:NE g5-h6:SE g5-h6:NW"
+        );
+    }
+
+    #[test]
+    fn the_board_edge_blocks_steps() {
+        let rules = Ruleset::default();
+        assert_eq!(
+            listed(&rules, "A M 1 0-0 AHa5N4 SHi5S4").join(" "),
+            "a5:NE a5:SE a5:S a5:SW a5:NW a5-b6:N a5-b6:NE a5-b6:SE a5-b6:NW"
+        );
+    }
+
+    #[test]
+    fn only_the_move_phase_has_actions() {
+        let rules = Ruleset::default();
+        let combat = "A C 1 0-0 AHa2N4 AHb2N4 AHd2N4 AHe2N4 AHf2N4 AHc3N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4";
+        assert!(listed(&rules, combat).is_empty());
+        assert!(listed(&rules, "A E 11 5-0 AHe5N4 SHi9S4 = A centre").is_empty());
+        assert!(listed(&rules, "A E 7 0-0 = D annihilation").is_empty());
     }
 }
 
