@@ -1,0 +1,10 @@
+[package]
+name = "phalanx-core"
+version = "0.1.0"
+description = "The Phalanx rules engine: deterministic, allocation-free and symmetric."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

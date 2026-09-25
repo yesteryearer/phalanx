@@ -1,0 +1,7 @@
+# The owner works on this machine: builds use at most two jobs and tests at most two threads.
+# CI raises both through CARGO_BUILD_JOBS and RUST_TEST_THREADS. Run heavy commands under nice -n 19.
+[build]
+jobs = 2
+
+[env]
+RUST_TEST_THREADS = "2"
