@@ -21,13 +21,11 @@ impl<T: Copy + Default, const N: usize> List<T, N> {
     }
 
     /// The number of values.
-    #[cfg_attr(not(test), expect(dead_code, reason = "positions are parsed from slice S7 on"))]
     pub(crate) fn len(&self) -> usize {
         usize::from(self.len)
     }
 
     /// Whether there are no values.
-    #[cfg_attr(not(test), expect(dead_code, reason = "positions are parsed from slice S7 on"))]
     pub(crate) fn is_empty(&self) -> bool {
         self.len == 0
     }

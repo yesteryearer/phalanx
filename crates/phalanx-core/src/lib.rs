@@ -16,6 +16,7 @@
 )]
 
 mod board;
+mod cursor;
 mod hex;
 mod list;
 mod notation;
@@ -23,6 +24,7 @@ mod ppn;
 mod ruleset;
 mod state;
 mod symmetry;
+mod turn;
 
 pub use board::{Board, Tile};
 pub use hex::{Dir, Facing, Group, Slot};

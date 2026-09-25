@@ -39,6 +39,11 @@ impl Side {
         }
     }
 
+    /// The side whose turn `turn` is: Athens on odd turns, Sparta on even ones.
+    pub const fn to_act_on(turn: u16) -> Side {
+        if turn % 2 == 1 { Side::Athens } else { Side::Sparta }
+    }
+
     pub(crate) const fn index(self) -> usize {
         self as usize
     }
@@ -159,7 +164,7 @@ impl State {
     /// The side whose turn it is: Athens on odd turns, Sparta on even ones. In the combat phase this is
     /// the side that just moved.
     pub const fn to_act(&self) -> Side {
-        if self.turn % 2 == 1 { Side::Athens } else { Side::Sparta }
+        Side::to_act_on(self.turn)
     }
 
     /// A side's points.
