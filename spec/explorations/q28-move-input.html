@@ -1,0 +1,850 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<title>How Should a Move Feel?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&family=GFS+Neohellenic:wght@400;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root {
+  --font-display: "GFS Neohellenic", "Gill Sans", "Optima", "Candara", "Segoe UI", sans-serif;
+  --font-body: "Commissioner", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --bg: #EDF0F2;
+  --panel: #F8FAFB;
+  --ink: #16212C;
+  --ink-2: #4E5C69;
+  --rule: #D6DDE2;
+  --rule-strong: #B9C4CC;
+  --grid: #A9B5BF;
+  --tile: #FFFFFF;
+  --halo: #FFFFFF;
+  --you: #1B5796;
+  --foe: #A4262E;
+  --shield-ink: #FFFFFF;
+  --strike: #94570A;
+  --you-soft: #E4EDF7;
+  --you-line: #BCD0E6;
+  --centre: #F6EAC9;
+  --legal: #DCE8F5;
+  --sel: #C6DAF0;
+  --kite-on: #1B579633;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0E1318;
+    --panel: #141B22;
+    --ink: #E3E9EE;
+    --ink-2: #9FADB9;
+    --rule: #26303A;
+    --rule-strong: #36424E;
+    --grid: #3F4B57;
+    --tile: #19212A;
+    --halo: #19212A;
+    --you: #6CA8EA;
+    --foe: #EC7880;
+    --shield-ink: #0E1318;
+    --strike: #F2B655;
+    --you-soft: #14253A;
+    --you-line: #25405F;
+    --centre: #2C2616;
+    --legal: #17293D;
+    --sel: #213E5E;
+    --kite-on: #6CA8EA40;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0E1318;
+  --panel: #141B22;
+  --ink: #E3E9EE;
+  --ink-2: #9FADB9;
+  --rule: #26303A;
+  --rule-strong: #36424E;
+  --grid: #3F4B57;
+  --tile: #19212A;
+  --halo: #19212A;
+  --you: #6CA8EA;
+  --foe: #EC7880;
+  --shield-ink: #0E1318;
+  --strike: #F2B655;
+  --you-soft: #14253A;
+  --you-line: #25405F;
+  --centre: #2C2616;
+  --legal: #17293D;
+  --sel: #213E5E;
+  --kite-on: #6CA8EA40;
+}
+
+body { background: var(--bg); color: var(--ink); font: 400 16px/1.55 var(--font-body); }
+.wrap { max-width: 1120px; margin-inline: auto; padding-inline: 20px; padding-block: 44px 80px; display: grid; gap: 48px; }
+.eyebrow { font: 600 .75rem/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 14px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(2.1rem, 1.3rem + 3.2vw, 3.3rem); line-height: 1.04; letter-spacing: -.01em; margin: 0; max-width: 18ch; text-wrap: balance; }
+.lead { font-size: 1.08rem; color: var(--ink-2); max-width: 66ch; margin: 18px 0 0; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 1.7rem; line-height: 1.1; margin: 0; text-wrap: balance; }
+.h-small { font: 600 .74rem/1.2 var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); margin: 0; }
+.row-head { display: grid; gap: 8px; max-width: 68ch; }
+.row-head p { margin: 0; color: var(--ink-2); }
+
+.decided { margin-top: 26px; max-width: 76ch; padding: 16px 18px; background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; display: grid; gap: 8px; }
+.decided ul { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; font-size: .93rem; color: var(--ink-2); }
+
+/* Controls */
+.controls-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--rule-strong); border-radius: 14px; }
+.ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ctl-lbl { font: 600 .7rem/1 var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 10px; }
+.seg input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.seg label { padding: 7px 10px; border-radius: 7px; font: 600 .8rem/1 var(--font-body); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.seg input:checked + label { background: var(--ink); color: var(--panel); }
+.seg input:focus-visible + label { outline: 2px solid var(--you); outline-offset: 2px; }
+.seg input:disabled + label { opacity: .4; cursor: default; }
+
+/* Play area */
+.play { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px 22px; align-items: start; background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; padding: 16px; }
+.phase-bar { grid-column: 1 / -1; display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
+.ph { flex: 1 0 auto; min-width: 6.2em; padding: 9px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--rule); font: 600 .72rem/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); text-align: center; white-space: nowrap; }
+.ph.done { color: var(--ink); border-color: var(--rule-strong); }
+.ph.now { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.ph.skip { opacity: .5; text-decoration: line-through; }
+.board { min-width: 0; display: flex; justify-content: center; }
+.board svg { display: block; width: 100%; max-width: 600px; height: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
+.side { min-width: 0; display: grid; gap: 14px; align-content: start; }
+.say { margin: 0; font-size: 1.02rem; line-height: 1.5; min-height: 4.6em; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; min-height: 26px; }
+.chip { font: 600 .74rem/1 var(--font-body); padding: 6px 9px; border-radius: 999px; border: 1px solid var(--rule-strong); color: var(--ink-2); }
+.chip.athens { border-color: var(--you); color: var(--you); }
+.chip.sparta { border-color: var(--foe); color: var(--foe); }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { font: 600 .9rem/1 var(--font-body); padding: 10px 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 9px; cursor: pointer; }
+.btn.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.btn:hover:not(:disabled) { border-color: var(--ink-2); }
+.btn.primary:hover:not(:disabled) { opacity: .9; }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn:focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+.keys { margin: 0; font-size: .84rem; color: var(--ink-2); }
+kbd { font: 600 .78rem/1 var(--font-mono); padding: 2px 5px; border: 1px solid var(--rule-strong); border-bottom-width: 2px; border-radius: 5px; background: var(--bg); color: var(--ink); }
+.scenario { margin: 0; font-size: .9rem; color: var(--ink-2); border-top: 1px solid var(--rule); padding-top: 12px; }
+
+.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 22px; }
+.legend li { display: flex; align-items: center; gap: 8px; font-size: .86rem; color: var(--ink-2); }
+.lg { flex: none; width: 34px; height: 30px; display: grid; place-items: center; }
+.lg svg { width: 34px; height: 30px; display: block; }
+
+.table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; }
+.table-wrap table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: .9rem; }
+.table-wrap th, .table-wrap td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--rule); }
+.table-wrap thead th { font: 600 .7rem/1.3 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.table-wrap tbody th { font-weight: 600; width: 13em; }
+.table-wrap tbody tr:last-child > * { border-bottom: 0; }
+.table-wrap td { color: var(--ink-2); }
+
+.verdict { max-width: 74ch; padding: 20px 22px; background: var(--you-soft); border: 1px solid var(--you-line); border-radius: 14px; display: grid; gap: 10px; }
+.verdict h2 { font-size: 1.45rem; }
+.verdict p { margin: 0; }
+.verdict ul { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; }
+.verdict .next { color: var(--ink-2); }
+
+/* Board drawing */
+.tile { fill: var(--tile); stroke: var(--grid); stroke-width: 1.2; }
+.tile.centre { fill: var(--centre); }
+.tile.legal { fill: var(--legal); stroke: var(--you); stroke-width: 1.8; }
+.tile.sel, .tile.chosen { fill: var(--sel); }
+.tile.chosen { stroke: var(--you); stroke-width: 2.2; }
+.centre-ring { fill: none; stroke: var(--strike); stroke-width: 1.3; stroke-opacity: .75; pointer-events: none; }
+.hot { cursor: pointer; }
+.shield { stroke: var(--halo); stroke-width: 2; }
+.wedge { stroke: var(--halo); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+.g-you .shield, .g-you .wedge { fill: var(--you); }
+.g-foe .shield, .g-foe .wedge { fill: var(--foe); }
+.rim { fill: none; stroke: var(--shield-ink); stroke-opacity: .5; stroke-width: 1.2; }
+.mark { font-family: var(--font-body); font-size: 12px; font-weight: 700; fill: var(--shield-ink); text-anchor: middle; }
+.faded { opacity: .3; }
+.ghost .shield { stroke: var(--you); stroke-dasharray: 3 2.2; }
+.ghost.unset { opacity: .55; }
+.path { fill: none; stroke: var(--you); stroke-width: 2; stroke-dasharray: 1.5 4.5; stroke-linecap: round; pointer-events: none; }
+.cross { stroke: var(--foe); stroke-width: 2.4; stroke-linecap: round; pointer-events: none; }
+.link { stroke: var(--you); stroke-width: 4.5; stroke-linecap: round; pointer-events: none; }
+.link.foe { stroke: var(--foe); }
+.kite { fill: transparent; stroke: none; cursor: pointer; }
+.kite.on { fill: var(--kite-on); }
+.chev { fill: var(--you); stroke: var(--halo); stroke-width: 1; stroke-linejoin: round; paint-order: stroke; pointer-events: none; }
+.target-ring { fill: none; stroke: var(--strike); stroke-width: 2.2; stroke-dasharray: 4 3; pointer-events: none; }
+.strike, .badge, .qmark, .hp { pointer-events: none; }
+.arrow-halo { fill: none; stroke: var(--halo); stroke-width: 6; stroke-linecap: round; }
+.arrow-line { fill: none; stroke: var(--strike); stroke-width: 2.2; stroke-linecap: round; }
+.arrow-head { fill: var(--strike); stroke: var(--halo); stroke-width: 1.4; stroke-linejoin: round; paint-order: stroke; }
+.blocked .arrow-line { stroke: var(--ink-2); stroke-dasharray: 3 3; }
+.blocked .arrow-head { fill: var(--ink-2); }
+.maybe .arrow-line { stroke-opacity: .55; stroke-dasharray: 6 4; }
+.maybe .arrow-head { fill-opacity: .55; }
+.badge rect { fill: var(--halo); stroke: var(--strike); stroke-width: 1.5; }
+.badge text { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; fill: var(--strike); text-anchor: middle; }
+.badge.zero rect { stroke: var(--ink-2); }
+.badge.zero text { fill: var(--ink-2); }
+.hp { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; fill: var(--ink); text-anchor: middle; }
+.qmark { font-family: var(--font-mono); font-size: 11px; font-weight: 700; fill: var(--strike); text-anchor: middle; }
+
+@media (max-width: 880px) {
+  .play { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .wrap { padding-inline: 16px; padding-block: 28px 56px; gap: 40px; }
+  .play { padding: 12px; }
+  .verdict { padding: 16px; }
+}
+</style>
+
+<main class="wrap">
+  <header>
+    <p class="eyebrow">Phalanx &middot; Question 28 &middot; Giving orders</p>
+    <h1>How should a move feel?</h1>
+    <p class="lead">You play one move as Athens on a real position, then watch the turn play out. Try the three ways of entering a move, with and without an End turn button, and with the combat preview on and off. The choice sets how every turn of the game feels in the hand.</p>
+    <div class="decided">
+      <p class="h-small">Already decided</p>
+      <ul>
+        <li>A move is either a step into one of the hoplite&rsquo;s two front tiles, then a facing toward any corner except the two that point back where it came from, or a turn where it stands to any other corner.</li>
+        <li>One move per turn, then a combat. Damage is front 0, side 1, back 2, +1 if the striker stands in a wall. Health is 4.</li>
+        <li>Every action is a single click or tap. Hovering only ever adds a preview.</li>
+      </ul>
+    </div>
+  </header>
+
+  <section aria-labelledby="h-try" style="display:grid;gap:18px">
+    <div class="row-head">
+      <h2 id="h-try">Try it</h2>
+      <p>The controls change only how you give the order; the rules stay the same. Changing a control starts your move again.</p>
+    </div>
+
+    <div class="controls-bar" role="group" aria-label="How moves are entered">
+      <div class="ctl">
+        <span class="ctl-lbl" id="lbl-scheme">Way to move</span>
+        <div class="seg" role="radiogroup" aria-labelledby="lbl-scheme">
+          <input type="radio" name="scheme" id="scheme-a" value="A" checked><label for="scheme-a">A. Tile, then corner</label>
+          <input type="radio" name="scheme" id="scheme-b" value="B"><label for="scheme-b">B. One tap on a corner</label>
+          <input type="radio" name="scheme" id="scheme-c" value="C"><label for="scheme-c">C. Tile, then turn</label>
+        </div>
+      </div>
+      <div class="ctl">
+        <span class="ctl-lbl" id="lbl-confirm">Finish a move</span>
+        <div class="seg" role="radiogroup" aria-labelledby="lbl-confirm">
+          <input type="radio" name="confirm" id="confirm-button" value="button" checked><label for="confirm-button">With End turn</label>
+          <input type="radio" name="confirm" id="confirm-instant" value="instant"><label for="confirm-instant">Instantly</label>
+        </div>
+      </div>
+      <div class="ctl">
+        <span class="ctl-lbl" id="lbl-preview">Combat preview</span>
+        <div class="seg" role="radiogroup" aria-labelledby="lbl-preview">
+          <input type="radio" name="preview" id="preview-on" value="on" checked><label for="preview-on">On</label>
+          <input type="radio" name="preview" id="preview-off" value="off"><label for="preview-off">Off</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="play">
+      <div class="phase-bar" id="phase-bar" aria-label="Turn phases">
+        <div class="ph" data-ph="move">Move</div>
+        <div class="ph" data-ph="assign">Assign attacks</div>
+        <div class="ph" data-ph="reveal">Reveal</div>
+        <div class="ph" data-ph="damage">Damage</div>
+        <div class="ph" data-ph="fallen">Fallen</div>
+        <div class="ph" data-ph="next">Next turn</div>
+      </div>
+      <div class="board" id="board"></div>
+      <div class="side">
+        <p class="say" id="say" aria-live="polite"></p>
+        <div class="chips" id="chips"></div>
+        <div class="buttons">
+          <button type="button" class="btn primary" id="btn-end">End turn</button>
+          <button type="button" class="btn primary" id="btn-lock" hidden>Lock in</button>
+          <button type="button" class="btn" id="btn-rot-l" hidden>&#8634; Turn left</button>
+          <button type="button" class="btn" id="btn-rot-r" hidden>Turn right &#8635;</button>
+          <button type="button" class="btn" id="btn-cancel">Cancel</button>
+          <button type="button" class="btn" id="btn-next" hidden>Next phase &#9654;</button>
+          <button type="button" class="btn" id="btn-again">Start the turn again</button>
+        </div>
+        <p class="keys"><kbd>Enter</kbd> ends the turn or locks in &middot; <kbd>Esc</kbd> cancels &middot; in C, <kbd>Q</kbd> and <kbd>E</kbd> turn the hoplite</p>
+        <p class="scenario">The position: Athens&rsquo; wall of three holds the line, and a Spartan on the centre tile is down to 2 health. On the right there is room to reach a Spartan&rsquo;s side. One move walks straight into a Spartan wall; the preview shows which. Sparta&rsquo;s hidden targets are picked by a stand-in that goes for the most kills, then the most damage.</p>
+      </div>
+    </div>
+
+    <ul class="legend" aria-label="Legend">
+      <li><span class="lg" data-lg="you"></span>Athens (&alpha;)</li>
+      <li><span class="lg" data-lg="foe"></span>Sparta (&Lambda;)</li>
+      <li><span class="lg" data-lg="strike"></span>Strike</li>
+      <li><span class="lg" data-lg="blocked"></span>Strike stopped at 0</li>
+      <li><span class="lg" data-lg="maybe"></span>Possible strike, target still to choose</li>
+      <li><span class="lg" data-lg="badge"></span>Damage the hoplite takes</li>
+      <li><span class="lg" data-lg="centre"></span>Centre tile</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="h-compare" style="display:grid;gap:18px">
+    <div class="row-head">
+      <h2 id="h-compare">The three ways side by side</h2>
+      <p>Each one works the same with a mouse and with a finger.</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col"></th><th scope="col">A. Tile, then corner</th><th scope="col">B. One tap on a corner</th><th scope="col">C. Tile, then turn</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Taps for a step</th><td>3: the hoplite, the tile, the corner</td><td>2: the hoplite, then a corner of the tile</td><td>2 if it keeps facing the same way, one more for each turn</td></tr>
+          <tr><th scope="row">Taps to turn in place</th><td>3: the hoplite, the hoplite again, a corner</td><td>2: the hoplite, then a corner of its own tile</td><td>2 or more: the hoplite, then tap again until it faces the right way</td></tr>
+          <tr><th scope="row">What you see while choosing</th><td>The hoplite waiting on its new tile, with its legal corners</td><td>Every legal step and facing at once</td><td>The hoplite on its new tile, turning with each tap</td></tr>
+          <tr><th scope="row">Tap targets</th><td>A sixth of one tile</td><td>A sixth of a tile, on up to three tiles at once</td><td>Whole tiles, and the hoplite itself</td></tr>
+          <tr><th scope="row">Keyboard</th><td><kbd>Esc</kbd> <kbd>Enter</kbd></td><td><kbd>Esc</kbd> <kbd>Enter</kbd></td><td><kbd>Esc</kbd> <kbd>Enter</kbd> <kbd>Q</kbd> <kbd>E</kbd></td></tr>
+          <tr><th scope="row">A slip without End turn</th><td>Unlikely: three deliberate taps</td><td>More likely: one tap commits</td><td>Needs End turn: there is no final tap</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="verdict" aria-labelledby="h-verdict">
+    <h2 id="h-verdict">My recommendation: B, with End turn and the preview on</h2>
+    <ul>
+      <li><strong>B is the fastest and says what it means.</strong> A hoplite faces a corner, so you tap the corner you want it to face. Two taps for any move, and every option is on screen at once.</li>
+      <li><strong>End turn makes a slip free.</strong> Combat follows every move, so a wrong move can never be taken back. With End turn you can change your mind as often as you like until you confirm.</li>
+      <li><strong>The preview suits a game with no dice.</strong> Before you commit, it shows every strike the move leads to and what it will do, with a range where a hidden choice is still to come. The depth of the game is in planning several moves ahead, not in adding up one combat, so showing the sums costs no depth and takes away guesswork. That serves engagement and keeps the rules easy to learn.</li>
+    </ul>
+    <p class="next">Reply in the terminal with A, B or C; End turn or instantly; and preview on or off.</p>
+  </section>
+</main>
+
+<script id="phalanx-rules">
+(function (root) {
+  'use strict';
+  // Phalanx v1 rules, as decided on 2026-09-25, for this prototype.
+  const S = 34, R3 = Math.sqrt(3), D2R = Math.PI / 180;
+  const RULES = { radius: 4, damage: { front: 0, side: 1, rear: 2 }, wall: 1 };
+  // Pointy-top hexes in axial coordinates. Screen angles grow clockwise: 0 = right, 90 = down, 270 = up.
+  const DIRS = [[1, 0, 0], [0, 1, 60], [-1, 1, 120], [-1, 0, 180], [0, -1, 240], [1, -1, 300]];
+  const center = (q, r) => [S * R3 * (q + r / 2), S * 1.5 * r];
+  const FACING = f => (270 + 60 * f) % 360;              // corner facings: 0 = up, then clockwise
+  const rel = (a, phi) => ((((a - phi + 180) % 360) + 360) % 360) - 180;
+  const key = (q, r) => q + ',' + r;
+  const onBoard = (q, r) => Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= RULES.radius;
+  const indexUnits = units => new Map(units.map(u => [key(u.q, u.r), u]));
+  function tiles() {
+    const R = RULES.radius, out = [];
+    for (let r = -R; r <= R; r++) for (let q = -R; q <= R; q++) if (onBoard(q, r)) out.push({ q, r });
+    return out;
+  }
+  function dirTo(from, to) {
+    const d = DIRS.find(([dq, dr]) => dq === to.q - from.q && dr === to.r - from.r);
+    return d ? d[2] : null;
+  }
+  // Where a strike from att lands on def, seen from def.
+  function hitSide(def, att) {
+    const d = Math.abs(rel(dirTo(def, att), FACING(def.f)));
+    return d === 30 ? 'front' : d === 90 ? 'side' : 'rear';
+  }
+  // A wall: a friend on the tile directly left or right, facing the same way.
+  function inWall(u, at) {
+    const phi = FACING(u.f);
+    return DIRS.some(([dq, dr, a]) => {
+      if (Math.abs(rel(a, phi)) !== 90) return false;
+      const v = at.get(key(u.q + dq, u.r + dr));
+      return !!v && v.team === u.team && v.f === u.f;
+    });
+  }
+  // Enemies in the two front tiles, from the hoplite's own left to its own right.
+  function frontEnemies(u, at) {
+    const phi = FACING(u.f), out = [];
+    for (const want of [-30, 30]) {
+      for (const [dq, dr, a] of DIRS) {
+        if (rel(a, phi) !== want) continue;
+        const v = at.get(key(u.q + dq, u.r + dr));
+        if (v && v.team !== u.team) out.push(v);
+      }
+    }
+    return out;
+  }
+  function strikeDamage(att, def, at) { return RULES.damage[hitSide(def, att)] + (inWall(att, at) ? RULES.wall : 0); }
+  function legalActions(units, id) {
+    const u = units.find(x => x.id === id), at = indexUnits(units), phi = FACING(u.f), out = [];
+    for (const [dq, dr, a] of DIRS) {
+      if (Math.abs(rel(a, phi)) !== 30) continue;               // only into the two front tiles
+      const q = u.q + dq, r = u.r + dr;
+      if (!onBoard(q, r) || at.has(key(q, r))) continue;
+      for (let f = 0; f < 6; f++) if (Math.abs(rel(FACING(f), a)) <= 90) out.push({ id, kind: 'step', q, r, f });
+    }
+    for (let f = 0; f < 6; f++) if (f !== u.f) out.push({ id, kind: 'turn', q: u.q, r: u.r, f });
+    return out;
+  }
+  function applyAction(units, act) {
+    return units.map(u => (u.id === act.id ? Object.assign({}, u, { q: act.q, r: act.r, f: act.f }) : Object.assign({}, u)));
+  }
+  // Every hoplite with an enemy in front strikes; those with two enemies in front need a choice.
+  function strikeOptions(units) {
+    const at = indexUnits(units), out = [];
+    for (const u of units) {
+      const fe = frontEnemies(u, at);
+      if (fe.length) out.push({ att: u, targets: fe.map(d => ({ def: d, side: hitSide(d, u), dmg: strikeDamage(u, d, at) })) });
+    }
+    return out;
+  }
+  function resolveCombat(units, choice) {
+    const strikes = strikeOptions(units).map(o => {
+      const t = o.targets.length === 1 ? o.targets[0] : o.targets.find(x => x.def.id === choice.get(o.att.id));
+      return { att: o.att.id, def: t.def.id, side: t.side, dmg: t.dmg };
+    });
+    const hp = new Map(units.map(u => [u.id, u.hp]));
+    for (const s of strikes) hp.set(s.def, hp.get(s.def) - s.dmg);
+    const after = units.map(u => Object.assign({}, u, { hp: hp.get(u.id) }));
+    return { strikes, after, dead: after.filter(u => u.hp <= 0).map(u => u.id), survivors: after.filter(u => u.hp > 0) };
+  }
+  // Stand-in for a hidden choice: most kills, then most damage; ties go to the side's own left.
+  const FRAME = { athens: 270, sparta: 90 };
+  function ownOrder(team) {
+    const r = (FRAME[team] + 90) * D2R, f = FRAME[team] * D2R;
+    const proj = (u, a) => { const [x, y] = center(u.q, u.r); return x * Math.cos(a) + y * Math.sin(a); };
+    return (a, b) => { const d = proj(a.att, r) - proj(b.att, r); return Math.abs(d) > 1e-6 ? d : proj(a.att, f) - proj(b.att, f); };
+  }
+  function bestChoice(units, team) {
+    const opts = strikeOptions(units).filter(o => o.att.team === team);
+    const fixed = opts.filter(o => o.targets.length === 1);
+    const flex = opts.filter(o => o.targets.length === 2).sort(ownOrder(team));
+    const hp0 = new Map(units.map(u => [u.id, u.hp]));
+    let best = null;
+    for (let mask = 0; mask < (1 << flex.length); mask++) {
+      const dmg = new Map(), pick = new Map();
+      const add = t => dmg.set(t.def.id, (dmg.get(t.def.id) || 0) + t.dmg);
+      fixed.forEach(o => add(o.targets[0]));
+      flex.forEach((o, i) => { const t = o.targets[(mask >> i) & 1]; add(t); pick.set(o.att.id, t.def.id); });
+      let kills = 0, total = 0;
+      for (const [id, d] of dmg) { total += d; if (hp0.get(id) - d <= 0) kills++; }
+      if (!best || kills > best.kills || (kills === best.kills && total > best.total)) best = { kills, total, pick };
+    }
+    return best ? best.pick : new Map();
+  }
+  root.PhalanxRules = { S, R3, D2R, RULES, DIRS, center, FACING, rel, key, onBoard, indexUnits, tiles, dirTo, hitSide, inWall,
+    frontEnemies, strikeDamage, legalActions, applyAction, strikeOptions, resolveCombat, bestChoice };
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+<script>
+(() => {
+  const P = window.PhalanxRules;
+  const { S, R3, D2R, center, FACING, key } = P;
+  const n2 = v => Math.round(v * 100) / 100;
+  const $ = id => document.getElementById(id);
+
+  const START = [
+    { id: 'a1', team: 'athens', q: -3, r: 2, f: 0, hp: 4 },
+    { id: 'a2', team: 'athens', q: -2, r: 1, f: 0, hp: 4 },
+    { id: 'a3', team: 'athens', q: -1, r: 1, f: 0, hp: 3 },
+    { id: 'a4', team: 'athens', q: 0, r: 1, f: 0, hp: 4 },
+    { id: 'a5', team: 'athens', q: 2, r: 0, f: 0, hp: 4 },
+    { id: 'a6', team: 'athens', q: 1, r: 2, f: 0, hp: 4 },
+    { id: 's1', team: 'sparta', q: -1, r: -1, f: 3, hp: 4 },
+    { id: 's2', team: 'sparta', q: 0, r: 0, f: 3, hp: 2 },
+    { id: 's3', team: 'sparta', q: 1, r: -1, f: 3, hp: 4 },
+    { id: 's4', team: 'sparta', q: 2, r: -2, f: 3, hp: 4 },
+    { id: 's5', team: 'sparta', q: -2, r: -1, f: 3, hp: 4 },
+    { id: 's6', team: 'sparta', q: 0, r: -3, f: 3, hp: 3 }
+  ];
+  const SEQ = ['reveal', 'damage', 'fallen', 'next'];
+  const ui = { scheme: 'A', confirm: 'button', preview: true };
+  function fresh() {
+    clearTimeout(ui.timer);
+    Object.assign(ui, { units: START.map(u => Object.assign({}, u)), phase: 'move', sel: null, chosen: null, pending: null, hover: null,
+      moved: null, flex: [], assign: new Map(), assignSel: null, sparta: null, result: null, assignSkipped: false, timer: null });
+  }
+  const unitAt = (units, q, r) => units.find(u => u.q === q && u.r === r) || null;
+  const actsFor = id => P.legalActions(ui.units, id);
+  const actsAt = (id, q, r) => actsFor(id).filter(a => a.q === q && a.r === r);
+  const stepTiles = id => { const seen = new Map(); for (const a of actsFor(id)) if (a.kind === 'step') seen.set(key(a.q, a.r), a); return [...seen.values()]; };
+  const sameAct = (a, b) => !!a && !!b && a.id === b.id && a.q === b.q && a.r === b.r && a.f === b.f;
+
+  // ---------- drawing ----------
+  const polar = (x, y, deg, d) => [x + d * Math.cos(deg * D2R), y + d * Math.sin(deg * D2R)];
+  const pts = list => list.map(p => n2(p[0]) + ',' + n2(p[1])).join(' ');
+  function hexPts(cx, cy, s = S) { const out = []; for (let i = 0; i < 6; i++) out.push(polar(cx, cy, 60 * i - 30, s)); return pts(out); }
+  function bounds() {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const t of P.tiles()) {
+      const [cx, cy] = center(t.q, t.r);
+      x0 = Math.min(x0, cx - S * R3 / 2); x1 = Math.max(x1, cx + S * R3 / 2);
+      y0 = Math.min(y0, cy - S); y1 = Math.max(y1, cy + S);
+    }
+    const pad = 10;
+    return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
+  }
+  const B = bounds();
+  function glyph(u, cls = '', extra = '') {
+    const [cx, cy] = center(u.q, u.r), phi = FACING(u.f);
+    const b = 40 * D2R, br = 10.5, bx = n2(br * Math.cos(b)), by = n2(br * Math.sin(b));
+    const mark = u.team === 'sparta' ? '&#923;' : '&#945;';
+    return `<g class="glyph g-${u.team === 'sparta' ? 'foe' : 'you'} ${cls}" transform="translate(${n2(cx)} ${n2(cy)})" ${extra}>` +
+      `<g transform="rotate(${phi})"><path class="wedge" d="M 23 0 L ${bx} ${by} L ${bx} ${-by} Z"/>` +
+      `<circle class="shield" r="12.5"/><circle class="rim" r="8.3"/></g>` +
+      `<text class="mark" y="4.2">${mark}</text></g>`;
+  }
+  function hpText(u) {
+    const [x, y] = center(u.q, u.r), phi = FACING(u.f) * D2R;
+    return `<text class="hp" x="${n2(x - Math.cos(phi) * 23)}" y="${n2(y - Math.sin(phi) * 23 + 3.6)}">${Math.max(0, u.hp)}</text>`;
+  }
+  function unitV(p1, p2) { const dx = p2[0] - p1[0], dy = p2[1] - p1[1], L = Math.hypot(dx, dy); return [dx / L, dy / L]; }
+  function arrowSvg(p1, p2, off, cls) {
+    const [ux, uy] = unitV(p1, p2), px = -uy, py = ux;
+    const a = [p1[0] + px * off, p1[1] + py * off], b = [p2[0] + px * off, p2[1] + py * off];
+    const gap = 15.5, h = 7, w = 3.8;
+    const sx = a[0] + ux * gap, sy = a[1] + uy * gap, ex = b[0] - ux * gap, ey = b[1] - uy * gap;
+    const bx = ex - ux * h, by = ey - uy * h;
+    const seg = `x1="${n2(sx)}" y1="${n2(sy)}" x2="${n2(bx + ux)}" y2="${n2(by + uy)}"`;
+    return `<g class="strike ${cls}"><line class="arrow-halo" ${seg}/><line class="arrow-line" ${seg}/>` +
+      `<polygon class="arrow-head" points="${pts([[ex, ey], [bx + px * w, by + py * w], [bx - px * w, by - py * w]])}"/></g>`;
+  }
+  function badgeSvg(u, text, zero) {
+    const [cx, cy] = center(u.q, u.r), x = cx + 15, y = cy - 16, w = 10 + 6.6 * text.replace(/&[a-z]+;/g, '-').length;
+    return `<g class="badge${zero ? ' zero' : ''}"><rect x="${n2(x - w / 2)}" y="${n2(y - 7.5)}" width="${n2(w)}" height="15" rx="4"/>` +
+      `<text x="${n2(x)}" y="${n2(y + 3.8)}">${text}</text></g>`;
+  }
+  function linksSvg(units) {
+    const at = P.indexUnits(units);
+    let out = '';
+    for (const u of units) {
+      const phi = FACING(u.f);
+      for (const [dq, dr, a] of P.DIRS) {
+        if (P.rel(a, phi) !== 90) continue;            // each pair once, from its left member
+        const v = at.get(key(u.q + dq, u.r + dr));
+        if (!v || v.team !== u.team || v.f !== u.f) continue;
+        const p1 = center(u.q, u.r), p2 = center(v.q, v.r), [ux, uy] = unitV(p1, p2);
+        out += `<line class="link${u.team === 'sparta' ? ' foe' : ''}" x1="${n2(p1[0] + ux * 11)}" y1="${n2(p1[1] + uy * 11)}" x2="${n2(p2[0] - ux * 11)}" y2="${n2(p2[1] - uy * 11)}"/>`;
+      }
+    }
+    return out;
+  }
+  // The sixth of a tile that points at one corner: centre, edge middle, corner, next edge middle.
+  function kiteSvg(act, on) {
+    const [cx, cy] = center(act.q, act.r), phi = FACING(act.f), m = S * R3 / 2;
+    const shape = pts([[cx, cy], polar(cx, cy, phi - 30, m), polar(cx, cy, phi, S), polar(cx, cy, phi + 30, m)]);
+    const tip = polar(cx, cy, phi, S * .86), l = polar(cx, cy, phi - 9, S * .63), r = polar(cx, cy, phi + 9, S * .63);
+    return `<polygon class="kite${on ? ' on' : ''}" points="${shape}" data-kind="kite" data-act="${act.kind}" data-q="${act.q}" data-r="${act.r}" data-f="${act.f}"/>` +
+      `<polygon class="chev" points="${pts([tip, l, r])}"/>`;
+  }
+  function strikeArrows(units, strikes, clsOf) {
+    const byId = new Map(units.map(u => [u.id, u]));
+    return strikes.map(s => {
+      const A = byId.get(s.att), D = byId.get(s.def);
+      const mutual = strikes.some(o => o.att === s.def && o.def === s.att);
+      return arrowSvg(center(A.q, A.r), center(D.q, D.r), mutual ? 4.5 : 0, clsOf(s));
+    }).join('');
+  }
+
+  // ---------- one board, drawn for the current phase ----------
+  function boardSvg() {
+    const t = [], over = [];
+    const selUnit = ui.sel ? ui.units.find(u => u.id === ui.sel) : null;
+    let units = ui.units, strikesSvg = '', badges = '', marks = '', rings = '';
+    const legal = new Set(), kites = [];
+    let shown = null;
+
+    if (ui.phase === 'move') {
+      shown = ui.hover || ui.pending;
+      if (selUnit) {
+        for (const a of stepTiles(selUnit.id)) legal.add(key(a.q, a.r));
+        if (ui.scheme === 'B') kites.push(...actsFor(selUnit.id));
+        if (ui.scheme === 'A' && ui.chosen) kites.push(...actsAt(selUnit.id, ui.chosen.q, ui.chosen.r));
+      }
+      if (shown && ui.preview) {
+        const after = P.applyAction(ui.units, shown);
+        const opts = P.strikeOptions(after);
+        const certain = new Map(), extra = new Map(), hit = new Set();
+        const list = [];
+        for (const o of opts) {
+          if (o.targets.length === 1) {
+            const x = o.targets[0];
+            certain.set(x.def.id, (certain.get(x.def.id) || 0) + x.dmg); hit.add(x.def.id);
+            list.push({ att: o.att.id, def: x.def.id, dmg: x.dmg, maybe: false });
+          } else {
+            for (const x of o.targets) {
+              extra.set(x.def.id, (extra.get(x.def.id) || 0) + x.dmg); hit.add(x.def.id);
+              list.push({ att: o.att.id, def: x.def.id, dmg: x.dmg, maybe: true });
+            }
+            const [ax, ay] = center(o.att.q, o.att.r);
+            marks += `<text class="qmark" x="${n2(ax - 16)}" y="${n2(ay - 13)}">?</text>`;
+          }
+        }
+        strikesSvg = strikeArrows(after, list, s => (s.maybe ? 'maybe' : s.dmg === 0 ? 'blocked' : ''));
+        for (const id of hit) {
+          const u = after.find(x => x.id === id), c = certain.get(id) || 0, e = extra.get(id) || 0;
+          badges += badgeSvg(u, e ? `${c}&ndash;${c + e}` : String(c), c + e === 0);
+        }
+      }
+    } else if (ui.phase === 'assign') {
+      units = ui.moved;
+      const opts = P.strikeOptions(units);
+      const mine = [];
+      for (const o of opts) {
+        if (o.targets.length !== 2) continue;
+        const [ax, ay] = center(o.att.q, o.att.r);
+        if (o.att.team === 'sparta' || !ui.assign.has(o.att.id)) marks += `<text class="qmark" x="${n2(ax - 16)}" y="${n2(ay - 13)}">?</text>`;
+        if (o.att.team === 'athens' && ui.assign.has(o.att.id)) {
+          const x = o.targets.find(tg => tg.def.id === ui.assign.get(o.att.id));
+          mine.push({ att: o.att.id, def: x.def.id, dmg: x.dmg, maybe: false });
+        } else if (o.att.id === ui.assignSel) {
+          for (const x of o.targets) {
+            mine.push({ att: o.att.id, def: x.def.id, dmg: x.dmg, maybe: true });
+            const [dx, dy] = center(x.def.q, x.def.r);
+            rings += `<circle class="target-ring" cx="${n2(dx)}" cy="${n2(dy)}" r="19"/>`;
+          }
+        }
+      }
+      strikesSvg = strikeArrows(units, mine, s => (s.maybe ? 'maybe' : s.dmg === 0 ? 'blocked' : ''));
+    } else {
+      const res = ui.result;
+      units = ui.phase === 'reveal' ? ui.moved : ui.phase === 'next' ? res.survivors : res.after;
+      if (ui.phase === 'reveal' || ui.phase === 'damage') {
+        strikesSvg = strikeArrows(units, res.strikes, s => (s.dmg === 0 ? 'blocked' : ''));
+        const sum = new Map();
+        for (const s of res.strikes) sum.set(s.def, (sum.get(s.def) || 0) + s.dmg);
+        for (const [id, d] of sum) badges += badgeSvg(units.find(u => u.id === id), String(d), d === 0);
+      }
+    }
+
+    // tiles
+    const selKey = selUnit && ui.phase === 'move' ? key(selUnit.q, selUnit.r) : null;
+    const assignKey = ui.phase === 'assign' && ui.assignSel ? (u => key(u.q, u.r))(ui.moved.find(u => u.id === ui.assignSel)) : null;
+    for (const tl of P.tiles()) {
+      const k = key(tl.q, tl.r), [cx, cy] = center(tl.q, tl.r);
+      let cls = 'tile';
+      if (tl.q === 0 && tl.r === 0) cls += ' centre';
+      if (legal.has(k)) cls += ' legal hot';
+      if (k === selKey || k === assignKey) cls += ' sel';
+      if (ui.phase === 'move' && ui.scheme === 'A' && ui.chosen && ui.chosen.kind === 'step' && k === key(ui.chosen.q, ui.chosen.r)) cls += ' chosen';
+      t.push(`<polygon class="${cls}" points="${hexPts(cx, cy)}" data-q="${tl.q}" data-r="${tl.r}"/>`);
+    }
+    const [ccx, ccy] = center(0, 0);
+    t.push(`<polygon class="centre-ring" points="${hexPts(ccx, ccy, S - 6)}"/>`);
+
+    // units, ghost and path
+    let body = '';
+    const drawn = shown ? P.applyAction(ui.units, shown) : units;
+    body += linksSvg(ui.phase === 'move' ? drawn : units);
+    for (const u of units) {
+      const moving = ui.phase === 'move' && shown && u.id === shown.id;
+      const dead = ui.phase === 'fallen' && ui.result.dead.includes(u.id);
+      const hot = (ui.phase === 'move' && u.team === 'athens') || ui.phase === 'assign' ? 'hot' : '';
+      if (moving && shown.kind === 'step') body += glyph(u, 'faded ' + hot, `data-q="${u.q}" data-r="${u.r}"`);
+      else if (!moving) body += glyph(u, hot + (dead ? ' faded' : ''), `data-q="${u.q}" data-r="${u.r}"`) + hpText(u);
+      if (dead) {
+        const [x, y] = center(u.q, u.r);
+        body += `<line class="cross" x1="${n2(x - 9)}" y1="${n2(y - 9)}" x2="${n2(x + 9)}" y2="${n2(y + 9)}"/><line class="cross" x1="${n2(x + 9)}" y1="${n2(y - 9)}" x2="${n2(x - 9)}" y2="${n2(y + 9)}"/>`;
+      }
+    }
+    if (ui.phase === 'move' && ui.scheme === 'A' && ui.chosen && ui.chosen.kind === 'step' && !shown && selUnit) {
+      body += glyph(Object.assign({}, selUnit, { q: ui.chosen.q, r: ui.chosen.r }), 'ghost unset');
+    }
+    if (ui.phase === 'move' && shown) {
+      const u = ui.units.find(x => x.id === shown.id), g = Object.assign({}, u, { q: shown.q, r: shown.r, f: shown.f });
+      if (shown.kind === 'step') {
+        const p1 = center(u.q, u.r), p2 = center(g.q, g.r);
+        body += `<line class="path" x1="${n2(p1[0])}" y1="${n2(p1[1])}" x2="${n2(p2[0])}" y2="${n2(p2[1])}"/>`;
+      }
+      body += glyph(g, 'ghost hot', `data-kind="ghost" data-q="${g.q}" data-r="${g.r}"`) + hpText(g);
+    }
+    for (const a of kites) over.push(kiteSvg(a, sameAct(a, ui.hover) || sameAct(a, ui.pending)));
+
+    return `<svg viewBox="${n2(B.x)} ${n2(B.y)} ${n2(B.w)} ${n2(B.h)}" role="img" aria-label="The board. ${say()}">` +
+      t.join('') + body + strikesSvg + marks + rings + over.join('') + badges + '</svg>';
+  }
+
+  // ---------- what the page says ----------
+  function say() {
+    const u = ui.sel && ui.units.find(x => x.id === ui.sel);
+    switch (ui.phase) {
+      case 'move':
+        if (!u) return 'Your move as Athens. Tap one of your hoplites.';
+        if (ui.pending) {
+          if (ui.scheme === 'C') return 'Tap the hoplite again, or press Q or E, to turn it. Press End turn when it faces the right way.';
+          return ui.preview ? 'Ready. The board shows what the combat will do. Press End turn, or pick something else.' : 'Ready. Press End turn, or pick something else.';
+        }
+        if (ui.scheme === 'A') {
+          if (ui.chosen && ui.chosen.kind === 'turn') return 'Tap the corner it should face.';
+          if (ui.chosen) return 'Now tap the corner it should face. The two corners pointing back where it came from are not allowed.';
+          return 'Tap a glowing tile to step there, or tap the hoplite again to turn it where it stands.';
+        }
+        if (ui.scheme === 'B') return 'Tap a corner: the hoplite moves to that tile and faces that way. Corners on its own tile turn it where it stands.' + (ui.confirm === 'instant' && ui.preview ? ' With a mouse, hover over a corner to preview it.' : '');
+        return 'Tap a glowing tile to step there, or tap the hoplite again to turn it where it stands.';
+      case 'assign': {
+        const left = ui.flex.filter(id => !ui.assign.has(id)).length;
+        if (left) return `Assign attacks. The highlighted hoplite has an enemy in both front tiles. Tap the one it should strike.${ui.flex.length > 1 ? ' Tap another hoplite marked ? to assign it instead.' : ''}`;
+        return 'All set. Lock in, and both sides’ targets are revealed together.';
+      }
+      case 'reveal': return ui.result.strikes.length ? 'Both sides’ targets are revealed. The number on each hoplite is the damage it is about to take.' : 'No one is in reach, so there is no combat.';
+      case 'damage': return 'Every strike lands at the same moment. Health drops by the number shown.';
+      case 'fallen': { const n = ui.result.dead.length; return n ? `${n === 1 ? 'One hoplite has' : n + ' hoplites have'} reached 0 health and ${n === 1 ? 'is' : 'are'} removed.` : 'No one falls this time.'; }
+      case 'next': {
+        const dealt = ui.result.strikes.filter(s => s.att[0] === 'a').reduce((a, s) => a + s.dmg, 0);
+        const taken = ui.result.strikes.filter(s => s.att[0] === 's').reduce((a, s) => a + s.dmg, 0);
+        const lostS = ui.result.dead.filter(id => id[0] === 's').length, lostA = ui.result.dead.filter(id => id[0] === 'a').length;
+        return `Sparta’s turn would begin here. Athens dealt ${dealt} damage and took ${taken}. Sparta lost ${lostS} hoplite${lostS === 1 ? '' : 's'}, Athens ${lostA}.`;
+      }
+    }
+    return '';
+  }
+
+  function render() {
+    $('board').innerHTML = boardSvg();
+    $('say').textContent = say();
+    const idx = ['move', 'assign', 'reveal', 'damage', 'fallen', 'next'].indexOf(ui.phase);
+    document.querySelectorAll('#phase-bar .ph').forEach((el, k) => {
+      el.classList.toggle('now', k === idx);
+      el.classList.toggle('done', k < idx);
+      el.classList.toggle('skip', el.dataset.ph === 'assign' && ui.assignSkipped && idx > 1);
+    });
+    let chips = '';
+    if (ui.phase === 'assign') chips = `<span class="chip athens">Athens &middot; choosing</span><span class="chip sparta">Sparta &middot; locked in</span>`;
+    else if (ui.phase === 'reveal' || ui.phase === 'damage') chips = `<span class="chip athens">Athens &middot; locked in</span><span class="chip sparta">Sparta &middot; locked in</span>`;
+    $('chips').innerHTML = chips;
+    const move = ui.phase === 'move';
+    $('btn-end').hidden = !move || ui.confirm === 'instant';
+    $('btn-end').disabled = !ui.pending;
+    $('btn-cancel').hidden = !move;
+    $('btn-cancel').disabled = !ui.sel;
+    $('btn-rot-l').hidden = $('btn-rot-r').hidden = !(move && ui.scheme === 'C' && ui.pending);
+    $('btn-lock').hidden = ui.phase !== 'assign';
+    $('btn-lock').disabled = ui.flex.some(id => !ui.assign.has(id));
+    $('btn-next').hidden = !['reveal', 'damage', 'fallen'].includes(ui.phase);
+    $('btn-again').textContent = ui.phase === 'next' ? 'Play this turn again' : 'Start the turn again';
+    $('btn-again').classList.toggle('primary', ui.phase === 'next');
+    $('confirm-instant').disabled = ui.scheme === 'C';
+  }
+
+  // ---------- actions ----------
+  function clearMove() { ui.sel = null; ui.chosen = null; ui.pending = null; ui.hover = null; }
+  function setPending(act) {
+    ui.pending = act; ui.hover = null;
+    if (ui.confirm === 'instant' && ui.scheme !== 'C') endTurn(); else render();
+  }
+  function rotate(dir) {
+    if (!ui.pending) return;
+    const fs = actsAt(ui.pending.id, ui.pending.q, ui.pending.r).map(a => a.f);
+    let f = ui.pending.f;
+    for (let i = 0; i < 6; i++) { f = (f + dir + 6) % 6; if (fs.includes(f)) break; }
+    ui.pending = Object.assign({}, ui.pending, { f });
+    render();
+  }
+  function onMoveTap(tap) {
+    if (tap.kind === 'kite') { setPending({ id: ui.sel, kind: tap.act, q: tap.q, r: tap.r, f: tap.f }); return; }
+    if (tap.kind === 'ghost') { if (ui.scheme === 'C') rotate(1); return; }
+    const u = unitAt(ui.units, tap.q, tap.r);
+    if (u && u.team === 'athens') {
+      if (ui.sel === u.id) {
+        if (ui.scheme === 'A') { ui.chosen = { kind: 'turn', q: u.q, r: u.r }; ui.pending = null; }
+        else if (ui.scheme === 'C') { if (ui.pending && ui.pending.kind === 'turn') { rotate(1); return; } ui.pending = { id: u.id, kind: 'turn', q: u.q, r: u.r, f: (u.f + 1) % 6 }; }
+        else clearMove();
+      } else { clearMove(); ui.sel = u.id; }
+      render(); return;
+    }
+    if (ui.sel && !u && stepTiles(ui.sel).some(a => a.q === tap.q && a.r === tap.r)) {
+      if (ui.scheme === 'A') { ui.chosen = { kind: 'step', q: tap.q, r: tap.r }; ui.pending = null; }
+      else if (ui.scheme === 'C') {
+        if (ui.pending && ui.pending.q === tap.q && ui.pending.r === tap.r) { rotate(1); return; }
+        const me = ui.units.find(x => x.id === ui.sel);
+        ui.pending = { id: ui.sel, kind: 'step', q: tap.q, r: tap.r, f: me.f };
+      }
+      render(); return;
+    }
+    clearMove(); render();
+  }
+  function onAssignTap(tap) {
+    const u = unitAt(ui.moved, tap.q, tap.r);
+    if (u && u.team === 'athens' && ui.flex.includes(u.id)) { ui.assignSel = u.id; render(); return; }
+    if (u && u.team === 'sparta' && ui.assignSel) {
+      const o = P.strikeOptions(ui.moved).find(x => x.att.id === ui.assignSel);
+      if (o && o.targets.some(x => x.def.id === u.id)) {
+        ui.assign.set(ui.assignSel, u.id);
+        ui.assignSel = ui.flex.find(id => !ui.assign.has(id)) || null;
+        render();
+      }
+    }
+  }
+  function endTurn() {
+    if (!ui.pending || ui.phase !== 'move') return;
+    ui.moved = P.applyAction(ui.units, ui.pending);
+    ui.sparta = P.bestChoice(ui.moved, 'sparta');
+    ui.flex = P.strikeOptions(ui.moved).filter(o => o.att.team === 'athens' && o.targets.length === 2).map(o => o.att.id);
+    ui.assign = new Map();
+    ui.hover = null;
+    if (ui.flex.length) { ui.phase = 'assign'; ui.assignSel = ui.flex[0]; ui.assignSkipped = false; render(); }
+    else { ui.assignSkipped = true; lockIn(); }
+  }
+  function lockIn() {
+    if (ui.flex.some(id => !ui.assign.has(id))) return;
+    ui.result = P.resolveCombat(ui.moved, new Map([...ui.sparta, ...ui.assign]));
+    ui.phase = 'reveal';
+    render(); schedule();
+  }
+  function advance() {
+    clearTimeout(ui.timer);
+    const i = SEQ.indexOf(ui.phase);
+    if (i >= 0 && i < SEQ.length - 1) { ui.phase = SEQ[i + 1]; render(); schedule(); }
+  }
+  function schedule() {
+    clearTimeout(ui.timer);
+    if (SEQ.indexOf(ui.phase) < SEQ.length - 1) ui.timer = setTimeout(advance, 1300);
+  }
+
+  // ---------- input ----------
+  const board = $('board');
+  board.addEventListener('click', e => {
+    const el = e.target.closest('[data-q]');
+    if (!el) return;
+    const tap = { kind: el.dataset.kind || 'tile', q: +el.dataset.q, r: +el.dataset.r, f: el.dataset.f == null ? null : +el.dataset.f, act: el.dataset.act || null };
+    if (ui.phase === 'move') onMoveTap(tap);
+    else if (ui.phase === 'assign') onAssignTap(tap);
+  });
+  board.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || ui.phase !== 'move' || !ui.sel) return;
+    const el = e.target.closest('[data-kind="kite"]');
+    const next = el ? { id: ui.sel, kind: el.dataset.act, q: +el.dataset.q, r: +el.dataset.r, f: +el.dataset.f } : null;
+    if (!sameAct(next, ui.hover) && !(next === null && ui.hover === null)) { ui.hover = next; render(); }
+  });
+  board.addEventListener('pointerleave', () => { if (ui.hover) { ui.hover = null; render(); } });
+  $('btn-end').addEventListener('click', endTurn);
+  $('btn-lock').addEventListener('click', lockIn);
+  $('btn-cancel').addEventListener('click', () => { clearMove(); render(); });
+  $('btn-rot-l').addEventListener('click', () => rotate(-1));
+  $('btn-rot-r').addEventListener('click', () => rotate(1));
+  $('btn-next').addEventListener('click', advance);
+  $('btn-again').addEventListener('click', () => { fresh(); render(); });
+  document.addEventListener('keydown', e => {
+    if (e.target.closest && e.target.closest('button, input, select, textarea')) return;
+    if (e.key === 'Escape') { if (ui.phase === 'move') { clearMove(); render(); } else if (ui.phase === 'assign') { ui.assignSel = null; render(); } }
+    else if (e.key === 'Enter') { if (ui.phase === 'move' && ui.confirm === 'button') endTurn(); else if (ui.phase === 'assign') lockIn(); else if (ui.phase === 'next') { fresh(); render(); } else advance(); }
+    else if (ui.phase === 'move' && ui.scheme === 'C' && ui.pending && (e.key === 'e' || e.key === 'E' || e.key === 'ArrowRight')) rotate(1);
+    else if (ui.phase === 'move' && ui.scheme === 'C' && ui.pending && (e.key === 'q' || e.key === 'Q' || e.key === 'ArrowLeft')) rotate(-1);
+  });
+  function bindRadio(name, fn) {
+    document.querySelectorAll(`input[name="${name}"]`).forEach(inp => inp.addEventListener('change', () => {
+      if (!inp.checked) return;
+      fn(inp.value);
+      if (ui.scheme === 'C' && ui.confirm === 'instant') { ui.confirm = 'button'; $('confirm-button').checked = true; }
+      if (ui.phase === 'move') clearMove();
+      render();
+    }));
+  }
+  bindRadio('scheme', v => { ui.scheme = v; });
+  bindRadio('confirm', v => { ui.confirm = v; });
+  bindRadio('preview', v => { ui.preview = v === 'on'; });
+
+  // ---------- legend ----------
+  const lg = {
+    you: `<svg viewBox="-26 -26 52 52" aria-hidden="true">${glyph({ q: 0, r: 0, f: 0, team: 'athens' })}</svg>`,
+    foe: `<svg viewBox="-26 -26 52 52" aria-hidden="true">${glyph({ q: 0, r: 0, f: 3, team: 'sparta' })}</svg>`,
+    strike: `<svg viewBox="-20 -16 40 32" aria-hidden="true">${arrowSvg([-30, 0], [30, 0], 0, '')}</svg>`,
+    blocked: `<svg viewBox="-20 -16 40 32" aria-hidden="true">${arrowSvg([-30, 0], [30, 0], 0, 'blocked')}</svg>`,
+    maybe: `<svg viewBox="-20 -16 40 32" aria-hidden="true">${arrowSvg([-30, 0], [30, 0], 0, 'maybe')}</svg>`,
+    badge: `<svg viewBox="-20 -16 40 32" aria-hidden="true"><g class="badge"><rect x="-13" y="-7.5" width="26" height="15" rx="4"/><text x="0" y="3.8">1&ndash;2</text></g></svg>`,
+    centre: `<svg viewBox="-30 -34 60 68" aria-hidden="true"><polygon class="tile centre" points="${hexPts(0, 0)}"/><polygon class="centre-ring" points="${hexPts(0, 0, S - 6)}"/></svg>`
+  };
+  document.querySelectorAll('[data-lg]').forEach(el => { el.innerHTML = lg[el.dataset.lg] || ''; });
+
+  fresh();
+  render();
+})();
+</script>
+
+</body></html>
