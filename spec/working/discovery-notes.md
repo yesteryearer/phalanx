@@ -255,3 +255,6 @@ Nothing here is assumed; anything not stated by the user lives under OPEN.
   - gh CLI: both accounts logged in; switched back to the work account as active after creating the repo.
   - Spec to be committed as it develops.
 - Q26 ASKED: who moves first, and how sides are assigned (local and vs computer).
+- DECIDED (Q26): "Athens first, players can choose which side they are."
+  - Athens always takes the first turn of the game. Players choose their side: local two-player = the players decide who is Athens; vs computer = the player picks Athens or Sparta on the setup screen (a Random choice was proposed; not explicitly confirmed; state back).
+- Q27 ASKED: devices and input for v1 (desktop mouse/keyboard only vs touch/tablet/phone).
