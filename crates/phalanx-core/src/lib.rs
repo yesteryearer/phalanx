@@ -17,6 +17,7 @@
 
 mod action;
 mod board;
+mod combat;
 mod cursor;
 mod hex;
 mod list;
