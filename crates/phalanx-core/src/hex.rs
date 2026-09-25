@@ -31,9 +31,10 @@ pub enum Slot {
 }
 
 /// The part of a piece a strike lands on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Group {
     /// Either front tile.
+    #[default]
     Front,
     /// Either side tile.
     Side,

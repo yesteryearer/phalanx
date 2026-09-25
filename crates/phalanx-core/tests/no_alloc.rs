@@ -7,7 +7,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::hint::black_box;
 
-use phalanx_core::{Ruleset, State};
+use phalanx_core::{Options, Ruleset, State};
 
 thread_local! {
     static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
@@ -41,8 +41,9 @@ fn allocations_during(work: impl FnOnce()) -> usize {
 
 const POSITIONS: &str = include_str!("../../../tests/reference/positions.tsv");
 
+/// Every legal action of every reference position, played: generation, apply, and the combat queries.
 #[test]
-fn legal_actions_never_allocate() {
+fn a_ply_never_allocates() {
     let rules = Ruleset::default();
     let states: Vec<State> = POSITIONS
         .lines()
@@ -54,7 +55,17 @@ fn legal_actions_never_allocate() {
     let used = allocations_during(|| {
         for state in &states {
             for action in rules.legal_actions(state) {
-                let _ = black_box(action);
+                let combat = rules.apply_action(state, action).expect("a legal action applies");
+                for st in rules.strikers(&combat).as_slice() {
+                    let targets = match st.options {
+                        Options::One(t) => [t, t],
+                        Options::Two { left, right } => [left, right],
+                    };
+                    for t in targets {
+                        let _ = black_box(rules.strike(&combat, st.tile, t));
+                    }
+                }
+                let _ = black_box(rules.walls(&combat).count());
             }
         }
     });

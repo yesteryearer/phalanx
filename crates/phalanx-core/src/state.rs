@@ -10,10 +10,11 @@ use crate::symmetry::{Sym, Symmetric};
 pub(crate) const MAX_PIECES: usize = 16;
 
 /// One of the two sides.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[must_use]
 pub enum Side {
     /// Moves first, from the bottom of the board.
+    #[default]
     Athens,
     /// Moves second, from the top.
     Sparta,

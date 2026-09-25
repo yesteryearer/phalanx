@@ -30,6 +30,7 @@ mod turn;
 
 pub use action::{Action, ActionError, LegalActions};
 pub use board::{Board, Tile};
+pub use combat::{Options, Strike, Striker, Strikers, WallLink};
 pub use hex::{Dir, Facing, Group, Slot};
 pub use notation::{Notation, ParseError, ParseErrorKind, Shown};
 pub use ruleset::{KindStats, Params, Ruleset, RulesetError};

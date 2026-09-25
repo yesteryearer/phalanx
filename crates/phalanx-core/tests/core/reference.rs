@@ -2,9 +2,10 @@
 
 use std::collections::BTreeSet;
 
-use phalanx_core::{Action, Ruleset, State, Sym, Symmetric};
+use phalanx_core::{Action, Dir, Ruleset, Side, State, Sym, Symmetric, WallLink};
 
 const POSITIONS: &str = include_str!("../../../../tests/reference/positions.tsv");
+const GAMES: &str = include_str!("../../../../tests/reference/games.tsv");
 
 /// Every data row, with its 1-based line number and its tab-separated columns.
 fn rows(data: &'static str, columns: usize) -> impl Iterator<Item = (usize, Vec<&'static str>)> {
@@ -22,6 +23,22 @@ fn positions(rules: &Ruleset) -> Vec<(usize, State, &'static str)> {
             (line, state, cols[3])
         })
         .collect()
+}
+
+/// Every recorded turn of the reference games, with the position it starts from: the previous row's
+/// recorded position, or the start for a game's first row.
+fn turns(rules: &Ruleset) -> impl Iterator<Item = (usize, State, Vec<&'static str>)> + '_ {
+    let mut game = "";
+    let mut before = rules.initial();
+    rows(GAMES, 8).map(move |(line, cols)| {
+        if cols[0] != game {
+            game = cols[0];
+            before = rules.initial();
+        }
+        let start = before;
+        before = rules.parse(cols[7]).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
+        (line, start, cols)
+    })
 }
 
 #[test]
@@ -49,4 +66,53 @@ fn legal_actions_are_equivariant_on_every_reference_position() {
             assert_eq!(mapped, direct, "line {line}, {g:?}");
         }
     }
+}
+
+/// Every combat of real play commutes with all twelve symmetries: the action that leads to it, its
+/// strikers, the strike between every pair of neighbours, and its wall links.
+#[test]
+fn every_reference_combat_is_equivariant() {
+    let rules = Ruleset::default();
+    let board = rules.board();
+    let (mut combats, mut striking, mut choosing) = (0, 0, [0, 0]);
+    for (line, before, cols) in turns(&rules) {
+        let action: Action = rules.parse(cols[3]).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
+        let combat =
+            rules.apply_action(&before, action).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
+        let strikers = rules.strikers(&combat);
+        combats += 1;
+        striking += usize::from(!strikers.as_slice().is_empty());
+        for (count, side) in choosing.iter_mut().zip(Side::BOTH) {
+            *count += usize::from(strikers.choosers(side).next().is_some());
+        }
+        let pieces = || combat.pieces(Side::Athens).iter().chain(combat.pieces(Side::Sparta));
+        for g in Sym::ALL {
+            let image = combat.map(g, board);
+            let applied = rules.apply_action(&before.map(g, board), action.map(g, board));
+            assert_eq!(applied, Ok(image), "line {line}, {g:?}: apply");
+            assert_eq!(
+                rules.strikers(&image),
+                strikers.map(g, board),
+                "line {line}, {g:?}: strikers"
+            );
+            for p in pieces() {
+                for t in Dir::ALL.into_iter().filter_map(|d| board.neighbour(p.tile, d)) {
+                    assert_eq!(
+                        rules.strike(&image, p.tile.map(g, board), t.map(g, board)),
+                        rules.strike(&combat, p.tile, t).map(|x| x.map(g, board)),
+                        "line {line}, {g:?}: strike"
+                    );
+                }
+            }
+            let mut direct: Vec<WallLink> = rules.walls(&image).collect();
+            let mut mapped: Vec<WallLink> = rules.walls(&combat).map(|w| w.map(g, board)).collect();
+            for links in [&mut direct, &mut mapped] {
+                links.sort_unstable_by_key(|w| (w.left, w.right));
+            }
+            assert_eq!(direct, mapped, "line {line}, {g:?}: walls");
+        }
+    }
+    // Counted independently in games.tsv: the rows, the rows with strikes, and the rows with each
+    // side's picks, which list exactly the strikers with two options.
+    assert_eq!((combats, striking, choosing), (15_341, 10_397, [475, 486]));
 }
