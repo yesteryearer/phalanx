@@ -480,9 +480,11 @@ kbd { font: 600 .78rem/1 var(--font-mono); padding: 2px 5px; border: 1px solid v
       `<circle class="shield" r="12.5"/><circle class="rim" r="8.3"/></g>` +
       `<text class="mark" y="4.2">${mark}</text></g>`;
   }
+  // Health sits at a fixed spot below-left of the shield, whatever the facing. That spot points at the
+  // middle of a tile edge, and a hoplite always faces a corner, so the spear never covers it.
   function hpText(u) {
-    const [x, y] = center(u.q, u.r), phi = FACING(u.f) * D2R;
-    return `<text class="hp" x="${n2(x - Math.cos(phi) * 23)}" y="${n2(y - Math.sin(phi) * 23 + 3.6)}">${Math.max(0, u.hp)}</text>`;
+    const [cx, cy] = center(u.q, u.r), [x, y] = polar(cx, cy, 120, 22);
+    return `<text class="hp" x="${n2(x)}" y="${n2(y + 3.6)}">${Math.max(0, u.hp)}</text>`;
   }
   function unitV(p1, p2) { const dx = p2[0] - p1[0], dy = p2[1] - p1[1], L = Math.hypot(dx, dy); return [dx / L, dy / L]; }
   function arrowSvg(p1, p2, off, cls) {

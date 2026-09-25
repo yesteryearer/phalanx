@@ -273,3 +273,5 @@ Nothing here is assumed; anything not stated by the user lives under OPEN.
   - Clock modes: (1) absolute game clock (one time bank per player for the whole game); (2) per-turn timer: a set time for each move and a different set time for each assignment.
   - OPEN: defaults, increment, timeout consequences per mode, whether clocks run for both during simultaneous assignment, untimed option, v1 inclusion.
 - Q30 ASKED: clock design proposal (modes incl. Off; defaults; timeout rules; clocks during assignment; increment; v1 scope).
+- User feedback on the Q28 prototype: "The visuals are nice but one issue is the health bar shouldn't follow rotation like it currently does."
+  - STYLE RULE: a hoplite's health number sits at a FIXED spot (below-left of the shield, 22 px out at 120 degrees, a tile-edge direction the corner-facing spear can never cover); it never moves with facing. Page republished (v2) and repo copy updated.
