@@ -275,3 +275,9 @@ Nothing here is assumed; anything not stated by the user lives under OPEN.
 - Q30 ASKED: clock design proposal (modes incl. Off; defaults; timeout rules; clocks during assignment; increment; v1 scope).
 - User feedback on the Q28 prototype: "The visuals are nice but one issue is the health bar shouldn't follow rotation like it currently does."
   - STYLE RULE: a hoplite's health number sits at a FIXED spot (below-left of the shield, 22 px out at 120 degrees, a tile-edge direction the corner-facing spear can never cover); it never moves with facing. Page republished (v2) and repo copy updated.
+- DECIDED (Q30): "Sure yeah, time runs out = lose."
+  - CLOCK MODES (set per game): Off; Game clock (one bank per player for the whole game, default 10 min, no increment); Turn timer (fixed time per move, default 30 s, and a separate fixed time per assignment, default 15 s; unused time does not carry over).
+  - Clock behaviour: your clock runs while you choose your move and while you assign until you lock in; during simultaneous assignment both clocks can run; combat animations pause clocks. The computer player's thinking time counts against its clock.
+  - TIMEOUT: ANY timer reaching zero (game clock, move timer or assignment timer) = that player LOSES (replaces the skip / default-target proposals). Edge case for the draft (flag): both players miss the same assignment deadline at once -> proposed draw.
+  - Clocks are in v1 (vs computer + local tests); online later reuses them with the server keeping time.
+- Q31 ASKED: milestone order and when the Python training bindings arrive.
