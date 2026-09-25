@@ -258,3 +258,5 @@ Nothing here is assumed; anything not stated by the user lives under OPEN.
 - DECIDED (Q26): "Athens first, players can choose which side they are."
   - Athens always takes the first turn of the game. Players choose their side: local two-player = the players decide who is Athens; vs computer = the player picks Athens or Sparta on the setup screen (a Random choice was proposed; not explicitly confirmed; state back).
 - Q27 ASKED: devices and input for v1 (desktop mouse/keyboard only vs touch/tablet/phone).
+- DECIDED (Q27): "C, yeah." -> Desktop browsers first (mouse + keyboard shortcuts), but EVERY action works by a single click/tap; hover only adds previews, never actions; no drag-only interactions. Tablets work as a side effect; a dedicated phone layout is later (non-goal v1).
+- Q28 (next): move input scheme (+ confirm step, + consequence preview) -> interactive prototype page (spatial/interactive choice => HTML demo per user preference).
