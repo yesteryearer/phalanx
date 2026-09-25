@@ -17,8 +17,10 @@
 
 mod board;
 mod hex;
+mod ruleset;
 mod symmetry;
 
 pub use board::{Board, Tile};
 pub use hex::{Dir, Facing, Group, Slot};
+pub use ruleset::{KindStats, Params, Ruleset, RulesetError};
 pub use symmetry::{Sym, Symmetric};

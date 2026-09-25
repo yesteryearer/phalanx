@@ -36,7 +36,6 @@ pub struct Board {
 
 impl Board {
     /// Builds the board of radius `radius`, which the ruleset has validated to lie in `2..=8`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the ruleset builds boards from slice S5 on"))]
     pub(crate) fn new(radius: u8) -> Board {
         let radius = radius.min(MAX_RADIUS);
         let r = i8::try_from(radius).unwrap_or(0);
@@ -176,10 +175,6 @@ impl fmt::Display for TileName<'_> {
 }
 
 /// The lookup cell for axial `(q, r)`, if it is inside the table.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "used by Board::new, which the ruleset calls from slice S5 on")
-)]
 fn cell(lookup: &mut [[u8; SPAN]; SPAN], q: i8, r: i8) -> Option<&mut u8> {
     let at = |v: i8| usize::try_from(i16::from(v) + i16::from(MAX_RADIUS)).ok();
     lookup.get_mut(at(r)?)?.get_mut(at(q)?)
