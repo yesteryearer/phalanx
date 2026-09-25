@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Build outputs for the planned stack (Rust, TypeScript/Vue, Python bindings)
+target/
+node_modules/
+dist/
+pkg/
+.venv/
+__pycache__/
+*.pyc

@@ -1,0 +1,944 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>Should Every Strike Hurt?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&family=GFS+Neohellenic:wght@400;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root {
+  --font-display: "GFS Neohellenic", "Gill Sans", "Optima", "Candara", "Segoe UI", sans-serif;
+  --font-body: "Commissioner", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --bg: #EDF0F2;
+  --panel: #F8FAFB;
+  --ink: #16212C;
+  --ink-2: #4E5C69;
+  --rule: #D6DDE2;
+  --rule-strong: #B9C4CC;
+  --grid: #A9B5BF;
+  --tile: #FFFFFF;
+  --tile-rear: #DCE3E8;
+  --halo: #FFFFFF;
+  --you: #1B5796;
+  --foe: #A4262E;
+  --shield-ink: #FFFFFF;
+  --strike: #94570A;
+  --you-soft: #E4EDF7;
+  --you-line: #BCD0E6;
+  --stalled: #E6EAED;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0E1318;
+    --panel: #141B22;
+    --ink: #E3E9EE;
+    --ink-2: #9FADB9;
+    --rule: #26303A;
+    --rule-strong: #36424E;
+    --grid: #3F4B57;
+    --tile: #19212A;
+    --tile-rear: #242E38;
+    --halo: #19212A;
+    --you: #6CA8EA;
+    --foe: #EC7880;
+    --shield-ink: #0E1318;
+    --strike: #F2B655;
+    --you-soft: #14253A;
+    --you-line: #25405F;
+    --stalled: #1C242D;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0E1318;
+  --panel: #141B22;
+  --ink: #E3E9EE;
+  --ink-2: #9FADB9;
+  --rule: #26303A;
+  --rule-strong: #36424E;
+  --grid: #3F4B57;
+  --tile: #19212A;
+  --tile-rear: #242E38;
+  --halo: #19212A;
+  --you: #6CA8EA;
+  --foe: #EC7880;
+  --shield-ink: #0E1318;
+  --strike: #F2B655;
+  --you-soft: #14253A;
+  --you-line: #25405F;
+  --stalled: #1C242D;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 16px/1.55 var(--font-body);
+}
+.wrap {
+  max-width: 1080px;
+  margin-inline: auto;
+  padding-inline: 20px;
+  padding-block: 44px 80px;
+  display: grid;
+  gap: 56px;
+}
+
+.eyebrow {
+  font: 600 .75rem/1 var(--font-body);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  margin: 0 0 14px;
+}
+h1 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(2.1rem, 1.3rem + 3.2vw, 3.3rem);
+  line-height: 1.04;
+  letter-spacing: -.01em;
+  margin: 0;
+  max-width: 18ch;
+  text-wrap: balance;
+}
+.lead { font-size: 1.08rem; color: var(--ink-2); max-width: 64ch; margin: 18px 0 0; }
+h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.7rem;
+  line-height: 1.1;
+  margin: 0;
+  text-wrap: balance;
+}
+.h-small {
+  font: 600 .74rem/1.2 var(--font-body);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  margin: 0;
+}
+.row-head { display: grid; gap: 8px; max-width: 66ch; }
+.row-head p { margin: 0; color: var(--ink-2); }
+
+.decided {
+  margin-top: 26px;
+  max-width: 74ch;
+  padding: 16px 18px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  display: grid;
+  gap: 8px;
+}
+.decided ul { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; font-size: .93rem; color: var(--ink-2); }
+
+/* Controls */
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  border-radius: 14px;
+}
+@supports (background: color-mix(in srgb, red 50%, transparent)) {
+  .controls-bar { background: color-mix(in srgb, var(--bg) 90%, transparent); }
+}
+@media (min-width: 760px) {
+  .controls-bar {
+    position: sticky;
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    z-index: 5;
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+}
+.ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ctl-lbl {
+  font: 600 .7rem/1 var(--font-body);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.seg {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--panel);
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+}
+.seg input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.seg label {
+  min-width: 2.1em;
+  text-align: center;
+  padding: 6px 9px;
+  border-radius: 7px;
+  font: 600 .85rem/1 var(--font-mono);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.seg input:checked + label { background: var(--ink); color: var(--panel); }
+.seg input:focus-visible + label { outline: 2px solid var(--you); outline-offset: 2px; }
+.rule-name { font: 500 .88rem/1.2 var(--font-body); color: var(--ink); }
+.stepper { display: inline-flex; align-items: center; gap: 6px; }
+.stepper button, .preset {
+  font: 600 .9rem/1 var(--font-body);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.stepper button { width: 28px; height: 28px; }
+.stepper button:disabled { opacity: .4; cursor: default; }
+.stepper output { min-width: 1.4em; text-align: center; font: 600 .95rem/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.preset { padding: 6px 10px; font-size: .8rem; font-weight: 500; }
+.stepper button:hover:not(:disabled), .preset:hover { border-color: var(--ink-2); }
+.stepper button:focus-visible, .preset:focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+
+/* Rule cards */
+.cards {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.card.sel { border-color: var(--you); box-shadow: inset 0 0 0 1px var(--you); }
+.card-tag { display: flex; align-items: center; gap: 8px; margin: 0; }
+.card h3 { font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; line-height: 1.15; margin: 0; }
+.card > p { margin: 0; font-size: .92rem; color: var(--ink-2); }
+.card dl { margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); display: grid; gap: 6px; }
+.card dl div { display: flex; justify-content: space-between; gap: 12px; font-size: .84rem; line-height: 1.3; }
+.card dt { color: var(--ink-2); }
+.card dd { margin: 0; font-weight: 600; text-align: right; }
+.letter {
+  display: inline-grid;
+  place-items: center;
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--panel);
+  font: 600 .8rem/1 var(--font-mono);
+}
+
+/* Tables */
+.table-wrap {
+  margin-top: 20px;
+  overflow-x: auto;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+}
+.table-wrap table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: .92rem; }
+.table-wrap th, .table-wrap td { text-align: left; vertical-align: top; padding: 11px 16px; border-bottom: 1px solid var(--rule); }
+.table-wrap thead th {
+  font: 600 .72rem/1.3 var(--font-body);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.table-wrap tbody th { font-weight: 500; }
+.table-wrap tbody tr:last-child > * { border-bottom: 0; }
+.table-wrap td, .table-wrap th { font-variant-numeric: tabular-nums; }
+.table-wrap .sel { background: var(--you-soft); }
+.dmg-table td { font: 600 .95rem/1.3 var(--font-mono); }
+.dmg-table td.raw { font-weight: 400; color: var(--ink-2); }
+.dmg-table .sub { display: block; font-size: .8rem; color: var(--ink-2); font-weight: 400; }
+.alt { display: block; font: 400 .74rem/1.3 var(--font-body); color: var(--ink-2); }
+.matrix td { font-size: .86rem; line-height: 1.35; }
+.matrix td.stalled { background: var(--stalled); color: var(--ink-2); }
+.matrix td.stalled.sel { background: var(--you-soft); }
+.note { margin: 12px 0 0; max-width: 72ch; font-size: .92rem; color: var(--ink-2); }
+
+/* Fights */
+.legend { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.legend li { display: flex; align-items: center; gap: 8px; font-size: .88rem; color: var(--ink-2); }
+.lg { flex: none; width: 34px; height: 30px; display: grid; place-items: center; }
+.lg svg { width: 34px; height: 30px; display: block; }
+.legend .arrow-halo { display: none; }
+
+.scns { margin-top: 20px; display: grid; gap: 20px; }
+.fig {
+  margin: 0;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: 16px;
+}
+.scn {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 16px 24px;
+  align-items: stretch;
+}
+.scn-diagram { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.scn-diagram .dia { flex: 1; }
+.scn-text { min-width: 0; display: grid; gap: 12px; }
+.scn-text > p { margin: 0; color: var(--ink-2); font-size: .95rem; }
+.fig-tag {
+  display: flex;
+  gap: .6em;
+  align-items: baseline;
+  font: 600 .74rem/1.2 var(--font-body);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.fig-tag .opt { color: var(--ink); }
+.dia { display: flex; align-items: center; justify-content: center; min-width: 0; }
+.dia svg { display: block; max-width: 100%; height: auto; }
+.outcomes { width: 100%; border-collapse: collapse; font-size: .9rem; line-height: 1.45; }
+.outcomes th, .outcomes td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+.outcomes tr:last-child > * { border-bottom: 0; }
+.outcomes th { width: 2.6em; }
+.outcomes tr.sel > * { background: var(--you-soft); }
+.outcomes td.stalled { color: var(--ink-2); }
+
+.ways { margin: 16px 0 0; padding-left: 1.1em; display: grid; gap: 8px; max-width: 72ch; color: var(--ink-2); }
+.ways strong { color: var(--ink); font-weight: 600; }
+
+.verdict {
+  max-width: 72ch;
+  padding: 20px 22px;
+  background: var(--you-soft);
+  border: 1px solid var(--you-line);
+  border-radius: 14px;
+  display: grid;
+  gap: 10px;
+}
+.verdict h2 { font-size: 1.45rem; }
+.verdict p { margin: 0; }
+.verdict .next { color: var(--ink-2); }
+
+/* Board drawing */
+.tile { fill: var(--tile); stroke: var(--grid); stroke-width: 1.2; }
+.shield { stroke: var(--halo); stroke-width: 2; }
+.wedge { stroke: var(--halo); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+.g-you .shield, .g-you .wedge { fill: var(--you); }
+.g-foe .shield, .g-foe .wedge { fill: var(--foe); }
+.rim { fill: none; stroke: var(--shield-ink); stroke-opacity: .5; stroke-width: 1.2; }
+.lambda { font-family: var(--font-body); font-size: 11px; font-weight: 700; fill: var(--shield-ink); text-anchor: middle; }
+.arrow-halo { fill: none; stroke: var(--halo); stroke-width: 6; stroke-linecap: round; }
+.arrow-line { fill: none; stroke: var(--strike); stroke-width: 2.2; stroke-linecap: round; }
+.arrow-head { fill: var(--strike); stroke: var(--halo); stroke-width: 1.4; stroke-linejoin: round; paint-order: stroke; }
+.dmg rect { fill: var(--halo); stroke: var(--strike); stroke-width: 1.4; }
+.dmg text { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; fill: var(--strike); text-anchor: middle; }
+.blocked .arrow-line { stroke: var(--ink-2); stroke-dasharray: 3 3; }
+.blocked .arrow-head { fill: var(--ink-2); }
+.blocked .dmg rect { stroke: var(--ink-2); }
+.blocked .dmg text { fill: var(--ink-2); }
+
+@media (max-width: 860px) {
+  .scn { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .wrap { padding-inline: 16px; padding-block: 28px 56px; gap: 44px; }
+  .fig { padding: 12px; }
+  .verdict { padding: 16px; }
+  .controls-bar { gap: 10px 16px; }
+}
+</style>
+
+<main class="wrap">
+  <header>
+    <p class="eyebrow">Phalanx &middot; Question 14 &middot; Damage floor</p>
+    <h1>Should every strike hurt?</h1>
+    <p class="lead">Right now every strike does at least 1 damage, so no position is ever safe. You asked whether some positions should be defensible, and whether that invites deadlocks. This page runs the same five fights under four versions of the rule. Change the stats in the bar below and every result recalculates.</p>
+    <div class="decided">
+      <p class="h-small">Already decided</p>
+      <ul>
+        <li>There is a combat after every turn, so two per round. Everyone strikes at once, and the dead are removed afterwards.</li>
+        <li>Each hoplite strikes once per combat, at the front tile it aims at, or the other front tile if the aimed one is empty.</li>
+        <li>Armor that counts: +1 against strikes to the front or left (the shield), unchanged on the right, &minus;1 from behind, never below 0.</li>
+        <li>A strike does attack minus the armor that counts. The four rules below decide what happens when that comes out at 0 or less.</li>
+      </ul>
+    </div>
+  </header>
+
+  <div class="controls-bar" role="group" aria-label="Rule and stats">
+    <div class="ctl">
+      <span class="ctl-lbl" id="lbl-rule">Rule</span>
+      <div class="seg" role="radiogroup" aria-labelledby="lbl-rule">
+        <input type="radio" name="rule" id="rule-A" value="A" checked><label for="rule-A">A</label>
+        <input type="radio" name="rule" id="rule-B" value="B"><label for="rule-B">B</label>
+        <input type="radio" name="rule" id="rule-C" value="C"><label for="rule-C">C</label>
+        <input type="radio" name="rule" id="rule-D" value="D"><label for="rule-D">D</label>
+      </div>
+      <output class="rule-name" id="rule-name">Always at least 1</output>
+    </div>
+    <div class="ctl">
+      <div class="stepper" data-stat="A">
+        <span class="ctl-lbl" id="lbl-A">Attack</span>
+        <button type="button" id="dec-A" data-d="-1" aria-label="Lower attack">&minus;</button>
+        <output id="val-A" aria-labelledby="lbl-A">3</output>
+        <button type="button" id="inc-A" data-d="1" aria-label="Raise attack">+</button>
+      </div>
+      <div class="stepper" data-stat="R">
+        <span class="ctl-lbl" id="lbl-R">Armor</span>
+        <button type="button" id="dec-R" data-d="-1" aria-label="Lower armor">&minus;</button>
+        <output id="val-R" aria-labelledby="lbl-R">2</output>
+        <button type="button" id="inc-R" data-d="1" aria-label="Raise armor">+</button>
+      </div>
+      <div class="stepper" data-stat="H">
+        <span class="ctl-lbl" id="lbl-H">Health</span>
+        <button type="button" id="dec-H" data-d="-1" aria-label="Lower health">&minus;</button>
+        <output id="val-H" aria-labelledby="lbl-H">6</output>
+        <button type="button" id="inc-H" data-d="1" aria-label="Raise health">+</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <span class="ctl-lbl">Try</span>
+      <button type="button" class="preset" id="preset-even" data-a="3" data-r="2" data-h="6">Even match</button>
+      <button type="button" class="preset" id="preset-armor" data-a="3" data-r="3" data-h="6">After an armor mod</button>
+      <button type="button" class="preset" id="preset-spears" data-a="4" data-r="2" data-h="6">Sharper spears</button>
+    </div>
+  </div>
+
+  <section aria-labelledby="h-rules">
+    <div class="row-head">
+      <h2 id="h-rules">Four versions of the rule</h2>
+      <p>Each answers the same question: what happens when armor matches or beats the attack? The rule picked in the bar is outlined.</p>
+    </div>
+    <div class="cards">
+      <article class="card" data-rule="A">
+        <p class="card-tag"><span class="letter">A</span><span class="h-small">Current rule</span></p>
+        <h3>Always at least 1</h3>
+        <p>Every strike does at least 1 damage.</p>
+        <dl>
+          <div><dt>Defensible positions</dt><dd>None</dd></div>
+          <div><dt>Deadlock risk</dt><dd>Never</dd></div>
+          <div><dt>Unkillable hoplites</dt><dd>Never</dd></div>
+        </dl>
+      </article>
+      <article class="card" data-rule="B">
+        <p class="card-tag"><span class="letter">B</span><span class="h-small">Floor of 0</span></p>
+        <h3>Armor can stop a blow</h3>
+        <p>A strike can do 0 from any side once armor matches the attack.</p>
+        <dl>
+          <div><dt>Defensible positions</dt><dd>Any side</dd></div>
+          <div><dt>Deadlock risk</dt><dd>High</dd></div>
+          <div><dt>Unkillable hoplites</dt><dd>At armor &ge; attack + 1</dd></div>
+        </dl>
+      </article>
+      <article class="card" data-rule="C">
+        <p class="card-tag"><span class="letter">C</span><span class="h-small">Floor by side</span></p>
+        <h3>The shield can stop a blow</h3>
+        <p>A strike to the front or left can do 0. A strike to the right side or from behind always does at least 1.</p>
+        <dl>
+          <div><dt>Defensible positions</dt><dd>Front and shield side</dd></div>
+          <div><dt>Deadlock risk</dt><dd>Only with no way around</dd></div>
+          <div><dt>Unkillable hoplites</dt><dd>Never</dd></div>
+        </dl>
+      </article>
+      <article class="card" data-rule="D">
+        <p class="card-tag"><span class="letter">D</span><span class="h-small">Side + numbers</span></p>
+        <h3>One shield, one spear</h3>
+        <p>As C, but a hoplite struck by two or more enemies in the same combat takes at least 1 from every strike.</p>
+        <dl>
+          <div><dt>Defensible positions</dt><dd>Against one attacker</dd></div>
+          <div><dt>Deadlock risk</dt><dd>Only with no way around and no second spear</dd></div>
+          <div><dt>Unkillable hoplites</dt><dd>Never</dd></div>
+        </dl>
+      </article>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-dmg">
+    <div class="row-head">
+      <h2 id="h-dmg">Damage per strike</h2>
+      <p>What one strike does from each direction, at the stats in the bar. The selected rule is highlighted.</p>
+    </div>
+    <div class="table-wrap">
+      <table class="dmg-table">
+        <thead><tr><th scope="col">Where it lands</th><th scope="col">Attack &minus; armor</th><th scope="col">A</th><th scope="col">B</th><th scope="col">C</th><th scope="col">D</th></tr></thead>
+        <tbody id="dmg-body"></tbody>
+      </table>
+    </div>
+    <p class="note" id="agree-note" hidden>At these stats every strike already does at least 1, so all four rules give the same results. The floor only matters once armor catches up with attack, for example through a mod or a wall bonus.</p>
+    <p class="note" id="unkill-note" hidden>At these stats, rule B makes a hoplite impossible to hurt from any side.</p>
+  </section>
+
+  <section aria-labelledby="h-scn">
+    <div class="row-head">
+      <h2 id="h-scn">Five fights</h2>
+      <p>Nobody moves. The same combat repeats until someone falls or nothing changes any more. Each diagram shows the first combat under the rule picked in the bar, with the damage on every strike. The tables compare all four rules.</p>
+    </div>
+    <ul class="legend" aria-label="Legend">
+      <li><span class="lg" data-lg="you"></span>Your hoplite</li>
+      <li><span class="lg" data-lg="foe"></span>Enemy hoplite</li>
+      <li><span class="lg" data-lg="strike"></span>Strike and its damage</li>
+      <li><span class="lg" data-lg="blocked"></span>Strike stopped at 0</li>
+    </ul>
+    <div class="scns">
+      <figure class="fig scn">
+        <div class="scn-diagram">
+          <div class="fig-tag"><span class="opt">Fight 1</span><span>Head-on duel</span></div>
+          <div class="dia" id="dia-s1"></div>
+        </div>
+        <div class="scn-text">
+          <p>Two hoplites face each other, each striking the other's front.</p>
+          <table class="outcomes"><tbody id="out-s1"></tbody></table>
+        </div>
+      </figure>
+      <figure class="fig scn">
+        <div class="scn-diagram">
+          <div class="fig-tag"><span class="opt">Fight 2</span><span>Wall against wall</span></div>
+          <div class="dia" id="dia-s2"></div>
+        </div>
+        <div class="scn-text">
+          <p>Two walls of five meet head-on. Every hoplite aims at its spear side, the default. At each end, one hoplite has no enemy on its aimed tile and strikes its other front tile instead.</p>
+          <table class="outcomes"><tbody id="out-s2"></tbody></table>
+        </div>
+      </figure>
+      <figure class="fig scn">
+        <div class="scn-diagram">
+          <div class="fig-tag"><span class="opt">Fight 3</span><span>Two spears on one shield</span></div>
+          <div class="dia" id="dia-s3"></div>
+        </div>
+        <div class="scn-text">
+          <p>Two of your hoplites aim at the same enemy. It can strike back at only one of them.</p>
+          <table class="outcomes"><tbody id="out-s3"></tbody></table>
+        </div>
+      </figure>
+      <figure class="fig scn">
+        <div class="scn-diagram">
+          <div class="fig-tag"><span class="opt">Fight 4</span><span>Caught on the spear side</span></div>
+          <div class="dia" id="dia-s4"></div>
+        </div>
+        <div class="scn-text">
+          <p>A lone enemy strikes your right side. Nothing is in front of you, so you can't strike back without turning.</p>
+          <table class="outcomes"><tbody id="out-s4"></tbody></table>
+        </div>
+      </figure>
+      <figure class="fig scn">
+        <div class="scn-diagram">
+          <div class="fig-tag"><span class="opt">Fight 5</span><span>Struck from behind</span></div>
+          <div class="dia" id="dia-s5"></div>
+        </div>
+        <div class="scn-text">
+          <p>A lone enemy strikes you from behind.</p>
+          <table class="outcomes"><tbody id="out-s5"></tbody></table>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-matrix">
+    <div class="row-head">
+      <h2 id="h-matrix">All results at a glance</h2>
+      <p>The number is the combat in which it happens; two combats make a round. Grey cells are fights where nothing ever changes.</p>
+    </div>
+    <div class="table-wrap">
+      <table class="matrix">
+        <thead><tr><th scope="col">Fight</th><th scope="col">A &middot; Always 1</th><th scope="col">B &middot; Armor stops</th><th scope="col">C &middot; Shield stops</th><th scope="col">D &middot; One shield, one spear</th></tr></thead>
+        <tbody id="matrix-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-break">
+    <div class="row-head">
+      <h2 id="h-break">Other ways out of a deadlock</h2>
+      <p>A stalled fight in these tests only means nothing changes while nobody moves. The full game has more ways out.</p>
+    </div>
+    <ul class="ways">
+      <li><strong>Moving.</strong> Under C and D, reaching an enemy's right side or rear always does damage, so a stalled front rewards whoever goes around it.</li>
+      <li><strong>The win condition.</strong> We haven't designed it yet. If it rewards holding ground, or ends the game after a set number of rounds, a stalled front still produces a result.</li>
+      <li><strong>Wall bonuses.</strong> These are next on the list. A bonus that adds armor makes stopped strikes more common, which raises the stakes of this choice.</li>
+    </ul>
+  </section>
+
+  <section class="verdict" aria-labelledby="h-verdict">
+    <h2 id="h-verdict">My recommendation: D, one shield, one spear</h2>
+    <p>It gives you defensible positions without letting anything become unkillable. A lone hoplite behind its shield holds. Two spears on one shield, a strike to the spear side, or a strike from behind always gets through. A stalled front then becomes a question of concentrating force, which gives the aiming rule you chose a real job.</p>
+    <p>It costs one extra clause. It can also still leave two lone hoplites locked shield to shield, as the end of fight 2 shows at the starting stats. Breaking that takes a move: bring a second spear, or go around.</p>
+    <p>C is the simpler choice if you want fewer rules; fronts then break only by going around them. A, the current rule, keeps every fight moving, but no position is ever safe, and whenever attack is less than armor + 2 it also cancels the shield's +1.</p>
+    <p class="next">Reply in the terminal with A, B, C or D.</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const S = 34;                 // tile circumradius, in drawing units
+  const K = 1.1;                // pixels per drawing unit at full size
+  const R3 = Math.sqrt(3);
+  const D2R = Math.PI / 180;
+
+  // Pointy-top hex tiles, axial coordinates. Screen angles in degrees, y down,
+  // so angles grow clockwise: 0 = right, 90 = down, 270 = up.
+  const M = {
+    center: (q, r) => [S * R3 * (q + r / 2), S * 1.5 * r],
+    cornerDeg: i => 60 * i - 30,
+    dirs: [[1, 0, 0], [0, 1, 60], [-1, 1, 120], [-1, 0, 180], [0, -1, 240], [1, -1, 300]]
+  };
+  const FACING = f => (((270 + 60 * f) % 360) + 360) % 360;      // corner facings, 0 = up, clockwise
+  const rel = (a, phi) => ((((a - phi + 180) % 360) + 360) % 360) - 180;
+  const key = (q, r) => q + ',' + r;
+  const n2 = v => Math.round(v * 100) / 100;
+
+  const ORDER = ['A', 'B', 'C', 'D'];
+  const NAMES = { A: 'Always at least 1', B: 'Armor can stop a blow', C: 'The shield can stop a blow', D: 'One shield, one spear' };
+  const LIMITS = { A: [1, 9], R: [0, 8], H: [1, 20] };
+  const state = { rule: 'A', A: 3, R: 2, H: 6 };
+
+  // Geometry
+  function hexPts(cx, cy, s = S) {
+    const out = [];
+    for (let i = 0; i < 6; i++) {
+      const t = M.cornerDeg(i) * D2R;
+      out.push(n2(cx + s * Math.cos(t)) + ',' + n2(cy + s * Math.sin(t)));
+    }
+    return out.join(' ');
+  }
+  function withNeighbours(units) {
+    const map = new Map();
+    for (const h of units) {
+      map.set(key(h.q, h.r), { q: h.q, r: h.r });
+      for (const [dq, dr] of M.dirs) {
+        const k = key(h.q + dq, h.r + dr);
+        if (!map.has(k)) map.set(k, { q: h.q + dq, r: h.r + dr });
+      }
+    }
+    return [...map.values()];
+  }
+  function bounds(tiles, pad) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const t of tiles) {
+      const [cx, cy] = M.center(t.q, t.r);
+      for (let i = 0; i < 6; i++) {
+        const a = M.cornerDeg(i) * D2R;
+        const x = cx + S * Math.cos(a), y = cy + S * Math.sin(a);
+        if (x < x0) x0 = x;
+        if (y < y0) y0 = y;
+        if (x > x1) x1 = x;
+        if (y > y1) y1 = y;
+      }
+    }
+    return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
+  }
+  function unit(p1, p2) {
+    const dx = p2[0] - p1[0], dy = p2[1] - p1[1], L = Math.hypot(dx, dy);
+    return [dx / L, dy / L];
+  }
+
+  // Rules
+  function dirAngle(from, to) {
+    const d = M.dirs.find(([dq, dr]) => dq === to.q - from.q && dr === to.r - from.r);
+    return d ? d[2] : null;
+  }
+  // Where a strike from `att` lands on `def`, seen from the defender.
+  function hitSide(def, att) {
+    const d = rel(dirAngle(def, att), FACING(def.f));
+    if (Math.abs(d) === 30) return 'front';
+    if (d === -90) return 'left';
+    if (d === 90) return 'right';
+    return 'rear';
+  }
+  function effArmor(side, R) {
+    if (side === 'front' || side === 'left') return R + 1;
+    if (side === 'right') return R;
+    return Math.max(0, R - 1);
+  }
+  function frontKey(u, which) {
+    const phi = FACING(u.f);
+    for (const [dq, dr, a] of M.dirs) {
+      const d = rel(a, phi);
+      if ((which === 'L' && d === -30) || (which === 'R' && d === 30)) return key(u.q + dq, u.r + dr);
+    }
+    return null;
+  }
+  function targetOf(u, at) {
+    const aimed = at.get(frontKey(u, u.aim));
+    const other = at.get(frontKey(u, u.aim === 'L' ? 'R' : 'L'));
+    if (aimed && aimed.team !== u.team) return aimed;
+    if (other && other.team !== u.team) return other;
+    return null;
+  }
+  function dmgFor(rule, side, A, R, ganged) {
+    const raw = A - effArmor(side, R);
+    const exposed = side === 'right' || side === 'rear';
+    if (rule === 'A') return Math.max(1, raw);
+    if (rule === 'B') return Math.max(0, raw);
+    if (rule === 'C') return exposed ? Math.max(1, raw) : Math.max(0, raw);
+    return exposed || ganged ? Math.max(1, raw) : Math.max(0, raw);
+  }
+  // One combat: every hoplite picks its target, then damage is worked out for all at once.
+  function resolve(units, rule, st) {
+    const at = new Map(units.map(u => [key(u.q, u.r), u]));
+    const list = [];
+    for (const u of units) {
+      const v = targetOf(u, at);
+      if (v) list.push({ att: u, def: v, side: hitSide(v, u) });
+    }
+    const hits = new Map();
+    for (const s of list) hits.set(s.def, (hits.get(s.def) || 0) + 1);
+    for (const s of list) s.dmg = dmgFor(rule, s.side, st.A, st.R, hits.get(s.def) >= 2);
+    return list;
+  }
+  function simulate(scn, rule, st) {
+    let units = scn.units.map(u => Object.assign({}, u, { hp: st.H }));
+    const deaths = [];
+    let end = 'cap', endC = 0;
+    for (let c = 1; c <= 400; c++) {
+      const list = resolve(units, rule, st);
+      if (!list.length) { end = 'no-contact'; break; }
+      if (list.every(s => s.dmg === 0)) { end = 'deadlock'; break; }
+      for (const s of list) s.def.hp -= s.dmg;
+      for (const u of units) if (u.hp <= 0) deaths.push({ id: u.id, team: u.team, c });
+      units = units.filter(u => u.hp > 0);
+      endC = c;
+      if (!units.some(u => u.team === 'you') || !units.some(u => u.team === 'foe')) { end = 'wiped'; break; }
+    }
+    return {
+      deaths, end, endC, final: units,
+      stuck: end === 'deadlock' && endC === 0,
+      left: { you: units.filter(u => u.team === 'you').length, foe: units.filter(u => u.team === 'foe').length }
+    };
+  }
+
+  // Wording
+  const cmb = c => `${c} combat${c === 1 ? '' : 's'}`;
+  const rds = c => {
+    if (c === 1) return 'half a round';
+    const r = c / 2;
+    return Number.isInteger(r) ? `${r} round${r === 1 ? '' : 's'}` : `${Math.floor(r)}½ rounds`;
+  };
+  function descDuel(res) {
+    if (res.stuck) return { long: 'Deadlock. Neither can hurt the other, so nothing changes until someone moves.', short: 'Deadlock', dead: true };
+    const y = res.deaths.find(d => d.team === 'you'), e = res.deaths.find(d => d.team === 'foe');
+    if (y && e && y.c === e.c) return { long: `Both fall together after ${cmb(y.c)} (${rds(y.c)}).`, short: `Both fall · ${y.c}` };
+    const first = [y, e].filter(Boolean).sort((a, b) => a.c - b.c)[0];
+    if (!first) return { long: 'No one falls.', short: 'No falls' };
+    return first.team === 'you'
+      ? { long: `Your hoplite falls after ${cmb(first.c)} (${rds(first.c)}).`, short: `You fall · ${first.c}` }
+      : { long: `The enemy falls after ${cmb(first.c)} (${rds(first.c)}).`, short: `Enemy falls · ${first.c}` };
+  }
+  function descWalls(res) {
+    if (res.stuck) return { long: 'Deadlock from the start. No strike gets through anywhere along the line.', short: 'Deadlock', dead: true };
+    if (!res.deaths.length) return { long: 'Damage trickles in, but no one falls.', short: 'No falls' };
+    const first = Math.min(...res.deaths.map(d => d.c));
+    const yl = res.deaths.filter(d => d.team === 'you').length;
+    const fl = res.deaths.filter(d => d.team === 'foe').length;
+    let tail = '', shortTail = '';
+    if (res.end === 'deadlock') { tail = ' Then the survivors can’t hurt each other.'; shortTail = ', then stuck'; }
+    else if (res.end === 'no-contact') { tail = ' Then no one is left in reach.'; shortTail = ', then out of reach'; }
+    else if (res.end === 'wiped') {
+      if (res.left.you === 0 && res.left.foe === 0) tail = ' Both walls are wiped out.';
+      else if (res.left.you === 0) tail = ' Your wall is wiped out.';
+      else tail = ' The enemy wall is wiped out.';
+    }
+    return {
+      long: `The first hoplite falls after ${cmb(first)}. By combat ${res.endC}, you have lost ${yl} of 5 and the enemy ${fl} of 5.${tail}`,
+      short: `You −${yl} · enemy −${fl} by ${res.endC}${shortTail}`
+    };
+  }
+  function descSpears(res) {
+    if (res.stuck) return { long: 'Deadlock. The shield stops both spears, and its own strike is stopped too.', short: 'Deadlock', dead: true };
+    const e = res.deaths.find(d => d.team === 'foe');
+    const ys = res.deaths.filter(d => d.team === 'you');
+    if (e) {
+      let long = `The enemy falls after ${cmb(e.c)} (${rds(e.c)}).`;
+      const struck = res.final.find(u => u.id === 'y2');
+      if (ys.length) long += ` You lose ${ys.length === 1 ? 'one hoplite' : 'both hoplites'} on the way.`;
+      else if (struck && struck.hp < state.H) long += ` The hoplite it strikes is down to ${struck.hp} health.`;
+      else long += ' You take no damage.';
+      return { long, short: `Enemy falls · ${e.c}` };
+    }
+    if (ys.length) {
+      return {
+        long: `You lose ${ys.length === 1 ? 'a hoplite' : 'both hoplites'}, the first after ${cmb(ys[0].c)}, and the enemy survives.`,
+        short: `You −${ys.length}`
+      };
+    }
+    return { long: 'No one falls.', short: 'No falls' };
+  }
+  function descLone(res) {
+    if (res.stuck) return { long: 'Deadlock. The attacker can’t get through, so the position holds.', short: 'Holds', dead: true };
+    const y = res.deaths.find(d => d.team === 'you');
+    if (!y) return { long: 'No one falls.', short: 'No falls' };
+    return { long: `Your hoplite falls after ${cmb(y.c)} (${rds(y.c)}) without striking back.`, short: `You fall · ${y.c}` };
+  }
+
+  // Fights. f = facing index (0 up, clockwise), aim = front tile aimed at (L or R).
+  const wall = (team, r, f) => [-2, -1, 0, 1, 2].map(q => ({ id: team[0] + q, q, r, f, aim: 'R', team }));
+  const SCN = [
+    { id: 's1', title: 'Head-on duel', describe: descDuel, units: [
+      { id: 'y1', q: 0, r: 0, f: 0, aim: 'R', team: 'you' },
+      { id: 'e1', q: 1, r: -1, f: 3, aim: 'R', team: 'foe' }] },
+    { id: 's2', title: 'Wall against wall', describe: descWalls, units: wall('you', 0, 0).concat(wall('foe', -1, 3)) },
+    { id: 's3', title: 'Two spears on one shield', describe: descSpears, units: [
+      { id: 'y1', q: 0, r: 0, f: 0, aim: 'L', team: 'you' },
+      { id: 'y2', q: -1, r: 0, f: 0, aim: 'R', team: 'you' },
+      { id: 'e1', q: 0, r: -1, f: 3, aim: 'R', team: 'foe' }] },
+    { id: 's4', title: 'Caught on the spear side', describe: descLone, units: [
+      { id: 'y1', q: 0, r: 0, f: 0, aim: 'R', team: 'you' },
+      { id: 'e1', q: 1, r: 0, f: 5, aim: 'R', team: 'foe' }] },
+    { id: 's5', title: 'Struck from behind', describe: descLone, units: [
+      { id: 'y1', q: 0, r: 0, f: 0, aim: 'R', team: 'you' },
+      { id: 'e1', q: 0, r: 1, f: 0, aim: 'R', team: 'foe' }] }
+  ];
+
+  // Drawing
+  function glyph(cx, cy, phi, team) {
+    const b = 40 * D2R, br = 10.5;
+    const bx = n2(br * Math.cos(b)), by = n2(br * Math.sin(b));
+    return `<g class="glyph g-${team}" transform="translate(${n2(cx)} ${n2(cy)})">` +
+      `<g transform="rotate(${n2(phi)})"><path class="wedge" d="M 23 0 L ${bx} ${by} L ${bx} ${-by} Z"/>` +
+      `<circle class="shield" r="12.5"/><circle class="rim" r="8.3"/></g>` +
+      (team === 'foe' ? '<text class="lambda" y="4">&#923;</text>' : '') + '</g>';
+  }
+  function strikeSvg(p1, p2, off, dmg) {
+    const [ux, uy] = unit(p1, p2), px = -uy, py = ux;
+    const a = [p1[0] + px * off, p1[1] + py * off], b = [p2[0] + px * off, p2[1] + py * off];
+    const gap = 15.5, h = 7, w = 3.8;
+    const sx = a[0] + ux * gap, sy = a[1] + uy * gap;
+    const ex = b[0] - ux * gap, ey = b[1] - uy * gap;
+    const bx = ex - ux * h, by = ey - uy * h;
+    const seg = `x1="${n2(sx)}" y1="${n2(sy)}" x2="${n2(bx + ux)}" y2="${n2(by + uy)}"`;
+    const lo = off ? 11 : 12;
+    const lx = (a[0] + b[0]) / 2 + px * lo, ly = (a[1] + b[1]) / 2 + py * lo;
+    return `<g class="strike${dmg > 0 ? '' : ' blocked'}">` +
+      `<line class="arrow-halo" ${seg}/><line class="arrow-line" ${seg}/>` +
+      `<polygon class="arrow-head" points="${n2(ex)},${n2(ey)} ${n2(bx + px * w)},${n2(by + py * w)} ${n2(bx - px * w)},${n2(by - py * w)}"/>` +
+      `<g class="dmg"><rect x="${n2(lx - 8)}" y="${n2(ly - 7.5)}" width="16" height="15" rx="4"/>` +
+      `<text x="${n2(lx)}" y="${n2(ly + 3.8)}">${dmg}</text></g></g>`;
+  }
+  function diagram(scn) {
+    const units = scn.units.map(u => Object.assign({}, u));
+    const tiles = withNeighbours(units);
+    const b = bounds(tiles, 10);
+    const P = u => M.center(u.q, u.r);
+    let body = '';
+    for (const t of tiles) { const [cx, cy] = P(t); body += `<polygon class="tile" points="${hexPts(cx, cy)}"/>`; }
+    for (const u of units) { const [x, y] = P(u); body += glyph(x, y, FACING(u.f), u.team); }
+    const list = resolve(units, state.rule, state);
+    for (const s of list) {
+      const mutual = list.some(o => o.att === s.def && o.def === s.att);
+      body += strikeSvg(P(s.att), P(s.def), mutual ? 4.5 : 0, s.dmg);
+    }
+    const label = `${scn.title}, first combat under rule ${state.rule}: ` +
+      list.map(s => `${s.att.team === 'you' ? 'your' : 'an enemy'} strike does ${s.dmg}`).join('; ') + '.';
+    return `<svg viewBox="${n2(b.x)} ${n2(b.y)} ${n2(b.w)} ${n2(b.h)}" style="width:${n2(b.w * K)}px" role="img" aria-label="${label}">${body}</svg>`;
+  }
+
+  // Rendering
+  function renderControls() {
+    document.getElementById('rule-name').textContent = NAMES[state.rule];
+    for (const s of ['A', 'R', 'H']) {
+      document.getElementById('val-' + s).textContent = state[s];
+      document.getElementById('dec-' + s).disabled = state[s] <= LIMITS[s][0];
+      document.getElementById('inc-' + s).disabled = state[s] >= LIMITS[s][1];
+    }
+    document.querySelectorAll('.card').forEach(c => c.classList.toggle('sel', c.dataset.rule === state.rule));
+    const radio = document.getElementById('rule-' + state.rule);
+    if (radio && !radio.checked) radio.checked = true;
+  }
+  function renderDamage() {
+    const rows = [
+      ['front', 'Front or left', 'armor + 1'],
+      ['right', 'Right side', 'armor'],
+      ['rear', 'From behind', 'armor − 1, min 0']
+    ];
+    let html = '';
+    for (const [side, name, note] of rows) {
+      const eff = effArmor(side, state.R), raw = state.A - eff;
+      html += `<tr><th scope="row">${name}<span class="sub">${note} = ${eff}</span></th>` +
+        `<td class="raw">${state.A} − ${eff} = ${raw}</td>`;
+      for (const r of ORDER) {
+        const one = dmgFor(r, side, state.A, state.R, false);
+        const two = dmgFor(r, side, state.A, state.R, true);
+        html += `<td class="${r === state.rule ? 'sel' : ''}">${one}` +
+          (two !== one ? `<span class="alt">${two} if two or more strike it</span>` : '') + '</td>';
+      }
+      html += '</tr>';
+    }
+    document.getElementById('dmg-body').innerHTML = html;
+    document.getElementById('agree-note').hidden = !(state.A - (state.R + 1) >= 1);
+    document.getElementById('unkill-note').hidden = !(Math.max(0, state.R - 1) >= state.A);
+  }
+  function renderFights() {
+    let matrix = '';
+    for (const scn of SCN) {
+      document.getElementById('dia-' + scn.id).innerHTML = diagram(scn);
+      let rows = '';
+      matrix += `<tr><th scope="row">${scn.title}</th>`;
+      for (const r of ORDER) {
+        const d = scn.describe(simulate(scn, r, state));
+        const sel = r === state.rule;
+        rows += `<tr class="${sel ? 'sel' : ''}"><th scope="row"><span class="letter">${r}</span></th>` +
+          `<td class="${d.dead ? 'stalled' : ''}">${d.long}</td></tr>`;
+        matrix += `<td class="${sel ? 'sel' : ''}${d.dead ? ' stalled' : ''}">${d.short}</td>`;
+      }
+      matrix += '</tr>';
+      document.getElementById('out-' + scn.id).innerHTML = rows;
+    }
+    document.getElementById('matrix-body').innerHTML = matrix;
+  }
+  function renderLegend() {
+    const sw = {
+      you: `<svg viewBox="-26 -26 52 52" aria-hidden="true">${glyph(0, 0, 270, 'you')}</svg>`,
+      foe: `<svg viewBox="-26 -26 52 52" aria-hidden="true">${glyph(0, 0, 90, 'foe')}</svg>`,
+      strike: `<svg viewBox="-20 -16 40 32" aria-hidden="true">${strikeSvg([-30, -5], [30, -5], 0, 2)}</svg>`,
+      blocked: `<svg viewBox="-20 -16 40 32" aria-hidden="true">${strikeSvg([-30, -5], [30, -5], 0, 0)}</svg>`
+    };
+    document.querySelectorAll('[data-lg]').forEach(el => { el.innerHTML = sw[el.dataset.lg] || ''; });
+  }
+  function renderAll() {
+    renderControls();
+    renderDamage();
+    renderFights();
+  }
+
+  // Events
+  document.querySelectorAll('input[name="rule"]').forEach(inp => {
+    inp.addEventListener('change', () => { if (inp.checked) { state.rule = inp.value; renderAll(); } });
+  });
+  document.querySelectorAll('.stepper').forEach(st => {
+    const stat = st.dataset.stat;
+    st.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const [lo, hi] = LIMITS[stat];
+        state[stat] = Math.min(hi, Math.max(lo, state[stat] + Number(btn.dataset.d)));
+        renderAll();
+      });
+    });
+  });
+  document.querySelectorAll('.preset').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.A = Number(btn.dataset.a);
+      state.R = Number(btn.dataset.r);
+      state.H = Number(btn.dataset.h);
+      renderAll();
+    });
+  });
+  const checked = document.querySelector('input[name="rule"]:checked');
+  if (checked) state.rule = checked.value;
+
+  renderLegend();
+  renderAll();
+})();
+</script>
+
+</body>
+</html>

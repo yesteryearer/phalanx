@@ -1,0 +1,968 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>Phalanx Facing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&family=GFS+Neohellenic:wght@400;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --font-display: "GFS Neohellenic", "Gill Sans", "Optima", "Candara", "Segoe UI", sans-serif;
+  --font-body: "Commissioner", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --bg: #EDF0F2;
+  --panel: #F8FAFB;
+  --ink: #16212C;
+  --ink-2: #4E5C69;
+  --rule: #D6DDE2;
+  --rule-strong: #B9C4CC;
+  --grid: #A9B5BF;
+  --grid-far: #CCD4DA;
+  --tile: #FFFFFF;
+  --tile-far: #F2F5F7;
+  --tile-front: #F5DBA3;
+  --tile-rear: #DCE3E8;
+  --halo: #FFFFFF;
+  --you: #1B5796;
+  --foe: #A4262E;
+  --shield-ink: #FFFFFF;
+  --strike: #94570A;
+  --you-soft: #E4EDF7;
+  --you-line: #BCD0E6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0E1318;
+    --panel: #141B22;
+    --ink: #E3E9EE;
+    --ink-2: #9FADB9;
+    --rule: #26303A;
+    --rule-strong: #36424E;
+    --grid: #3F4B57;
+    --grid-far: #2A333C;
+    --tile: #19212A;
+    --tile-far: #131A21;
+    --tile-front: #5A4214;
+    --tile-rear: #242E38;
+    --halo: #19212A;
+    --you: #6CA8EA;
+    --foe: #EC7880;
+    --shield-ink: #0E1318;
+    --strike: #F2B655;
+    --you-soft: #14253A;
+    --you-line: #25405F;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0E1318;
+  --panel: #141B22;
+  --ink: #E3E9EE;
+  --ink-2: #9FADB9;
+  --rule: #26303A;
+  --rule-strong: #36424E;
+  --grid: #3F4B57;
+  --grid-far: #2A333C;
+  --tile: #19212A;
+  --tile-far: #131A21;
+  --tile-front: #5A4214;
+  --tile-rear: #242E38;
+  --halo: #19212A;
+  --you: #6CA8EA;
+  --foe: #EC7880;
+  --shield-ink: #0E1318;
+  --strike: #F2B655;
+  --you-soft: #14253A;
+  --you-line: #25405F;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 16px/1.55 var(--font-body);
+}
+
+.wrap {
+  max-width: 1080px;
+  margin-inline: auto;
+  padding-inline: 20px;
+  padding-block: 44px 80px;
+  display: grid;
+  gap: 64px;
+}
+
+.eyebrow {
+  font: 600 .75rem/1 var(--font-body);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  margin: 0 0 14px;
+}
+h1 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(2.1rem, 1.3rem + 3.2vw, 3.3rem);
+  line-height: 1.04;
+  letter-spacing: -.01em;
+  margin: 0;
+  max-width: 18ch;
+  text-wrap: balance;
+}
+.lead {
+  font-size: 1.08rem;
+  color: var(--ink-2);
+  max-width: 64ch;
+  margin: 18px 0 0;
+}
+h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.7rem;
+  line-height: 1.1;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.legend {
+  list-style: none;
+  padding: 0;
+  margin: 28px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px 24px;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: .88rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.lg { flex: none; width: 30px; height: 30px; display: grid; place-items: center; }
+.lg svg { width: 30px; height: 30px; display: block; }
+.legend .arrow-halo { display: none; }
+.legend .arrow-head { stroke: none; }
+
+.row-head { display: grid; gap: 8px; max-width: 64ch; }
+.row-head p { margin: 0; color: var(--ink-2); }
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 20px;
+}
+.fig {
+  margin: 0;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.fig-tag {
+  display: flex;
+  gap: .6em;
+  align-items: baseline;
+  font: 600 .74rem/1.2 var(--font-body);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.fig-tag .opt { color: var(--ink); }
+.dia { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; }
+.dia svg { display: block; max-width: 100%; height: auto; }
+figcaption { display: grid; gap: 6px; }
+figcaption p { margin: 0; font-size: .93rem; line-height: 1.5; color: var(--ink-2); }
+figcaption .stat {
+  font-family: var(--font-mono);
+  font-size: .8rem;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn {
+  font: 500 .86rem/1 var(--font-body);
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--ink-2); }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+.facing-out { margin-left: auto; font: 500 .8rem/1 var(--font-mono); color: var(--ink-2); }
+
+.minis {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.mini { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.mini .dia { width: 100%; }
+.mini-label {
+  font: 600 .7rem/1.2 var(--font-body);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.tally { font: 500 .8rem/1.2 var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.table-wrap {
+  margin-top: 20px;
+  overflow-x: auto;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+}
+table { width: 100%; min-width: 660px; border-collapse: collapse; font-size: .92rem; }
+th, td { text-align: left; vertical-align: top; padding: 11px 16px; border-bottom: 1px solid var(--rule); }
+thead th {
+  font: 600 .72rem/1.3 var(--font-body);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+tbody th { width: 24%; font-weight: 500; color: var(--ink-2); }
+tbody td { font-variant-numeric: tabular-nums; }
+tbody tr:last-child > * { border-bottom: 0; }
+
+.verdict {
+  margin-top: 20px;
+  max-width: 72ch;
+  padding: 20px 22px;
+  background: var(--you-soft);
+  border: 1px solid var(--you-line);
+  border-radius: 14px;
+  display: grid;
+  gap: 10px;
+}
+.verdict h3 { font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; line-height: 1.15; margin: 0; }
+.verdict p { margin: 0; }
+.verdict .next { color: var(--ink-2); }
+
+/* Board drawing */
+.tile { fill: var(--tile); stroke: var(--grid); stroke-width: 1.2; transition: fill .25s ease; }
+.tile.far { fill: var(--tile-far); stroke: var(--grid-far); }
+.tile.z-front, .tile.strike { fill: var(--tile-front); }
+.tile.z-rear, .tile.rear { fill: var(--tile-rear); }
+.tile.open { stroke: var(--foe); stroke-width: 1.8; stroke-dasharray: 5 3.5; }
+.tlabel { font-family: var(--font-body); font-size: 10.5px; font-weight: 500; fill: var(--ink-2); text-anchor: middle; }
+.tlabel.on-front { fill: var(--ink); font-weight: 600; }
+.tlabel.count { font-size: 12px; }
+.tlabel.open-label { fill: var(--foe); font-weight: 600; }
+.shield { stroke: var(--halo); stroke-width: 2; }
+.wedge { stroke: var(--halo); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+.g-you .shield, .g-you .wedge { fill: var(--you); }
+.g-foe .shield, .g-foe .wedge { fill: var(--foe); }
+.rim { fill: none; stroke: var(--shield-ink); stroke-opacity: .5; stroke-width: 1.2; }
+.lambda { font-family: var(--font-body); font-size: 11px; font-weight: 700; fill: var(--shield-ink); text-anchor: middle; }
+.ghost { opacity: .3; }
+.faced { fill: var(--strike); stroke: var(--halo); stroke-width: 1.5; }
+.faced-edge { stroke: var(--strike); stroke-width: 4; stroke-linecap: round; }
+.arrow-halo { fill: none; stroke: var(--halo); stroke-width: 6; stroke-linecap: round; }
+.arrow-line { fill: none; stroke: var(--strike); stroke-width: 2.2; stroke-linecap: round; }
+.arrow-head { fill: var(--strike); stroke: var(--halo); stroke-width: 1.6; stroke-linejoin: round; paint-order: stroke; }
+.dead { fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-dasharray: .1 4.6; }
+.link { stroke: var(--you); stroke-width: 4.5; stroke-linecap: round; }
+.move-line { fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-dasharray: 5 4; }
+.move-head { fill: var(--ink); }
+.badge circle { fill: var(--ink); }
+.badge text { font-family: var(--font-mono); font-size: 10px; font-weight: 500; fill: var(--panel); text-anchor: middle; }
+.guide { stroke: var(--ink-2); stroke-width: 1.2; stroke-dasharray: 2 4; }
+.guide-label { font-family: var(--font-body); font-size: 10px; fill: var(--ink-2); }
+
+@media (max-width: 780px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .wrap { padding-inline: 16px; padding-block: 28px 56px; gap: 48px; }
+  .fig { padding: 12px; }
+  .verdict { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile { transition: none; }
+  .btn:active { transform: none; }
+}
+</style>
+
+<main class="wrap">
+  <header>
+    <p class="eyebrow">Phalanx &middot; Question 11 &middot; Facing</p>
+    <h1>Does a hoplite face a corner or a side?</h1>
+    <p class="lead">A hex tile has six corners and six sides. A hoplite that faces a corner has two tiles in front of it. A hoplite that faces a side has one. That choice decides how walls form, who strikes whom, and how flanking works. Every diagram below shows both options doing the same thing, side by side. Nothing is decided until you choose.</p>
+    <ul class="legend" aria-label="Legend">
+      <li><span class="lg" data-lg="you"></span>Your hoplite. The point shows where it faces.</li>
+      <li><span class="lg" data-lg="foe"></span>Enemy hoplite. &Lambda; for Lakedaimon, as on Spartan shields.</li>
+      <li><span class="lg" data-lg="front"></span>Tile it strikes</li>
+      <li><span class="lg" data-lg="rear"></span>Tile behind it</li>
+      <li><span class="lg" data-lg="open"></span>Open side of a wall</li>
+      <li><span class="lg" data-lg="link"></span>Shoulder to shoulder</li>
+      <li><span class="lg" data-lg="strike"></span>Strike, double-headed when both hit</li>
+      <li><span class="lg" data-lg="dead"></span>Touching, but neither can strike</li>
+    </ul>
+  </header>
+
+  <section aria-labelledby="h-one">
+    <div class="row-head">
+      <h2 id="h-one">One hoplite</h2>
+      <p>Both options give six facings, and they point the same six ways across the board. What changes is what sits in front. Rotate each hoplite to compare.</p>
+    </div>
+    <div class="pair">
+      <figure class="fig">
+        <div class="fig-tag"><span class="opt">Option 1</span><span>Corner-facing</span></div>
+        <div class="dia" id="one-corner"></div>
+        <div class="controls" data-model="corner">
+          <button type="button" class="btn" id="rot-l-corner" data-dir="-1" aria-label="Rotate the corner-facing hoplite left">&#8634; Left</button>
+          <button type="button" class="btn" id="rot-r-corner" data-dir="1" aria-label="Rotate the corner-facing hoplite right">Right &#8635;</button>
+          <output class="facing-out" id="out-corner">Facing up</output>
+        </div>
+        <figcaption>
+          <p class="stat">Front 2 &middot; Left 1 &middot; Right 1 &middot; Rear 2</p>
+          <p>The point aims at a corner, marked by the amber dot. The two tiles touching that corner are its front. Its left and right tiles sit exactly side-on.</p>
+        </figcaption>
+      </figure>
+      <figure class="fig">
+        <div class="fig-tag"><span class="opt">Option 2</span><span>Side-facing</span></div>
+        <div class="dia" id="one-side"></div>
+        <div class="controls" data-model="side">
+          <button type="button" class="btn" id="rot-l-side" data-dir="-1" aria-label="Rotate the side-facing hoplite left">&#8634; Left</button>
+          <button type="button" class="btn" id="rot-r-side" data-dir="1" aria-label="Rotate the side-facing hoplite right">Right &#8635;</button>
+          <output class="facing-out" id="out-side">Facing up</output>
+        </div>
+        <figcaption>
+          <p class="stat">Front 1 &middot; Front diagonals 2 &middot; Rear diagonals 2 &middot; Rear 1</p>
+          <p>The point aims at a side, marked by the amber edge. The one tile across that side is its front. None of its other five neighbours sit exactly side-on.</p>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-wall">
+    <div class="row-head">
+      <h2 id="h-wall">Building a wall</h2>
+      <p>A phalanx is a line of hoplites standing shoulder to shoulder, all facing the enemy. Here five of them face up the board. The number on each amber tile counts how many of them strike it.</p>
+    </div>
+    <div class="pair">
+      <figure class="fig">
+        <div class="fig-tag"><span class="opt">Option 1</span><span>Corner-facing</span></div>
+        <div class="dia" id="wall-corner"></div>
+        <figcaption>
+          <p class="stat" id="wall-corner-stat"></p>
+          <p>A straight row works. Every hoplite's left and right tiles hold friends, so the only open sides are at the two ends.</p>
+        </figcaption>
+      </figure>
+      <figure class="fig">
+        <div class="fig-tag"><span class="opt">Option 2</span><span>Side-facing</span></div>
+        <div class="dia" id="wall-side"></div>
+        <figcaption>
+          <p class="stat" id="wall-side-stat"></p>
+          <p>The row has to zigzag, because no facing points square-on from a straight line of tiles. Half the hoplites have their neighbours on their front diagonals and half on their rear diagonals, which leaves two open tiles at each end.</p>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-meet">
+    <div class="row-head">
+      <h2 id="h-meet">Two walls meet</h2>
+      <p>Now two walls of five stand face to face. The arrows show every strike in one combat.</p>
+    </div>
+    <div class="pair">
+      <figure class="fig">
+        <div class="fig-tag"><span class="opt">Option 1</span><span>Corner-facing</span></div>
+        <div class="dia" id="meet-corner"></div>
+        <figcaption>
+          <p class="stat" id="meet-corner-stat"></p>
+          <p>Every pair that touches fights. Inside the line, each hoplite strikes two enemies and is struck by two.</p>
+        </figcaption>
+      </figure>
+      <figure class="fig">
+        <div class="fig-tag"><span class="opt">Option 2</span><span>Side-facing</span></div>
+        <div class="dia" id="meet-side"></div>
+        <figcaption>
+          <p class="stat" id="meet-side-stat"></p>
+          <p>The walls pair off into five one-on-one duels. Four more pairs stand touching, but each sits on the other's diagonal, so neither can strike.</p>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-march">
+    <div class="row-head">
+      <h2 id="h-march">Marching forward</h2>
+      <p>Every move is one tile. Here one hoplite advances twice. The faded shields show where it has been.</p>
+    </div>
+    <div class="pair">
+      <figure class="fig">
+        <div class="fig-tag"><span class="opt">Option 1</span><span>Corner-facing</span></div>
+        <div class="dia" id="march-corner"></div>
+        <figcaption>
+          <p class="stat">Move 1: up-left &middot; Move 2: up-right</p>
+          <p>No tile lies straight ahead, so each step goes into one of the two front tiles. One step to each side brings it straight up the board.</p>
+        </figcaption>
+      </figure>
+      <figure class="fig">
+        <div class="fig-tag"><span class="opt">Option 2</span><span>Side-facing</span></div>
+        <div class="dia" id="march-side"></div>
+        <figcaption>
+          <p class="stat">Move 1: up &middot; Move 2: up</p>
+          <p>One tile lies straight ahead, so the hoplite marches in a straight line.</p>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-flank">
+    <div class="row-head">
+      <h2 id="h-flank">Caught on the flank</h2>
+      <p>An enemy is fighting your hoplite from the front when a second enemy steps up beside it. You answer with one rotation to the right.</p>
+    </div>
+    <div class="pair">
+      <figure class="fig">
+        <div class="fig-tag"><span class="opt">Option 1</span><span>Corner-facing</span></div>
+        <div class="minis">
+          <div class="mini">
+            <span class="mini-label">Before</span>
+            <div class="dia" id="flank-corner-before"></div>
+            <span class="tally" id="flank-corner-before-tally"></span>
+          </div>
+          <div class="mini">
+            <span class="mini-label">After rotating</span>
+            <div class="dia" id="flank-corner-after"></div>
+            <span class="tally" id="flank-corner-after-tally"></span>
+          </div>
+        </div>
+        <figcaption>
+          <p>One rotation brings the flanker into your front and keeps the first enemy there too, because neighbouring facings share a front tile.</p>
+        </figcaption>
+      </figure>
+      <figure class="fig">
+        <div class="fig-tag"><span class="opt">Option 2</span><span>Side-facing</span></div>
+        <div class="minis">
+          <div class="mini">
+            <span class="mini-label">Before</span>
+            <div class="dia" id="flank-side-before"></div>
+            <span class="tally" id="flank-side-before-tally"></span>
+          </div>
+          <div class="mini">
+            <span class="mini-label">After rotating</span>
+            <div class="dia" id="flank-side-after"></div>
+            <span class="tally" id="flank-side-after-tally"></span>
+          </div>
+        </div>
+        <figcaption>
+          <p>Rotating to face the flanker moves your only front tile off the first enemy. You still hit one and take two.</p>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-sum">
+    <div class="row-head">
+      <h2 id="h-sum">Side by side</h2>
+      <p>The whole comparison in one table.</p>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col">Aspect</th><th scope="col">Option 1 &middot; Corner-facing</th><th scope="col">Option 2 &middot; Side-facing</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">In front</th><td>2 tiles, touching the faced corner</td><td>1 tile, across the faced side</td></tr>
+          <tr><th scope="row">Neighbours it can't strike</th><td>4 of 6</td><td>5 of 6</td></tr>
+          <tr><th scope="row">Left and right</th><td>One tile each, exactly side-on</td><td>No tile is exactly side-on</td></tr>
+          <tr><th scope="row">Wall shape</th><td>Straight row, sides closed except at the ends</td><td>Zigzag, two open tiles at each end</td></tr>
+          <tr><th scope="row">Wall's front</th><td id="t-wall-c"></td><td id="t-wall-s"></td></tr>
+          <tr><th scope="row">Two walls meet</th><td id="t-meet-c"></td><td id="t-meet-s"></td></tr>
+          <tr><th scope="row">Marching forward</th><td>Diagonal steps. Two moves bring it straight ahead.</td><td>Straight ahead</td></tr>
+          <tr><th scope="row">Turning to meet a flanker</th><td>Keeps one of its old front tiles</td><td>Gives up its old front tile</td></tr>
+          <tr><th scope="row">Extra rule needed</th><td>Enemies in both front tiles: strike both, at full attack</td><td>None</td></tr>
+          <tr><th scope="row">Hit directions (next question)</th><td>Front 2 &middot; Flank 2 &middot; Rear 2</td><td>Front 1 &middot; Front diagonal 2 &middot; Rear diagonal 2 &middot; Rear 1</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="verdict">
+      <h3>My recommendation: Option 1, corner-facing</h3>
+      <p>Phalanx is a game about walls, and only corner-facing lets a wall stand in a straight line with its sides closed. Every contact becomes a fight, and a flanked hoplite can turn without giving up its front. The costs are one extra rule (a hoplite with enemies in both front tiles strikes both, at full attack) and a line that advances in diagonal steps.</p>
+      <p>It also gives every hoplite a true left side. That is where the aspis, the hoplite's shield, was carried, if we later want a shield-side rule.</p>
+      <p>Option 2 is easier to read, since every hoplite threatens exactly one tile. If that simplicity matters more to you than straight walls, it is a sound choice.</p>
+      <p class="next">Reply in the terminal with corner or side. Whichever you pick, the next question is how much damage a hit does from the front, the flank and the rear.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const S = 34;                 // tile circumradius, in drawing units
+  const K = 1.1;                // pixels per drawing unit at full size
+  const R3 = Math.sqrt(3);
+  const D2R = Math.PI / 180;
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  // Axial hex coordinates. Screen angles are in degrees with y pointing down,
+  // so angles grow clockwise: 0 = right, 90 = down, 270 = up.
+  const MODELS = {
+    corner: { // pointy-top tiles; a hoplite faces one of the six corners
+      name: 'corner',
+      center: (q, r) => [S * R3 * (q + r / 2), S * 1.5 * r],
+      cornerDeg: i => 60 * i - 30,
+      dirs: [[1, 0, 0], [0, 1, 60], [-1, 1, 120], [-1, 0, 180], [0, -1, 240], [1, -1, 300]],
+      zone(d) {
+        if (Math.abs(d) === 30) return 'front';
+        if (d === -90) return 'left';
+        if (d === 90) return 'right';
+        return 'rear';
+      }
+    },
+    side: { // flat-top tiles; a hoplite faces one of the six sides
+      name: 'side',
+      center: (q, r) => [S * 1.5 * q, S * R3 * (r + q / 2)],
+      cornerDeg: i => 60 * i,
+      dirs: [[1, 0, 30], [0, 1, 90], [-1, 1, 150], [-1, 0, 210], [0, -1, 270], [1, -1, 330]],
+      zone(d) {
+        if (d === 0) return 'front';
+        if (d === -60) return 'front-left';
+        if (d === 60) return 'front-right';
+        if (d === -120) return 'rear-left';
+        if (d === 120) return 'rear-right';
+        return 'rear';
+      }
+    }
+  };
+
+  // Facing index 0..5, clockwise from up. Both models point the same six ways.
+  const FACING = f => (((270 + 60 * f) % 360) + 360) % 360;
+  // Angle of direction a relative to facing phi, in [-180, 180).
+  const rel = (a, phi) => ((((a - phi + 180) % 360) + 360) % 360) - 180;
+  const key = (q, r) => q + ',' + r;
+  const n2 = v => Math.round(v * 100) / 100;
+  const put = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+  const setText = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+
+  function hexPts(m, cx, cy, s = S) {
+    const out = [];
+    for (let i = 0; i < 6; i++) {
+      const t = m.cornerDeg(i) * D2R;
+      out.push(n2(cx + s * Math.cos(t)) + ',' + n2(cy + s * Math.sin(t)));
+    }
+    return out.join(' ');
+  }
+  function withNeighbours(m, hexes) {
+    const map = new Map();
+    for (const h of hexes) {
+      map.set(key(h.q, h.r), { q: h.q, r: h.r });
+      for (const [dq, dr] of m.dirs) {
+        const k = key(h.q + dq, h.r + dr);
+        if (!map.has(k)) map.set(k, { q: h.q + dq, r: h.r + dr });
+      }
+    }
+    return [...map.values()];
+  }
+  function disc(radius) {
+    const out = [];
+    for (let q = -radius; q <= radius; q++)
+      for (let r = -radius; r <= radius; r++)
+        if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= radius) out.push({ q, r });
+    return out;
+  }
+  function bounds(m, tiles, pad) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const t of tiles) {
+      const [cx, cy] = m.center(t.q, t.r);
+      for (let i = 0; i < 6; i++) {
+        const a = m.cornerDeg(i) * D2R;
+        const x = cx + S * Math.cos(a), y = cy + S * Math.sin(a);
+        if (x < x0) x0 = x;
+        if (y < y0) y0 = y;
+        if (x > x1) x1 = x;
+        if (y > y1) y1 = y;
+      }
+    }
+    return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
+  }
+  function svgWrap(b, body, label) {
+    return `<svg viewBox="${n2(b.x)} ${n2(b.y)} ${n2(b.w)} ${n2(b.h)}" style="width:${n2(b.w * K)}px" role="img" aria-label="${label}">${body}</svg>`;
+  }
+  function labelSvg(cx, cy, lines, cls) {
+    const lh = 12;
+    return `<text class="tlabel ${cls || ''}">` + lines.map((l, i) =>
+      `<tspan x="${n2(cx)}" y="${n2(cy + (i - (lines.length - 1) / 2) * lh + 3.7)}">${l}</tspan>`).join('') + '</text>';
+  }
+
+  // A hoplite: round shield (aspis) with a point showing its facing.
+  // Drawn pointing along +x, then rotated to the facing angle.
+  function glyph(m, cx, cy, phi, team, opts = {}) {
+    const b = 40 * D2R, br = 10.5;
+    const bx = n2(br * Math.cos(b)), by = n2(br * Math.sin(b));
+    let faced = '';
+    if (opts.faced) {
+      if (m.name === 'corner') {
+        faced = `<circle class="faced" cx="${S}" cy="0" r="4"/>`;
+      } else {
+        const ex = n2(S * Math.cos(30 * D2R)), ey = n2(S * Math.sin(30 * D2R));
+        faced = `<line class="faced-edge" x1="${ex}" y1="${-ey}" x2="${ex}" y2="${ey}"/>`;
+      }
+    }
+    const id = opts.id ? ` id="${opts.id}"` : '';
+    return `<g class="glyph g-${team}${opts.ghost ? ' ghost' : ''}" transform="translate(${n2(cx)} ${n2(cy)})">` +
+      `<g class="rot"${id} transform="rotate(${n2(phi)})">${faced}` +
+      `<path class="wedge" d="M 23 0 L ${bx} ${by} L ${bx} ${-by} Z"/>` +
+      `<circle class="shield" r="12.5"/><circle class="rim" r="8.3"/></g>` +
+      (team === 'foe' ? '<text class="lambda" y="4">&#923;</text>' : '') + '</g>';
+  }
+
+  function unit(p1, p2) {
+    const dx = p2[0] - p1[0], dy = p2[1] - p1[1], L = Math.hypot(dx, dy);
+    return [dx / L, dy / L];
+  }
+  function arrowSvg(p1, p2, both) {
+    const [ux, uy] = unit(p1, p2), px = -uy, py = ux;
+    const off = 15.5, h = 7.5, w = 4.2;
+    const sx = p1[0] + ux * off, sy = p1[1] + uy * off;
+    const ex = p2[0] - ux * off, ey = p2[1] - uy * off;
+    const lsx = both ? sx + ux * h * .7 : sx, lsy = both ? sy + uy * h * .7 : sy;
+    const lex = ex - ux * h * .7, ley = ey - uy * h * .7;
+    const head = (tx, ty, dx, dy) => {
+      const bx = tx - dx * h, by = ty - dy * h;
+      return `<polygon class="arrow-head" points="${n2(tx)},${n2(ty)} ${n2(bx + px * w)},${n2(by + py * w)} ${n2(bx - px * w)},${n2(by - py * w)}"/>`;
+    };
+    const seg = `x1="${n2(lsx)}" y1="${n2(lsy)}" x2="${n2(lex)}" y2="${n2(ley)}"`;
+    return `<line class="arrow-halo" ${seg}/><line class="arrow-line" ${seg}/>` +
+      head(ex, ey, ux, uy) + (both ? head(sx, sy, -ux, -uy) : '');
+  }
+  function deadSvg(p1, p2) {
+    const [ux, uy] = unit(p1, p2), off = 16;
+    return `<line class="dead" x1="${n2(p1[0] + ux * off)}" y1="${n2(p1[1] + uy * off)}" x2="${n2(p2[0] - ux * off)}" y2="${n2(p2[1] - uy * off)}"/>`;
+  }
+  function linkSvg(p1, p2) {
+    const [ux, uy] = unit(p1, p2), off = 11;
+    return `<line class="link" x1="${n2(p1[0] + ux * off)}" y1="${n2(p1[1] + uy * off)}" x2="${n2(p2[0] - ux * off)}" y2="${n2(p2[1] - uy * off)}"/>`;
+  }
+  function moveSvg(p1, p2, n) {
+    const [ux, uy] = unit(p1, p2), off = 15, h = 7, w = 4;
+    const sx = p1[0] + ux * off, sy = p1[1] + uy * off;
+    const ex = p2[0] - ux * (off + 1), ey = p2[1] - uy * (off + 1);
+    const bx = ex - ux * h, by = ey - uy * h;
+    const mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2;
+    let px = -uy, py = ux;
+    const sign = mx < -1 ? -1 : 1;          // put the step number on the outside
+    if (px * sign < 0) { px = -px; py = -py; }
+    const cx = mx + px * 13, cy = my + py * 13;
+    return `<line class="move-line" x1="${n2(sx)}" y1="${n2(sy)}" x2="${n2(bx)}" y2="${n2(by)}"/>` +
+      `<polygon class="move-head" points="${n2(ex)},${n2(ey)} ${n2(bx + px * w)},${n2(by + py * w)} ${n2(bx - px * w)},${n2(by - py * w)}"/>` +
+      `<g class="badge"><circle cx="${n2(cx)}" cy="${n2(cy)}" r="7.5"/><text x="${n2(cx)}" y="${n2(cy + 3.6)}">${n}</text></g>`;
+  }
+
+  // Rules used by the diagrams: a hoplite strikes every enemy in its front tiles.
+  function frontKeys(m, u) {
+    const phi = FACING(u.f);
+    return m.dirs.filter(([, , a]) => m.zone(rel(a, phi)) === 'front').map(([dq, dr]) => key(u.q + dq, u.r + dr));
+  }
+  function strikes(m, units) {
+    const at = new Map(units.map(u => [key(u.q, u.r), u]));
+    const hits = [];
+    for (const u of units)
+      for (const k of frontKeys(m, u)) {
+        const v = at.get(k);
+        if (v && v.team !== u.team) hits.push([u, v]);
+      }
+    return hits;
+  }
+  function contacts(m, units) {
+    const at = new Map(units.map(u => [key(u.q, u.r), u]));
+    const out = [];
+    for (const u of units) {
+      if (u.team !== 'you') continue;
+      for (const [dq, dr] of m.dirs) {
+        const v = at.get(key(u.q + dq, u.r + dr));
+        if (v && v.team === 'foe') out.push([u, v]);
+      }
+    }
+    return out;
+  }
+
+  function board(m, o) {
+    const b = bounds(m, o.tiles, 8);
+    const P = u => m.center(u.q, u.r);
+    const clsOf = t => (o.cls && o.cls[key(t.q, t.r)]) || '';
+    const tiles = o.tiles.slice().sort((a, c) => (clsOf(a) === 'open') - (clsOf(c) === 'open'));
+    let body = '';
+    for (const t of tiles) {
+      const [cx, cy] = P(t);
+      body += `<polygon class="tile ${clsOf(t)}" points="${hexPts(m, cx, cy)}"/>`;
+    }
+    for (const t of tiles) {
+      const lab = o.labels && o.labels[key(t.q, t.r)];
+      if (lab) { const [cx, cy] = P(t); body += labelSvg(cx, cy, lab[0], lab[1]); }
+    }
+    if (o.guide) body += o.guide(P);
+    if (o.links) for (const [a, c] of o.links) body += linkSvg(P(a), P(c));
+    for (const u of o.units) { const [x, y] = P(u); body += glyph(m, x, y, FACING(u.f), u.team, { ghost: u.ghost }); }
+    if (o.moves) for (const [a, c, n] of o.moves) body += moveSvg(P(a), P(c), n);
+    let stats = null;
+    if (o.fight) {
+      const live = o.units.filter(u => !u.ghost);
+      const hits = strikes(m, live);
+      const has = (a, c) => hits.some(h => h[0] === a && h[1] === c);
+      const pairs = contacts(m, live);
+      let arrows = '', dead = '', liveN = 0, deadN = 0;
+      for (const [a, c] of pairs) {
+        const ac = has(a, c), ca = has(c, a);
+        if (ac && ca) { arrows += arrowSvg(P(a), P(c), true); liveN++; }
+        else if (ac) { arrows += arrowSvg(P(a), P(c), false); liveN++; }
+        else if (ca) { arrows += arrowSvg(P(c), P(a), false); liveN++; }
+        else { dead += deadSvg(P(a), P(c)); deadN++; }
+      }
+      body += dead + arrows;
+      stats = {
+        pairs: pairs.length, live: liveN, dead: deadN,
+        hit: hits.filter(h => h[0].team === 'you').length,
+        take: hits.filter(h => h[1].team === 'you').length
+      };
+    }
+    return { html: svgWrap(b, body, o.label), stats };
+  }
+
+  // 1. One hoplite, interactive
+  const ZL = {
+    front: ['Front'], left: ['Left', 'flank'], right: ['Right', 'flank'], rear: ['Rear'],
+    'front-left': ['Front-left', 'diagonal'], 'front-right': ['Front-right', 'diagonal'],
+    'rear-left': ['Rear-left', 'diagonal'], 'rear-right': ['Rear-right', 'diagonal']
+  };
+  const DIR_NAMES = ['up', 'up-right', 'down-right', 'down', 'down-left', 'up-left'];
+
+  function buildOne(model) {
+    const m = MODELS[model];
+    const host = document.getElementById('one-' + model);
+    const tiles = disc(2);
+    const ring1 = new Set(m.dirs.map(([dq, dr]) => key(dq, dr)));
+    let body = '';
+    for (const t of tiles) {
+      const k = key(t.q, t.r);
+      const [cx, cy] = m.center(t.q, t.r);
+      const far = !(t.q === 0 && t.r === 0) && !ring1.has(k);
+      body += `<polygon class="tile${far ? ' far' : ''}" data-k="${k}" points="${hexPts(m, cx, cy)}"/>`;
+    }
+    for (const [dq, dr] of m.dirs) {
+      const [cx, cy] = m.center(dq, dr);
+      body += `<text class="tlabel" data-k="${key(dq, dr)}" data-cx="${n2(cx)}" data-cy="${n2(cy)}"></text>`;
+    }
+    body += glyph(m, 0, 0, FACING(0), 'you', { faced: true, id: 'glyph-' + model });
+    host.innerHTML = svgWrap(bounds(m, tiles, 8), body, '');
+    const svgEl = host.querySelector('svg');
+    const rot = svgEl.querySelector('#glyph-' + model);
+    const out = document.getElementById('out-' + model);
+    const state = { turns: 0, shown: 270, anim: 0 };
+
+    function paint() {
+      const f = ((state.turns % 6) + 6) % 6, phi = FACING(f);
+      for (const [dq, dr, a] of m.dirs) {
+        const k = key(dq, dr), d = rel(a, phi), z = m.zone(d);
+        svgEl.querySelector(`polygon[data-k="${k}"]`).setAttribute('class',
+          'tile' + (z === 'front' ? ' z-front' : Math.abs(d) > 90 ? ' z-rear' : ''));
+        const tx = svgEl.querySelector(`text[data-k="${k}"]`);
+        const cx = +tx.dataset.cx, cy = +tx.dataset.cy, lines = ZL[z];
+        tx.setAttribute('class', 'tlabel' + (z === 'front' ? ' on-front' : ''));
+        tx.textContent = '';
+        lines.forEach((l, i) => {
+          const ts = document.createElementNS(SVGNS, 'tspan');
+          ts.setAttribute('x', cx);
+          ts.setAttribute('y', n2(cy + (i - (lines.length - 1) / 2) * 12 + 3.7));
+          ts.textContent = l;
+          tx.appendChild(ts);
+        });
+      }
+      const name = DIR_NAMES[f];
+      out.textContent = 'Facing ' + name;
+      svgEl.setAttribute('aria-label', model === 'corner'
+        ? `Corner-facing hoplite facing ${name}. The two tiles touching the corner it faces are its front.`
+        : `Side-facing hoplite facing ${name}. The one tile across the side it faces is its front.`);
+    }
+    function spin(to) {
+      const from = state.shown, id = ++state.anim;
+      if (reduce) { state.shown = to; rot.setAttribute('transform', `rotate(${to})`); return; }
+      const t0 = performance.now(), dur = 260;
+      const step = now => {
+        if (id !== state.anim) return;
+        const t = Math.min(1, (now - t0) / dur);
+        const e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        state.shown = from + (to - from) * e;
+        rot.setAttribute('transform', `rotate(${n2(state.shown)})`);
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+    document.querySelectorAll(`.controls[data-model="${model}"] .btn`).forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.turns += Number(btn.dataset.dir);
+        paint();
+        spin(270 + 60 * state.turns);
+      });
+    });
+    paint();
+  }
+
+  // 2. A wall of five facing up
+  function buildWall() {
+    {
+      const m = MODELS.corner;
+      const units = [-2, -1, 0, 1, 2].map(q => ({ q, r: 0, f: 0, team: 'you' }));
+      const tiles = withNeighbours(m, units);
+      const cls = {}, labels = {}, count = {};
+      for (const u of units) for (const k of frontKeys(m, u)) count[k] = (count[k] || 0) + 1;
+      for (const t of tiles) if (t.r === 1) cls[key(t.q, t.r)] = 'rear';
+      for (const k in count) { cls[k] = 'strike'; labels[k] = [['×' + count[k]], 'on-front count']; }
+      const open = [key(-3, 0), key(3, 0)];
+      for (const k of open) { cls[k] = 'open'; labels[k] = [['Open'], 'open-label']; }
+      const links = units.slice(1).map((u, i) => [units[i], u]);
+      const res = board(m, { tiles, cls, labels, units, links,
+        label: 'Corner-facing wall: five hoplites in a straight row, each flank held by a friend, open only at the two ends.' });
+      put('wall-corner', res.html);
+      const n = Object.keys(count).length, twice = Object.values(count).filter(v => v === 2).length;
+      setText('wall-corner-stat', `Front ${n} tiles, ${twice} struck twice · Open sides ${open.length}`);
+      setText('t-wall-c', `${n} tiles, ${twice} struck twice`);
+    }
+    {
+      const m = MODELS.side;
+      const zig = [[-2, 1], [-1, 1], [0, 0], [1, 0], [2, -1]];
+      const units = zig.map(([q, r]) => ({ q, r, f: 0, team: 'you' }));
+      const tiles = withNeighbours(m, units);
+      const cls = {}, labels = {}, count = {};
+      for (const u of units) for (const k of frontKeys(m, u)) count[k] = (count[k] || 0) + 1;
+      for (const u of units) cls[key(u.q, u.r + 1)] = 'rear';
+      for (const k in count) { cls[k] = 'strike'; labels[k] = [['×' + count[k]], 'on-front count']; }
+      const open = [key(-3, 1), key(-3, 2), key(3, -2), key(3, -1)];
+      for (const k of open) { cls[k] = 'open'; labels[k] = [['Open'], 'open-label']; }
+      const links = units.slice(1).map((u, i) => [units[i], u]);
+      const res = board(m, { tiles, cls, labels, units, links,
+        label: 'Side-facing wall: five hoplites in a zigzag, with two open tiles at each end.' });
+      put('wall-side', res.html);
+      const n = Object.keys(count).length, once = Object.values(count).filter(v => v === 1).length;
+      setText('wall-side-stat', `Front ${n} tiles, ${once === n ? 'each' : once} struck once · Open sides ${open.length}`);
+      setText('t-wall-s', `${n} tiles, ${once === n ? 'each' : once} struck once`);
+    }
+  }
+
+  // 3. Two walls meet
+  function buildMeet() {
+    {
+      const m = MODELS.corner;
+      const A = [-2, -1, 0, 1, 2].map(q => ({ q, r: 0, f: 0, team: 'you' }));
+      const E = [-2, -1, 0, 1, 2].map(q => ({ q, r: -1, f: 3, team: 'foe' }));
+      const units = A.concat(E);
+      const res = board(m, { tiles: withNeighbours(m, units), units, fight: true,
+        label: 'Two corner-facing walls meet. Every touching pair strikes each other.' });
+      put('meet-corner', res.html);
+      const s = res.stats;
+      setText('meet-corner-stat', s.live === s.pairs
+        ? `${s.pairs} touching pairs · all ${s.live} trade blows`
+        : `${s.pairs} touching pairs · ${s.live} trade blows · ${s.dead} can't`);
+      setText('t-meet-c', s.live === s.pairs ? `All ${s.pairs} touching pairs fight` : `${s.live} of ${s.pairs} touching pairs fight`);
+    }
+    {
+      const m = MODELS.side;
+      const zig = [[-2, 1], [-1, 1], [0, 0], [1, 0], [2, -1]];
+      const A = zig.map(([q, r]) => ({ q, r, f: 0, team: 'you' }));
+      const E = zig.map(([q, r]) => ({ q, r: r - 1, f: 3, team: 'foe' }));
+      const units = A.concat(E);
+      const res = board(m, { tiles: withNeighbours(m, units), units, fight: true,
+        label: 'Two side-facing walls meet. Five pairs duel; four touching pairs cannot strike each other.' });
+      put('meet-side', res.html);
+      const s = res.stats;
+      setText('meet-side-stat', `${s.pairs} touching pairs · ${s.live} trade blows · ${s.dead} can't`);
+      setText('t-meet-s', `${s.live} of ${s.pairs} touching pairs fight`);
+    }
+  }
+
+  // 4. Marching forward two moves
+  function buildMarch() {
+    {
+      const m = MODELS.corner;
+      const path = [{ q: 0, r: 0 }, { q: 0, r: -1 }, { q: 1, r: -2 }];
+      const units = path.map((p, i) => ({ q: p.q, r: p.r, f: 0, team: 'you', ghost: i < 2 }));
+      const guide = P => {
+        const [x1, y1] = P(path[0]), [x2, y2] = P(path[2]);
+        return `<line class="guide" x1="${n2(x1)}" y1="${n2(y1)}" x2="${n2(x2)}" y2="${n2(y2)}"/>` +
+          `<text class="guide-label" x="${n2(x1 + 6)}" y="${n2((y1 + y2) / 2 + 3.5)}">straight ahead</text>`;
+      };
+      const res = board(m, { tiles: withNeighbours(m, path), units, guide,
+        moves: [[path[0], path[1], 1], [path[1], path[2], 2]],
+        label: 'Corner-facing hoplite advances up-left, then up-right, ending straight ahead of where it started.' });
+      put('march-corner', res.html);
+    }
+    {
+      const m = MODELS.side;
+      const path = [{ q: 0, r: 0 }, { q: 0, r: -1 }, { q: 0, r: -2 }];
+      const units = path.map((p, i) => ({ q: p.q, r: p.r, f: 0, team: 'you', ghost: i < 2 }));
+      const res = board(m, { tiles: withNeighbours(m, path), units,
+        moves: [[path[0], path[1], 1], [path[1], path[2], 2]],
+        label: 'Side-facing hoplite advances straight up two tiles.' });
+      put('march-side', res.html);
+    }
+  }
+
+  // 5. Caught on the flank: before and after one rotation to the right
+  function buildFlank() {
+    const cases = [
+      ['corner', [{ q: 0, r: 0, f: 0 }, { q: 0, r: 0, f: 1 }], [{ q: 1, r: -1, f: 3 }, { q: 1, r: 0, f: 5 }]],
+      ['side', [{ q: 0, r: 0, f: 0 }, { q: 0, r: 0, f: 1 }], [{ q: 0, r: -1, f: 3 }, { q: 1, r: -1, f: 4 }]]
+    ];
+    for (const [model, yous, foes] of cases) {
+      const m = MODELS[model];
+      ['before', 'after'].forEach((when, i) => {
+        const you = Object.assign({ team: 'you' }, yous[i]);
+        const units = [you].concat(foes.map(f => Object.assign({ team: 'foe' }, f)));
+        const res = board(m, { tiles: withNeighbours(m, [you]), units, fight: true,
+          label: `${model === 'corner' ? 'Corner' : 'Side'}-facing hoplite ${when === 'before' ? 'before' : 'after'} rotating to meet a flanker.` });
+        put(`flank-${model}-${when}`, res.html);
+        setText(`flank-${model}-${when}-tally`, `You hit ${res.stats.hit} · take ${res.stats.take}`);
+      });
+    }
+  }
+
+  // Legend swatches
+  function buildLegend() {
+    const mc = MODELS.corner;
+    const sw = {
+      you: `<svg viewBox="-26 -26 52 52" aria-hidden="true">${glyph(mc, 0, 0, 270, 'you')}</svg>`,
+      foe: `<svg viewBox="-26 -26 52 52" aria-hidden="true">${glyph(mc, 0, 0, 90, 'foe')}</svg>`,
+      front: `<svg viewBox="-16 -16 32 32" aria-hidden="true"><polygon class="tile z-front" points="${hexPts(mc, 0, 0, 13)}"/></svg>`,
+      rear: `<svg viewBox="-16 -16 32 32" aria-hidden="true"><polygon class="tile z-rear" points="${hexPts(mc, 0, 0, 13)}"/></svg>`,
+      open: `<svg viewBox="-16 -16 32 32" aria-hidden="true"><polygon class="tile open" points="${hexPts(mc, 0, 0, 13)}"/></svg>`,
+      link: `<svg viewBox="-18 -18 36 36" aria-hidden="true">${linkSvg([-26, 0], [26, 0])}</svg>`,
+      strike: `<svg viewBox="-18 -18 36 36" aria-hidden="true">${arrowSvg([-31, 0], [31, 0], true)}</svg>`,
+      dead: `<svg viewBox="-18 -18 36 36" aria-hidden="true">${deadSvg([-31, 0], [31, 0])}</svg>`
+    };
+    document.querySelectorAll('[data-lg]').forEach(el => { el.innerHTML = sw[el.dataset.lg] || ''; });
+  }
+
+  buildLegend();
+  buildOne('corner');
+  buildOne('side');
+  buildWall();
+  buildMeet();
+  buildMarch();
+  buildFlank();
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,1294 @@
+{
+ "experiment3": [
+  {
+   "mode": "E1_annihilation",
+   "board": "small",
+   "profile": "cautious",
+   "n": 100,
+   "drawPct": 100,
+   "firstMoverWinPct": null,
+   "firstMoverCI": [
+    0,
+    0
+   ],
+   "meanRounds": 60,
+   "p10": 60,
+   "median": 60,
+   "p90": 60,
+   "capPct": 100,
+   "meanKills": 2.2,
+   "meanFlips": 0,
+   "stallPct": 87,
+   "reasons": {
+    "round limit": 100
+   },
+   "secs": 44
+  },
+  {
+   "mode": "E1_annihilation",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 100,
+   "drawPct": 90,
+   "firstMoverWinPct": 10,
+   "firstMoverCI": [
+    2,
+    40
+   ],
+   "meanRounds": 59.3,
+   "p10": 60,
+   "median": 60,
+   "p90": 60,
+   "capPct": 91,
+   "meanKills": 6.6,
+   "meanFlips": 0,
+   "stallPct": 75,
+   "reasons": {
+    "round limit": 90,
+    "annihilation": 10
+   },
+   "secs": 39
+  },
+  {
+   "mode": "E1_annihilation",
+   "board": "large",
+   "profile": "cautious",
+   "n": 100,
+   "drawPct": 100,
+   "firstMoverWinPct": null,
+   "firstMoverCI": [
+    0,
+    0
+   ],
+   "meanRounds": 60,
+   "p10": 60,
+   "median": 60,
+   "p90": 60,
+   "capPct": 100,
+   "meanKills": 1,
+   "meanFlips": 0,
+   "stallPct": 89,
+   "reasons": {
+    "round limit": 100
+   },
+   "secs": 69
+  },
+  {
+   "mode": "E1_annihilation",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 100,
+   "drawPct": 100,
+   "firstMoverWinPct": null,
+   "firstMoverCI": [
+    0,
+    0
+   ],
+   "meanRounds": 60,
+   "p10": 60,
+   "median": 60,
+   "p90": 60,
+   "capPct": 100,
+   "meanKills": 5.1,
+   "meanFlips": 0,
+   "stallPct": 80,
+   "reasons": {
+    "round limit": 100
+   },
+   "secs": 65
+  },
+  {
+   "mode": "E2_annihilation_cap40",
+   "board": "small",
+   "profile": "cautious",
+   "n": 100,
+   "drawPct": 19,
+   "firstMoverWinPct": 52,
+   "firstMoverCI": [
+    41,
+    62
+   ],
+   "meanRounds": 40,
+   "p10": 40,
+   "median": 40,
+   "p90": 40,
+   "capPct": 100,
+   "meanKills": 1,
+   "meanFlips": 0,
+   "stallPct": 85,
+   "reasons": {
+    "round limit (level)": 19,
+    "round limit (more health)": 27,
+    "round limit (more hoplites)": 54
+   },
+   "secs": 29
+  },
+  {
+   "mode": "E2_annihilation_cap40",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 100,
+   "drawPct": 10,
+   "firstMoverWinPct": 44,
+   "firstMoverCI": [
+    35,
+    55
+   ],
+   "meanRounds": 40,
+   "p10": 40,
+   "median": 40,
+   "p90": 40,
+   "capPct": 100,
+   "meanKills": 3.7,
+   "meanFlips": 0,
+   "stallPct": 76,
+   "reasons": {
+    "round limit (more health)": 20,
+    "round limit (more hoplites)": 70,
+    "round limit (level)": 10
+   },
+   "secs": 27
+  },
+  {
+   "mode": "E2_annihilation_cap40",
+   "board": "large",
+   "profile": "cautious",
+   "n": 100,
+   "drawPct": 42,
+   "firstMoverWinPct": 48,
+   "firstMoverCI": [
+    36,
+    61
+   ],
+   "meanRounds": 40,
+   "p10": 40,
+   "median": 40,
+   "p90": 40,
+   "capPct": 100,
+   "meanKills": 0.4,
+   "meanFlips": 0,
+   "stallPct": 82,
+   "reasons": {
+    "round limit (more health)": 28,
+    "round limit (more hoplites)": 30,
+    "round limit (level)": 42
+   },
+   "secs": 36
+  },
+  {
+   "mode": "E2_annihilation_cap40",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 100,
+   "drawPct": 4,
+   "firstMoverWinPct": 52,
+   "firstMoverCI": [
+    42,
+    62
+   ],
+   "meanRounds": 40,
+   "p10": 40,
+   "median": 40,
+   "p90": 40,
+   "capPct": 100,
+   "meanKills": 2.8,
+   "meanFlips": 0,
+   "stallPct": 80,
+   "reasons": {
+    "round limit (more health)": 26,
+    "round limit (more hoplites)": 70,
+    "round limit (level)": 4
+   },
+   "secs": 31
+  },
+  {
+   "mode": "E3_annihilation_shrink",
+   "board": "small",
+   "profile": "cautious",
+   "n": 100,
+   "drawPct": 0,
+   "firstMoverWinPct": 37,
+   "firstMoverCI": [
+    28,
+    47
+   ],
+   "meanRounds": 26.2,
+   "p10": 23,
+   "median": 25,
+   "p90": 32.5,
+   "capPct": 0,
+   "meanKills": 9.7,
+   "meanFlips": 0,
+   "stallPct": 48,
+   "reasons": {
+    "annihilation": 100
+   },
+   "secs": 12
+  },
+  {
+   "mode": "E3_annihilation_shrink",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 100,
+   "drawPct": 0,
+   "firstMoverWinPct": 45,
+   "firstMoverCI": [
+    36,
+    55
+   ],
+   "meanRounds": 25.5,
+   "p10": 22,
+   "median": 24.5,
+   "p90": 30,
+   "capPct": 0,
+   "meanKills": 9.7,
+   "meanFlips": 0,
+   "stallPct": 63,
+   "reasons": {
+    "annihilation": 100
+   },
+   "secs": 14
+  },
+  {
+   "mode": "E3_annihilation_shrink",
+   "board": "large",
+   "profile": "cautious",
+   "n": 100,
+   "drawPct": 0,
+   "firstMoverWinPct": 27,
+   "firstMoverCI": [
+    19,
+    36
+   ],
+   "meanRounds": 28.2,
+   "p10": 24.5,
+   "median": 28,
+   "p90": 33,
+   "capPct": 0,
+   "meanKills": 12,
+   "meanFlips": 0,
+   "stallPct": 44,
+   "reasons": {
+    "annihilation": 100
+   },
+   "secs": 18
+  },
+  {
+   "mode": "E3_annihilation_shrink",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 100,
+   "drawPct": 0,
+   "firstMoverWinPct": 26,
+   "firstMoverCI": [
+    18,
+    35
+   ],
+   "meanRounds": 26.3,
+   "p10": 24,
+   "median": 26,
+   "p90": 29,
+   "capPct": 0,
+   "meanKills": 11.9,
+   "meanFlips": 0,
+   "stallPct": 67,
+   "reasons": {
+    "annihilation": 100
+   },
+   "secs": 21
+  },
+  {
+   "mode": "E4_centre_as_proposed",
+   "board": "small",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 68,
+   "firstMoverCI": [
+    61,
+    74
+   ],
+   "meanRounds": 8.4,
+   "p10": 7,
+   "median": 7,
+   "p90": 12,
+   "capPct": 0,
+   "meanKills": 0.5,
+   "meanFlips": 0.41,
+   "stallPct": 59,
+   "reasons": {
+    "centre points": 200
+   },
+   "secs": 12
+  },
+  {
+   "mode": "E4_centre_as_proposed",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 64,
+   "firstMoverCI": [
+    57,
+    70
+   ],
+   "meanRounds": 8.4,
+   "p10": 7,
+   "median": 7,
+   "p90": 12,
+   "capPct": 0,
+   "meanKills": 0.6,
+   "meanFlips": 0.4,
+   "stallPct": 57,
+   "reasons": {
+    "centre points": 200
+   },
+   "secs": 13
+  },
+  {
+   "mode": "E4_centre_as_proposed",
+   "board": "large",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 71,
+   "firstMoverCI": [
+    64,
+    77
+   ],
+   "meanRounds": 8.9,
+   "p10": 8,
+   "median": 8,
+   "p90": 12,
+   "capPct": 0,
+   "meanKills": 0.2,
+   "meanFlips": 0.23,
+   "stallPct": 70,
+   "reasons": {
+    "centre points": 200
+   },
+   "secs": 17
+  },
+  {
+   "mode": "E4_centre_as_proposed",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 64,
+   "firstMoverCI": [
+    57,
+    70
+   ],
+   "meanRounds": 9.1,
+   "p10": 8,
+   "median": 8,
+   "p90": 12,
+   "capPct": 0,
+   "meanKills": 0.3,
+   "meanFlips": 0.28,
+   "stallPct": 68,
+   "reasons": {
+    "centre points": 200
+   },
+   "secs": 20
+  },
+  {
+   "mode": "E5_centre_contested",
+   "board": "small",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 1,
+   "firstMoverWinPct": 41,
+   "firstMoverCI": [
+    35,
+    48
+   ],
+   "meanRounds": 32,
+   "p10": 17,
+   "median": 31,
+   "p90": 47,
+   "capPct": 2,
+   "meanKills": 6,
+   "meanFlips": 0.55,
+   "stallPct": 59,
+   "reasons": {
+    "centre points": 152,
+    "annihilation": 46,
+    "round limit (more points)": 1,
+    "round limit (level points)": 1
+   },
+   "secs": 39
+  },
+  {
+   "mode": "E5_centre_contested",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 44,
+   "firstMoverCI": [
+    37,
+    51
+   ],
+   "meanRounds": 27.6,
+   "p10": 16,
+   "median": 28,
+   "p90": 39,
+   "capPct": 0,
+   "meanKills": 6.5,
+   "meanFlips": 0.34,
+   "stallPct": 52,
+   "reasons": {
+    "annihilation": 75,
+    "centre points": 125
+   },
+   "secs": 36
+  },
+  {
+   "mode": "E5_centre_contested",
+   "board": "large",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 2,
+   "firstMoverWinPct": 36,
+   "firstMoverCI": [
+    29,
+    42
+   ],
+   "meanRounds": 42,
+   "p10": 24,
+   "median": 42,
+   "p90": 60,
+   "capPct": 15,
+   "meanKills": 4.4,
+   "meanFlips": 1.51,
+   "stallPct": 75,
+   "reasons": {
+    "centre points": 174,
+    "round limit (more points)": 23,
+    "round limit (level points)": 3
+   },
+   "secs": 72
+  },
+  {
+   "mode": "E5_centre_contested",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 1,
+   "firstMoverWinPct": 42,
+   "firstMoverCI": [
+    36,
+    49
+   ],
+   "meanRounds": 33,
+   "p10": 17,
+   "median": 31,
+   "p90": 53,
+   "capPct": 7,
+   "meanKills": 5,
+   "meanFlips": 0.66,
+   "stallPct": 66,
+   "reasons": {
+    "centre points": 182,
+    "round limit (more points)": 10,
+    "annihilation": 6,
+    "round limit (level points)": 2
+   },
+   "secs": 53
+  },
+  {
+   "mode": "E6_centre_contested_hold",
+   "board": "small",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 1,
+   "firstMoverWinPct": 45,
+   "firstMoverCI": [
+    38,
+    52
+   ],
+   "meanRounds": 36.6,
+   "p10": 20.5,
+   "median": 36,
+   "p90": 54,
+   "capPct": 6,
+   "meanKills": 7,
+   "meanFlips": 0.32,
+   "stallPct": 59,
+   "reasons": {
+    "annihilation": 82,
+    "centre points": 110,
+    "round limit (more points)": 7,
+    "round limit (level points)": 1
+   },
+   "secs": 33
+  },
+  {
+   "mode": "E6_centre_contested_hold",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 46,
+   "firstMoverCI": [
+    39,
+    53
+   ],
+   "meanRounds": 29.9,
+   "p10": 20,
+   "median": 29.5,
+   "p90": 39.5,
+   "capPct": 0,
+   "meanKills": 7.2,
+   "meanFlips": 0.15,
+   "stallPct": 51,
+   "reasons": {
+    "annihilation": 111,
+    "centre points": 89
+   },
+   "secs": 27
+  },
+  {
+   "mode": "E6_centre_contested_hold",
+   "board": "large",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 11,
+   "firstMoverWinPct": 51,
+   "firstMoverCI": [
+    44,
+    59
+   ],
+   "meanRounds": 48.3,
+   "p10": 28.5,
+   "median": 53.5,
+   "p90": 60,
+   "capPct": 38,
+   "meanKills": 5.2,
+   "meanFlips": 1.31,
+   "stallPct": 75,
+   "reasons": {
+    "centre points": 125,
+    "round limit (more points)": 54,
+    "round limit (level points)": 21
+   },
+   "secs": 68
+  },
+  {
+   "mode": "E6_centre_contested_hold",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 3,
+   "firstMoverWinPct": 54,
+   "firstMoverCI": [
+    47,
+    61
+   ],
+   "meanRounds": 37.1,
+   "p10": 19.5,
+   "median": 35.5,
+   "p90": 59,
+   "capPct": 10,
+   "meanKills": 5.9,
+   "meanFlips": 0.51,
+   "stallPct": 65,
+   "reasons": {
+    "centre points": 168,
+    "round limit (more points)": 14,
+    "annihilation": 13,
+    "round limit (level points)": 5
+   },
+   "secs": 52
+  },
+  {
+   "mode": "E7_breakthrough",
+   "board": "small",
+   "profile": "cautious",
+   "n": 100,
+   "drawPct": 0,
+   "firstMoverWinPct": 58,
+   "firstMoverCI": [
+    48,
+    67
+   ],
+   "meanRounds": 9.8,
+   "p10": 5.5,
+   "median": 8,
+   "p90": 17,
+   "capPct": 0,
+   "meanKills": 1.4,
+   "meanFlips": 0,
+   "stallPct": 43,
+   "reasons": {
+    "breakthrough": 100
+   },
+   "secs": 6
+  },
+  {
+   "mode": "E7_breakthrough",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 100,
+   "drawPct": 0,
+   "firstMoverWinPct": 58,
+   "firstMoverCI": [
+    48,
+    67
+   ],
+   "meanRounds": 9.7,
+   "p10": 5.5,
+   "median": 10.5,
+   "p90": 15,
+   "capPct": 0,
+   "meanKills": 1.4,
+   "meanFlips": 0,
+   "stallPct": 43,
+   "reasons": {
+    "breakthrough": 100
+   },
+   "secs": 6
+  },
+  {
+   "mode": "E7_breakthrough",
+   "board": "large",
+   "profile": "cautious",
+   "n": 100,
+   "drawPct": 0,
+   "firstMoverWinPct": 62,
+   "firstMoverCI": [
+    52,
+    71
+   ],
+   "meanRounds": 12.2,
+   "p10": 7.5,
+   "median": 10,
+   "p90": 21.5,
+   "capPct": 0,
+   "meanKills": 1.3,
+   "meanFlips": 0,
+   "stallPct": 47,
+   "reasons": {
+    "breakthrough": 100
+   },
+   "secs": 11
+  },
+  {
+   "mode": "E7_breakthrough",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 100,
+   "drawPct": 0,
+   "firstMoverWinPct": 62,
+   "firstMoverCI": [
+    52,
+    71
+   ],
+   "meanRounds": 13.4,
+   "p10": 7.5,
+   "median": 10,
+   "p90": 24,
+   "capPct": 0,
+   "meanKills": 1.5,
+   "meanFlips": 0,
+   "stallPct": 49,
+   "reasons": {
+    "breakthrough": 100
+   },
+   "secs": 12
+  }
+ ],
+ "experiment4": [
+  {
+   "mode": "E3b_annihilation_shrink_fair",
+   "board": "small",
+   "profile": "cautious",
+   "n": 100,
+   "drawPct": 0,
+   "firstMoverWinPct": 34,
+   "firstMoverCI": [
+    25,
+    44
+   ],
+   "meanRounds": 26.2,
+   "p10": 22.5,
+   "median": 25,
+   "p90": 31,
+   "capPct": 0,
+   "meanKills": 9.7,
+   "meanFlips": 0,
+   "stallPct": 49,
+   "reasons": {
+    "annihilation": 100
+   }
+  },
+  {
+   "mode": "E3b_annihilation_shrink_fair",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 100,
+   "drawPct": 0,
+   "firstMoverWinPct": 45,
+   "firstMoverCI": [
+    36,
+    55
+   ],
+   "meanRounds": 25.1,
+   "p10": 22,
+   "median": 24.5,
+   "p90": 29,
+   "capPct": 0,
+   "meanKills": 9.7,
+   "meanFlips": 0,
+   "stallPct": 62,
+   "reasons": {
+    "annihilation": 100
+   }
+  },
+  {
+   "mode": "E3b_annihilation_shrink_fair",
+   "board": "large",
+   "profile": "cautious",
+   "n": 100,
+   "drawPct": 0,
+   "firstMoverWinPct": 24,
+   "firstMoverCI": [
+    17,
+    33
+   ],
+   "meanRounds": 28,
+   "p10": 25,
+   "median": 28,
+   "p90": 32.5,
+   "capPct": 0,
+   "meanKills": 11.9,
+   "meanFlips": 0,
+   "stallPct": 44,
+   "reasons": {
+    "annihilation": 100
+   }
+  },
+  {
+   "mode": "E3b_annihilation_shrink_fair",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 100,
+   "drawPct": 0,
+   "firstMoverWinPct": 37,
+   "firstMoverCI": [
+    28,
+    47
+   ],
+   "meanRounds": 27,
+   "p10": 24,
+   "median": 26.5,
+   "p90": 32,
+   "capPct": 0,
+   "meanKills": 12,
+   "meanFlips": 0,
+   "stallPct": 68,
+   "reasons": {
+    "annihilation": 100
+   }
+  }
+ ],
+ "experiment5": [
+  {
+   "mode": "E4L_centre_as_proposed_locked",
+   "board": "small",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 51,
+   "firstMoverCI": [
+    44,
+    57
+   ],
+   "meanRounds": 11.5,
+   "p10": 10,
+   "median": 10,
+   "p90": 15,
+   "capPct": 0,
+   "meanKills": 1,
+   "meanFlips": 0.46,
+   "stallPct": 63,
+   "reasons": {
+    "centre points": 200
+   }
+  },
+  {
+   "mode": "E4L_centre_as_proposed_locked",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 50,
+   "firstMoverCI": [
+    43,
+    57
+   ],
+   "meanRounds": 11.3,
+   "p10": 10,
+   "median": 10,
+   "p90": 15,
+   "capPct": 0,
+   "meanKills": 1.1,
+   "meanFlips": 0.41,
+   "stallPct": 60,
+   "reasons": {
+    "centre points": 200
+   }
+  },
+  {
+   "mode": "E4L_centre_as_proposed_locked",
+   "board": "large",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 59,
+   "firstMoverCI": [
+    52,
+    66
+   ],
+   "meanRounds": 11.2,
+   "p10": 10,
+   "median": 10,
+   "p90": 14,
+   "capPct": 0,
+   "meanKills": 0.4,
+   "meanFlips": 0.34,
+   "stallPct": 73,
+   "reasons": {
+    "centre points": 200
+   }
+  },
+  {
+   "mode": "E4L_centre_as_proposed_locked",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 53,
+   "firstMoverCI": [
+    46,
+    60
+   ],
+   "meanRounds": 11.3,
+   "p10": 10,
+   "median": 10,
+   "p90": 14,
+   "capPct": 0,
+   "meanKills": 0.5,
+   "meanFlips": 0.4,
+   "stallPct": 69,
+   "reasons": {
+    "centre points": 200
+   }
+  },
+  {
+   "mode": "E6L_centre_refined_locked",
+   "board": "small",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 1,
+   "firstMoverWinPct": 45,
+   "firstMoverCI": [
+    38,
+    52
+   ],
+   "meanRounds": 36.6,
+   "p10": 20.5,
+   "median": 36,
+   "p90": 54,
+   "capPct": 6,
+   "meanKills": 7,
+   "meanFlips": 0.33,
+   "stallPct": 59,
+   "reasons": {
+    "annihilation": 83,
+    "centre points": 109,
+    "round limit (more points)": 7,
+    "round limit (level points)": 1
+   }
+  },
+  {
+   "mode": "E6L_centre_refined_locked",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 47,
+   "firstMoverCI": [
+    40,
+    53
+   ],
+   "meanRounds": 30,
+   "p10": 20,
+   "median": 30,
+   "p90": 39.5,
+   "capPct": 0,
+   "meanKills": 7.2,
+   "meanFlips": 0.15,
+   "stallPct": 51,
+   "reasons": {
+    "annihilation": 112,
+    "centre points": 88
+   }
+  },
+  {
+   "mode": "E6L_centre_refined_locked",
+   "board": "large",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 10,
+   "firstMoverWinPct": 51,
+   "firstMoverCI": [
+    44,
+    58
+   ],
+   "meanRounds": 48.5,
+   "p10": 29,
+   "median": 54,
+   "p90": 60,
+   "capPct": 39,
+   "meanKills": 5.3,
+   "meanFlips": 1.29,
+   "stallPct": 75,
+   "reasons": {
+    "centre points": 125,
+    "round limit (more points)": 55,
+    "round limit (level points)": 20
+   }
+  },
+  {
+   "mode": "E6L_centre_refined_locked",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 3,
+   "firstMoverWinPct": 53,
+   "firstMoverCI": [
+    46,
+    60
+   ],
+   "meanRounds": 37.1,
+   "p10": 20.5,
+   "median": 35.5,
+   "p90": 60,
+   "capPct": 10,
+   "meanKills": 5.9,
+   "meanFlips": 0.49,
+   "stallPct": 65,
+   "reasons": {
+    "centre points": 167,
+    "round limit (more points)": 15,
+    "annihilation": 13,
+    "round limit (level points)": 5
+   }
+  },
+  {
+   "mode": "E8_single_score",
+   "board": "small",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 1,
+   "firstMoverWinPct": 44,
+   "firstMoverCI": [
+    37,
+    51
+   ],
+   "meanRounds": 31.6,
+   "p10": 18.5,
+   "median": 30.5,
+   "p90": 47.5,
+   "capPct": 3,
+   "meanKills": 6,
+   "meanFlips": 0.29,
+   "stallPct": 58,
+   "reasons": {
+    "centre points": 177,
+    "annihilation": 18,
+    "round limit (more points)": 4,
+    "round limit (level points)": 1
+   }
+  },
+  {
+   "mode": "E8_single_score",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 51,
+   "firstMoverCI": [
+    44,
+    57
+   ],
+   "meanRounds": 26.7,
+   "p10": 17.5,
+   "median": 26,
+   "p90": 38,
+   "capPct": 0,
+   "meanKills": 6.4,
+   "meanFlips": 0.15,
+   "stallPct": 51,
+   "reasons": {
+    "centre points": 157,
+    "annihilation": 43
+   }
+  },
+  {
+   "mode": "E8_single_score",
+   "board": "large",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 7,
+   "firstMoverWinPct": 53,
+   "firstMoverCI": [
+    46,
+    60
+   ],
+   "meanRounds": 45.6,
+   "p10": 28.5,
+   "median": 47.5,
+   "p90": 60,
+   "capPct": 23,
+   "meanKills": 4.9,
+   "meanFlips": 1.24,
+   "stallPct": 75,
+   "reasons": {
+    "centre points": 154,
+    "round limit (more points)": 32,
+    "round limit (level points)": 14
+   }
+  },
+  {
+   "mode": "E8_single_score",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 1,
+   "firstMoverWinPct": 49,
+   "firstMoverCI": [
+    43,
+    56
+   ],
+   "meanRounds": 32.7,
+   "p10": 19.5,
+   "median": 31,
+   "p90": 47.5,
+   "capPct": 2,
+   "meanKills": 5,
+   "meanFlips": 0.4,
+   "stallPct": 65,
+   "reasons": {
+    "centre points": 197,
+    "round limit (level points)": 2,
+    "round limit (more points)": 1
+   }
+  }
+ ],
+ "experiment6": [
+  {
+   "mode": "E6R_centre_refined_rout",
+   "board": "small",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 41,
+   "firstMoverCI": [
+    34,
+    48
+   ],
+   "meanRounds": 21.8,
+   "p10": 15,
+   "median": 21.5,
+   "p90": 28.5,
+   "capPct": 0,
+   "meanKills": 4,
+   "meanFlips": 0.07,
+   "stallPct": 56,
+   "reasons": {
+    "rout": 191,
+    "centre points": 9
+   }
+  },
+  {
+   "mode": "E6R_centre_refined_rout",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 47,
+   "firstMoverCI": [
+    40,
+    53
+   ],
+   "meanRounds": 18.2,
+   "p10": 14,
+   "median": 17.5,
+   "p90": 24,
+   "capPct": 0,
+   "meanKills": 4,
+   "meanFlips": 0.03,
+   "stallPct": 50,
+   "reasons": {
+    "rout": 196,
+    "both routed (more points)": 1,
+    "centre points": 3
+   }
+  },
+  {
+   "mode": "E6R_centre_refined_rout",
+   "board": "large",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 7,
+   "firstMoverWinPct": 49,
+   "firstMoverCI": [
+    42,
+    57
+   ],
+   "meanRounds": 46.2,
+   "p10": 28.5,
+   "median": 48,
+   "p90": 60,
+   "capPct": 23,
+   "meanKills": 5,
+   "meanFlips": 1.15,
+   "stallPct": 74,
+   "reasons": {
+    "centre points": 72,
+    "round limit (more points)": 28,
+    "rout": 86,
+    "round limit (level points)": 14
+   }
+  },
+  {
+   "mode": "E6R_centre_refined_rout",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 49,
+   "firstMoverCI": [
+    42,
+    56
+   ],
+   "meanRounds": 31.4,
+   "p10": 19.5,
+   "median": 31.5,
+   "p90": 43.5,
+   "capPct": 0,
+   "meanKills": 4.8,
+   "meanFlips": 0.31,
+   "stallPct": 65,
+   "reasons": {
+    "centre points": 80,
+    "rout": 120
+   }
+  }
+ ],
+ "experiment7": [
+  {
+   "mode": "E6M_centre_majority_contest",
+   "board": "small",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 40,
+   "firstMoverCI": [
+    33,
+    47
+   ],
+   "meanRounds": 18.8,
+   "p10": 10.5,
+   "median": 16.5,
+   "p90": 29,
+   "capPct": 1,
+   "meanKills": 2.8,
+   "meanFlips": 0.33,
+   "stallPct": 60,
+   "reasons": {
+    "centre points": 196,
+    "annihilation": 3,
+    "round limit (more points)": 1
+   }
+  },
+  {
+   "mode": "E6M_centre_majority_contest",
+   "board": "small",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 0,
+   "firstMoverWinPct": 49,
+   "firstMoverCI": [
+    42,
+    55
+   ],
+   "meanRounds": 17.1,
+   "p10": 10.5,
+   "median": 16,
+   "p90": 27,
+   "capPct": 0,
+   "meanKills": 3.2,
+   "meanFlips": 0.42,
+   "stallPct": 54,
+   "reasons": {
+    "centre points": 196,
+    "annihilation": 4
+   }
+  },
+  {
+   "mode": "E6M_centre_majority_contest",
+   "board": "large",
+   "profile": "cautious",
+   "n": 200,
+   "drawPct": 6,
+   "firstMoverWinPct": 53,
+   "firstMoverCI": [
+    46,
+    60
+   ],
+   "meanRounds": 40,
+   "p10": 17.5,
+   "median": 41,
+   "p90": 60,
+   "capPct": 22,
+   "meanKills": 3.8,
+   "meanFlips": 1.15,
+   "stallPct": 75,
+   "reasons": {
+    "centre points": 158,
+    "round limit (more points)": 30,
+    "round limit (level points)": 12
+   }
+  },
+  {
+   "mode": "E6M_centre_majority_contest",
+   "board": "large",
+   "profile": "aggressive",
+   "n": 200,
+   "drawPct": 1,
+   "firstMoverWinPct": 51,
+   "firstMoverCI": [
+    44,
+    58
+   ],
+   "meanRounds": 23.5,
+   "p10": 14,
+   "median": 21,
+   "p90": 35,
+   "capPct": 1,
+   "meanKills": 2.8,
+   "meanFlips": 0.42,
+   "stallPct": 67,
+   "reasons": {
+    "centre points": 198,
+    "round limit (more points)": 1,
+    "round limit (level points)": 1
+   }
+  }
+ ]
+}

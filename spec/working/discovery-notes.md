@@ -1,0 +1,251 @@
+# Phalanx — discovery decision log (working notes, not the spec)
+
+Source of every item: the user's own words in the /spec conversation (2026-09-24).
+Nothing here is assumed; anything not stated by the user lives under OPEN.
+
+## Meta
+- Consumer: Claude Code, implementing in this repo (~/Projects/Personal/Phalanx; empty, not a git repo). Spec must be "fully fleshed out".
+- Rule: NO assumptions for the entire project — the user's vision drives everything.
+- Platform: browser first; Steam "might later" happen.
+- Build order: "we'll start with the engine first".
+- Engine = "core system/engine for mechanics, player turns moves, making sure everything is properly tested and bounded".
+- Spec file: spec/<slug>.md at repo root (cwd, since not a git repo).
+- User's global CLAUDE.md mandates strict TDD (red-green, exact expected outputs, mock at seam, property tests, one e2e proof) — fold into spec's engineering section (sourced, not assumed; confirm).
+
+## Decided
+- Genre: chess-inspired, turn-based board game on hexagonal tiles; pieces are small Greek hoplites.
+- Perfect information: both players see the whole board.
+- Deterministic: nothing left to chance.
+- No capture-by-moving-onto. Hoplites have health, armor, attack, and direction (facing).
+- Combat: hoplites attack at the END of a round, AFTER movement, each side. Attacks are AUTOMATIC.
+- Combat timing: all attack at once (simultaneous), BUT "first strike" exists as a bonus, "like MTG".
+- "Turn moves": per-player count of moves per turn. "The number of hoplites a player can move is part of his turn moves." Baseline = 1. May be modified later (by mods).
+- Mods = in-game bonuses (e.g. extra turn moves; "perhaps as the game goes later"). "We want to have a lot of custom mods on this stuff later on."
+
+## Turn structure discussion
+- Q5: user REJECTED "A turn -> B turn -> combat" (round-end combat): "player B would be at a disadvantage". (Strictly the last mover has the edge; either way lopsided.)
+- User proposed: "an attack at the end of each move turn". Asked me "What do you think? Let's unpack this".
+- Q6: presented options A (round-end combat) / B (combat after every turn, ALL hoplites strike) / C (only mover strikes — conflicts with simultaneity + first strike) / D (simultaneous secret orders — breaks perfect info). Recommended B, with combat ONCE after all of a player's turn moves (not per individual move). Proposed terms: turn = one player's moves + following combat; round = one turn each.
+- DECIDED (Q6): "Yes [B], and I also agree with the follow-on detail."
+  - Turn = active player spends all their turn moves (baseline 1) -> combat resolves ONCE -> ALL hoplites on the board (both sides) strike simultaneously (first strike = bonus exception) -> turn passes.
+  - Round = one turn per player. (Terminology adopted.)
+  - Extra turn moves from mods buy repositioning, NOT extra combat.
+  - Consequence to remember for stat tuning: engaged hoplites trade blows after every turn = twice per round.
+  - Residual asymmetry: first turn of the game (like White in chess). Balance later if needed — ask.
+- Q7 ASKED: number of players/sides (strictly 2? or engine generalised to N?).
+- DECIDED (Q7): "Two players maximum, it is 1v1 or 1vAI or 1vcampaign game". Engine = exactly 2 sides.
+  - Modes named: 1v1 (human v human — local or online? OPEN), 1vAI, 1v campaign (definition OPEN — possibly where mods come "as the game goes later"? ask).
+- Q8 ASKED: unit roster — all pieces identical hoplites (differ only by stats/mods) vs multiple unit kinds (chess-like piece types)?
+- DECIDED (Q8): "for now, yes, all the pieces are the same, but we might consider a future with different pieces, so build that in agnostically, the notion of a piece".
+  - Engine concept = generic "piece" (type-agnostic). v1 has exactly ONE piece type: Hoplite. Future piece types must be addable without engine rewrites.
+  - Hoplite attributes so far (user, Q3): health, armor, attack, direction (facing). Completeness of list: OPEN.
+- Q9 ASKED: what can a turn move be spent on (action set)?
+- DECIDED (Q9): "it should be able to move and then select in which direction it is facing on the new tile it lands on, or just change direction. hoplites should also get bonuses from neighbours and especially those that form a wall"
+  - Action MOVE: move, then choose facing on the destination tile.
+  - Action ROTATE (working name; "turn" collides with player-turn term): change facing without moving.
+  - Passive: bonuses from friendly(?) neighbours, "especially those that form a wall". Defer detail until base combat model is defined. (Geometric subtlety to raise: hex orientation + edge-vs-vertex facing + what a straight "wall" is.)
+  - Completeness of action list: implied 2 actions; OPEN: pass/skip allowed? null rotate (same facing) allowed?
+- Q10 ASKED: move distance, movement directions (limited by facing?), entering/passing occupied tiles.
+- User (Q10 reply): "What do you recommend here, let's unpack it together, because my mind can go sort of either way. The same counts for previous design choices. Let's make this a collaborative exercise."
+  - MODE CHANGE: for every open choice -> options + recommendation + reasons; user decides. (Memory updated.)
+  - Reviewed earlier choices: keep all. Consequences to handle later: first-player opening advantage; anti-stalling rule if neither side engages.
+  - Q10 re-asked with recommendation: 1 tile/move (distance is a piece-type property; mods could grant +1); any of 6 neighbours; never onto occupied tile or off board; no pinning (can step away from adjacent enemy). Alternative offered: "no stepping straight back" (can't enter tile directly behind without rotating first). Side effect: Rotate = Move of 0 tiles (one action type in engine). Future ideas mentioned: othismos (shove), swap with friendly — as future actions/mods.
+- DECIDED (Q10): "Yeah, sounds good." => MOVEMENT (hoplite): exactly 1 tile/move; any of 6 neighbours; never onto occupied tile (friend or foe) nor off board; no pinning; facing chosen freely on arrival; Rotate = Move of 0 tiles with a facing change. Distance is a piece-type property (mods may modify).
+- Q11 ASKED: strike geometry. Options: (1) corner/vertex facing, pointy-top tiles: front 2 / left 1 / right 1 / rear 2; walls = straight rows; (2) side/edge facing, flat-top: F / FL FR / BL BR / B; walls zigzag. Recommended (1) + strike EVERY enemy in both front tiles at full attack; adjacent only; no friendly fire. Hit direction (front/flank/rear) -> damage formula next.
+- User (Q11 reply): "forward facing seems to be the most sensible right, I assume those costs were related to option 2" -> AMBIGUOUS + misattribution (the two costs were Option 1's). "Forward facing" could mean either. Re-asking via AskUserQuestion with previews, costs correctly attached. NOT DECIDED.
+- User rejected the AskUserQuestion ("You've confused me with your ascii art, create an html to show the difference and the implications, then I will sign off.").
+- Published comparison artifact: https://claude.ai/artifact/3wbh3DLvKkQm3pEMxPzxSh ("Phalanx Facing"; source: scratchpad/phalanx-facing.html). Rows: one hoplite (interactive rotate), wall, two walls meet, marching, caught on flank, summary table + recommendation (corner). Computed facts shown: corner wall front 6 tiles (4 struck twice), open sides 2; side wall front 5 (each once), open sides 4; walls meet corner 9/9 pairs fight vs side 5/9; flank: corner rotate -> hit 2 take 2; side rotate -> hit 1 take 2. AWAITING "corner" or "side".
+- DECIDED (Q11): "Great demo, loved it, option 1 it is, and we'll assume that hoplites have shield on the left hand side, attacking with the right."
+  - FACING: corner-facing on pointy-top hex tiles. 6 facings (corners). Neighbour anatomy: front 2 (front-left, front-right), left 1, right 1, rear 2 (rear-left, rear-right).
+  - STRIKE: every enemy in both front tiles, full attack; adjacent only; no friendly fire. (Came with Option 1 as presented in Q11 msg + page table; stated back to user as locked — they may object.)
+  - HANDEDNESS (user decision): shield (aspis) on LEFT arm, spear in RIGHT hand. => left side shielded, right side exposed (to confirm in damage model). Historical hook: man on your right covers your right side with his shield (Thucydides 5.71) -> wall bonus candidate.
+- User (mid-turn): "I loved the style you used for this, it's the sort of style I'd like for the actual game. We'll see what we do later on." => presentation section: demo page style = leading candidate art direction (NOT final). Also: "you seem to really get the concept, which I love."
+- User (Q12 reply, 2026-09-25): "I want it as a game mechanic that you can choose where you attack actually, one of two options, you have to assign each turn. I'm actually still undecided about this because how can one unit attack twice in one turn"
+  - => "strike both front tiles" is REOPENED (realism: one unit hitting two). User wants player-chosen target (one of the two front tiles), "assign each turn". Undecided.
+  - Q12 reframed: A = strike both (auto); B = one strike per combat, aim (left/right front tile) chosen when the hoplite moves/rotates, persists, fallback to other front tile if aimed tile empty, default aim = spear side (right), re-aim alone costs a turn move [RECOMMENDED]; C = re-aim every hoplite every turn for free (2^k combos per move; breaks one-move turn).
+  - Noted to user: one strike per combat still = twice per round (combat after each turn, Q6).
+- DECIDED (Q12): "B sounds great, perfect actually." => TARGETING:
+  - Each hoplite makes ONE strike per combat step it strikes in.
+  - Hoplite state gains AIM (front-left | front-right), chosen whenever it moves or rotates (together with facing); persists until it acts again.
+  - At combat: strikes the enemy in its aimed front tile; if that tile holds no enemy but the other front tile does, strikes that one (fallback). Never idle when an enemy is in front.
+  - Default aim for new hoplites = spear side (front-right).
+  - Changing only the aim costs a turn move (same as a rotation; Rotate = 0-tile move that changes facing and/or aim).
+  - Replaces the earlier "strike both at full attack" rule.
+- Q13 ASKED: damage rule. Proposal: damage = max(1, attack - armor) if strike lands on a protected side; = attack if on an exposed side. Protected = front-left, front-right, left (shield). Exposed = right (spear), rear-left, rear-right. Death: health <= 0 -> removed after all strikes of that combat step (simultaneous; killed hoplite still strikes). First strike = earlier step; first strikers don't strike again in the regular step; kills removed before regular step. Example numbers only: A3/R2/H10 -> 1 front, 3 flank/rear. Alternatives: depleting armor pool; threshold block.
+- User (Q13 reply): "I think the shield will just be +1 armor. Btw, you can close the phalanx-facing slide deck. And the proposal sounds good."
+  - Unwatched the artifact (page stays published; it's the style reference; do NOT delete unless asked).
+  - Proposal accepted (min 1, simultaneous removal, first strike semantics) BUT shield modification is AMBIGUOUS. My reading (to confirm): body armor counts from EVERY side; shield adds +1 armor vs strikes from front-left, front-right, left; right + rear = armor only. (Alt reading: exposed sides ignore armor entirely, protected = armor + 1.) Tuning note: shield only matters if attack >= armor + 2.
+  - Q13-confirm ASKED.
+- User (Q13-confirm reply): "Well, from the rear you should have less armor I think." => rear must be weaker than the right side. Implies my reading (armor counts from every side + shield +1 on front/left) is accepted as the base, with a rear penalty added.
+  - Proposed LADDER: front-left/front-right/left = armor + 1; right = armor; rear-left/rear-right = armor - 1; effective armor floor 0; damage floor 1. Example A4/R1 -> 2 / 3 / 4. Alternative: rear ignores armor entirely.
+- DECIDED (Q13): "One-point steps." => ARMOR LADDER: effective armor = armor+1 (front-left, front-right, left/shield), armor (right/spear), max(0, armor-1) (rear-left, rear-right). Strike damage = attack - effective armor, then floor rule (OPEN, Q14).
+- Q14 OPENED by user: "are we sold on always doing a minimum of 1 damage? Don't we want some positions to be defensible, or will this lead to deadlocks? Let's do another html presentation exploring different scenarios to reach a conclusion."
+  - Building artifact "Should Every Strike Hurt?" with 4 candidate rules: A always >=1 (current); B floor 0 everywhere; C floor 0 on shielded sides (front/left), floor 1 on exposed (right/rear); D = C + a hoplite struck by 2+ enemies in the same combat step takes >=1 from every strike ("one shield, one spear"). Recommend D.
+  - Scenarios (static, no movement, repeated combats): 1 head-on duel; 2 wall v wall 5v5 default aims; 3 two spears on one shield (2v1 focus); 4 lone flanker on right; 5 lone attacker from behind. Live stats (attack/armor/health) + presets (3/2/6, 3/3/6, 4/2/6).
+  - Published: https://claude.ai/artifact/R8UPt2qunwRft3dYdz4Ek3 ("Should Every Strike Hurt?"; source scratchpad/phalanx-damage-floor.html). Simulated results matched hand calcs exactly.
+- DECIDED (Q14): "And sure, I like D." => DAMAGE FLOOR = rule D "one shield, one spear": strike into front/left (shielded) can do 0; strike into right or rear always >= 1; a hoplite struck by 2+ enemies in the same combat step takes >= 1 from EVERY strike on it.
+- User (same msg), NEW COMBAT TARGETING PROPOSAL: "each player takes on their turn the following actions: 1) for each unit, you can take the x amount of moves plus rotation action as per normal on your turn, but THEN importantly, before combat, both players assign their attackers targets (this is hidden until executed, and has to be 'locked in' and then executed once both players are committed. perfect, some hidden information and board totally visible."
+  - => Replaces Q12-B (aim-on-move) with per-combat SIMULTANEOUS HIDDEN target assignment by BOTH players, lock-in, reveal, execute. (Confirm replacement.)
+  - AMBIGUITY: "for each unit ... x moves" — existing rule (x turn moves total, 1 to start, each moves/rotates ONE hoplite) vs every hoplite moves each turn? ASKED Q15.
+  - My analysis to share: simultaneous strikes => targeting payoffs nearly separable; hidden commitment = light mind game; bites with first strike + lookahead; a hidden defensive choice (brace/guard a front tile) would make a real guessing duel (offer only). AI impact: imperfect-info => SM-MCTS / regret matching / Player of Games / ReBeL / R-NaD.
+- User: loves ALL the visual style incl. little numbers; tweak later; idea: single number on each unit = damage it will take (instead of on arrows). (Memory updated.) With hidden targets, that number can only show at reveal (or as a potential range) — mention later.
+- User (Q15 reply, 2026-09-25): "I love the colour scheme, all of it. Even the little lakadaimian symbol. We need one for athens too, lol. Even the colour scheme and the tiles. Yes, x turn moves, but now I'm thinking it might make sense to cap it at one, we'll see. Given the current setup, I'm also now thinking we remove first strike and mods for the time being. Let's get the basic game mechanics and parameteres super smooth and well tuned."
+  - DECIDED: turn moves = x total per turn (NOT per unit); v1 = 1 (leaning cap at 1). Keep as engine parameter (default 1).
+  - DECIDED: REMOVE first strike and mods for now (v1 non-goals). Combat = single simultaneous step.
+  - DIRECTION: basic mechanics + parameters "super smooth and well tuned" => all rule numbers in one parameter set; tuning method TBD (simulation / self-play metrics).
+  - Visual: loves colour scheme, tiles, Λ; wants an Athens mark (implies sides = Athens vs Sparta, cosmetic — confirm in presentation). Options: Α (alpha) or Athena's owl.
+  - Targeting (hidden simultaneous) stands (user proposed; heads-up given; no objection). Note given: without first strike it's mainly a fairness mechanism; bluffing small.
+- Q16 ASKED: wall bonus. Insight: occupancy already blocks side strikes inside a wall (strikes only from adjacent tiles). Options: +1 attack w/ same-facing friend beside (RECOMMENDED; anti-deadlock: wall frontal strike 4 vs 3 = 1; lone vs wall still 0) / +1 armor / none. Stacking (+1 per side) as a later test. Offered simulator run. Assumed walls = base game (flagged).
+- User (Q16 reply): "We also need a super nice visual phase representation for combat of 'assign attacks, show attacks, do damage, show dead/repurcussions' then 'next players turn', the phases should be clearly delineated, almost like mtg arena does it. Again, the wall issue is such an intricate matter, do the html breakdown. Also, are we storing all these htmls?"
+  - UI REQUIREMENT: phase bar like MTG Arena: Move -> Assign attacks -> Reveal -> Damage -> Fallen -> Next turn; clearly delineated. (First sketch built into the wall page stepper; per-unit damage number shown at Reveal.)
+  - Engine implication: explicit turn phases/state machine exposed to UI + AI (decision points: Move (active player), Assign (both, simultaneous hidden)).
+  - Built & published wall page: https://claude.ai/artifact/KXy729UJT7onDvLa3W7PPh (scratchpad/phalanx-wall-bonus.html). Variants none/+1atk/+1atk per side/+1arm/+1arm per side; fights: wall v wall 5v5, lone attacker v 3-wall, 3v3 + right flanker, 3v3 + rear attacker; policies best (max kills, then dmg, tie spear side) / spear side. Core logic in <script id="phalanx-core">, run via jsc for analysis (driver.js).
+  - Key results @3/2/6 best: WvW none -2/-2 by 3 then stuck; +1atk -3/-3 by 5 then apart; +1atk/side -3/-3 by 6 apart; arm variants = none. Lone attacker: wall always wins no loss. Flank: none -2/-1 stuck; +1atk -3(wiped)/-2 by 6. Rear: none wiped by 4 enemy loses none; +1atk wiped/-1 by 4; +1arm wiped/-1 by 5. Tougher armor 3/3: +1atk no longer prevents stall (only per-side). Sharper 4/2: armor variants lengthen + stall.
+  - RECOMMENDED: +1 attack, counted once; per-side as tuning knob; tuning rule: attack >= armor + 1.
+  - Stored standalone copies in repo: spec/explorations/q11-facing.html, q14-damage-floor.html, q16-wall-bonus.html + README.md (links + outcomes).
+- DECIDED (Q16): "I love the strike aesthetic, we should use this for the actual game. For assignent and reveal etc. The visual style is absolutely perfect. And I back your decision, sounds good."
+  - WALL BONUS: +1 attack for a hoplite with >= 1 same-facing friendly hoplite on its left or right tile (a wall); counted ONCE (no stacking). Per-side stacking kept as a tuning parameter (off). Tuning guideline: attack >= armor + 1.
+  - PRESENTATION: strike aesthetic (arrows, dashed blocked strikes, per-unit damage badges, ? markers at assignment, lock-in chips, phase bar Move/Assign/Reveal/Damage/Fallen/Next) = use in the actual game. Visual style "absolutely perfect" => chosen direction (tweaks later).
+- User (before answering Q17): "+1 attack per side First fall after 1 combat. By combat 5 you have lost 4 of 5 and the enemy 2 of 5... shouldn't we trade evenly?" (Sharper spears preset, best targets.)
+  - ROOT CAUSE: simulator tie-break (enumeration in board order; mirrored for Sparta) -> non-mirrored choices among equal optima. Rules are symmetric under 180deg rotation (chirality preserved).
+  - FIX: each side orders flex hoplites own-left -> own-right (FRAME you 270 / foe 90). Property check symcheck.js: 6,720 combos (A1-8,R0-6,H1-12, 5 variants, 2 policies) all mirrored + equal losses; old code: 2,091 asymmetric (red confirmed).
+  - CORRECTED @3/2/6 best: WvW ALL versions grind to -3/-3 (none/arm by 6, +1atk by 5). Spear-side aiming: none/arm stall -2/-2; +1atk plays out -3/-3. => my earlier "only +1 atk avoids lock-ups" argument was an artifact. Told user; asked to reconfirm +1 attack (still recommended, weaker margin: pace, resilience, lazy-aim robustness; trade-off: focus matters less; no bonus makes aiming the key skill).
+  - Page republished v2 (+ "Updated" note), repo copy refreshed, README notes the fix.
+  - SPEC implications: engine must be symmetric under side swap + 180deg rotation; property test for mirror equivariance; canonical per-side perspective ordering for any deterministic tie-breaks (AI/scripted players); AI data augmentation only with chirality-preserving symmetries (rotations, not reflections).
+- DECIDED (Q16 reconfirm): "Keep it. Also, athens should be a small letter alpha to differentiate it a bit more from sparta. Okay, keep it and go next."
+  - WALL BONUS stays: +1 attack, counted once.
+  - ATHENS MARK: lowercase alpha "α" on Athenian shields (Sparta: "Λ"). Sides = Athens (blue) vs Sparta (red), cosmetic.
+- Q17 RE-ASKED (win condition).
+- User (Q17 reply): "For this, I want us to dive deeper, search the internet, go crazy. We need to consider here not what is historically accurate, but what makes sense in the grander scheme of game design, and enjoy for the players. What is a sound strategic goal given our mechanics. Don't skimp here, go hard, explore and research, then come back to me."
+  - Launched 4 background research agents: abstract strategy/chess variants; digital tactics + competitive modes; tabletop wargames/miniatures; design theory + AI/ML. Sent addendum re user's proposal below.
+  - Building full-game self-play simulator (jsc) reusing page core combat.
+- User mid-turn proposals: "killing all enemy units is definitely one win condition we should consider. But perhaps there can be another more direct strategic supplementary goal." / "Like control the center tile or kill all enemy units... Control the center for x amount of rounds, you get a point for each round you occupy it. This creates a central area of tension, let's say 5 points. If you move off, you keep your points." / "So I'm consider two game modes: central control, or kill all enemies. And center control includes killing all enemies. But yeah do your research."
+  - => Candidate MODES (user): (1) ANNIHILATION: kill all enemies. (2) CENTRAL CONTROL: +1 point per round occupying the single centre tile (points kept when leaving), first to 5 wins; OR kill all enemies.
+  - Open details to resolve: scoring timing (end of round vs each turn; first/second player bias), occupancy definition (hoplite on tile after combat), caps/tiebreaks, stall handling in annihilation.
+- Q17 ASKED: win condition. Options: A last side standing; B rout at half strength + round limit (most standing, then total health, else draw) [RECOMMENDED]; C breakthrough (reach enemy back row); D hold the centre. Win condition = per-battle setting (campaign scenarios can differ).
+- User: AI training later "similar fashion to AlphaGo", supervised + unsupervised, MCTS; engine ML-ready from the get-go; notation etc. my call to propose. (Memory saved.) => spec: engine requirements section for ML-readiness.
+  - Expected at 3/2/6: duel A both fall c6, BCD deadlock; walls A 3-3 by c6 then no contact, BC deadlock, D 2-2 by c6 then deadlock; two spears A enemy falls c3 (y2 at 3hp), D enemy falls c3 no dmg, BC deadlock; flank all fall c6; rear all fall c3.
+- (superseded) Q12 ASKED: does right-handedness change which tiles a hoplite strikes? Recommended NO (both front tiles). Alternative: spear side only (front-right) -> page's two-walls scenario drops from 9/9 to 4/9 touching pairs fighting; shield-to-shield pairs never fight.
+
+## OPEN (parked, ask in order)
+- Can a turn move be passed/skipped? Is moving mandatory?
+- With >1 turn moves: same hoplite twice, or distinct hoplites? Consecutive within the turn?
+- What counts as a "move": distance, pathing, blocking, rotation, other actions ("hoplites can take different actions" from original pitch).
+- Facing rules: how facing changes; cost.
+- Attack targeting: which hex(es) a hoplite hits automatically (front only? arc?).
+- Damage formula: attack vs armor vs health; direction/flank/rear modifiers.
+- First strike exact semantics (MTG 702.7: first-strike damage step then regular; killed units don't strike back; double strike?).
+- Death/removal.
+- Win condition ("we'll still flesh out").
+- Draw conditions (stalemate, repetition, round limit?).
+- Board: shape, size, hex orientation, terrain/special tiles.
+- Armies: size, composition, unit types/variants, stat values, starting setup.
+- Mods system: how acquired ("as the game goes later"?), catalogue for v1, stacking, duration, scope (player vs hoplite).
+- What "bounded" means (engine "properly tested and bounded").
+- Game modes: hot-seat, vs AI, online.
+- Presentation: rendering, art style, UI, audio, input, screen sizes.
+- Tech stack, repo setup (git?), hosting, persistence, Steam-readiness.
+- Acceptance criteria / milestones.
+
+## Q17 research outcome (2026-09-25) — published https://claude.ai/artifact/NFppHzZpwf7umHAUhzRXii ; repo spec/explorations/q17-win-conditions.html + q17-sim/
+- 4 research agents (abstract/chess, digital tactics, tabletop, theory+AI); notes in scratchpad research-notes.md. 10,640 simulated games (final charts 4,400).
+- Annihilation: 390/400 draws. +cap40: always to limit, tiebreak, little fighting. +shrink: decisive, 10–12 kills, 2nd mover 55–74% (per-player timing didn't fix).
+- Central as proposed: race, 7–8 rounds, 0.2–0.6 kills, 1st mover 64–71%. Opening lock fixes bias (50–59%) but still race.
+- Contested (end-of-round): 28–42 rounds, 4.4–6.5 kills, 1st 36–44%.
+- Contested + held (score at start of own turn) = RECOMMENDED: 5.2–7.2 kills, 1st 45–54% (all CIs span 50), draws 0–11%, median 29.5–53.5; large cautious 38% cap.
+- Majority contest: fixes lone blocker (cap 22% vs 38%) but ~3 kills. Rout-at-half inside centre: takes over on small board (191/200). Single score (kills+holds to 7): ~same as refined.
+- Digital-tactics agent DISAGREED with contest rule (lone blocker freezes scoring) → recommended plain contest + majority fallback + no-progress rule (~10 rounds no damage/no point → adjudicate).
+- Recommendation to user: Central Control main mode with 2 changes (contested no score; score at start of own turn); keep kill-all path; round limit 60, tiebreak points > hoplites > health > draw (no P2 ties); no-progress rule. Annihilation: shrinking field (needs pie rule) / break point + clock / tutorials only.
+- PENDING user decisions: (1) two changes; (2) Annihilation fate; (3) round limit + tiebreak (+ no-progress).
+
+## Q17 DECIDED + new proposal (2026-09-25)
+- User: "Okay, so, 100% we only have one game mode: contested hodl center control, also, now I am tempted to entirely remove the notion of spears, only have block on the front +1 0 to the sides and -1 at the back."
+- DECIDED: ONE game mode only = Central Control, contested (no point while an enemy hoplite is adjacent to the centre) + held (score at the START of your own turn if your hoplite occupies the centre). Points kept; first to 5; kill-all also wins (from earlier). Annihilation mode REMOVED.
+  - Still to confirm: round limit (60) + tiebreak (points > hoplites > health > draw, no P2 ties) + no-progress rule (~10 rounds no damage & no point); majority-contest fallback.
+- NEW PROPOSAL (tentative, "tempted"): remove handedness ("notion of spears"): armor ladder symmetric: front +1, both sides 0, back -1.
+  - Open: which directions can be blocked to 0 (front only, or front + sides)? Does the 2+ attackers >=1 rule stay (assume yes; confirm)?
+  - Testing: core.js now supports PHALANX_RULES {ladder:'symmetric', sidesCanBlock}. Regression (default rules) reproduces recorded game exactly; symmetric rules pass 6,720 symmetry check. Running S1 (sides >=1) and S2 (sides can block) in refined Central Control, 4 configs x 200.
+  - Implication to raise: reflection symmetry restored -> AI augmentation 12 symmetries on a hexagonal board (6 rotations x 2 mirrors) instead of 6.
+- SYMMETRIC LADDER RESULTS (refined Central Control, 4 configs x 200): S1 (sides >=1) == S2 (sides can block) IDENTICAL, because side raw damage >= 1 whenever attack >= armor + 1 (tuning rule) -> sides-floor question is moot; recommend "only the front can block".
+  - vs handed baseline E6: kills 7.9–8.1 small (vs 7.0–7.2), 6.5–7.2 large (vs 5.2–5.9); first mover 46–51% (all CIs span 50); median small 31–39.5 (vs 29.5–36), large 39–54.5 (vs 35.5–53.5); caps large cautious 41% (vs 38%); lead changes higher (0.26–2.17 vs 0.15–1.31); kill path more active (small annihilation 56–65% vs 41–56%).
+  - Recommend adopting (simpler, more fighting, more lead changes, still balanced, mirror symmetry for AI augmentation).
+- User mid-turn: "Also, a player MUST make a move each turn right? I feel this is essential." -> Already the rule (and in sims): every turn = move a hoplite or rotate one to a DIFFERENT facing; no passing. Practical loophole: rotating an idle hoplite = de facto pass (no zugzwang); fine because Central Control + no-progress rule handle waiting. Repetition ban optional.
+
+## Q18 DECIDED + zone proposal (2026-09-25)
+- User: "We switch to it. Additionally, I have another rule I think might be worth it. Make the area for contestion, the center 7 squares. Then at the start of a players turn, if he has the majority in there, he scores a point. This seems to be a cleaner mechanic that incentivises bringing forward more hoplites."
+- DECIDED (Q18): SYMMETRIC ARMOR: effective armor = armor+1 vs strikes into the two front tiles; armor vs strikes from left/right side tiles; max(0, armor-1) from the two rear tiles. ONLY the front can stop a strike at 0 (sides + rear always >= 1). 2+ strikes on one hoplite in a combat -> each >= 1 (kept). No handedness.
+- NEW PROPOSAL: scoring zone = centre 7 tiles (centre + 6 neighbours); at the start of a player's turn, if they have MORE hoplites in the zone than the enemy (strict majority), +1 point. Replaces the single-tile contested rule. Claim: cleaner, incentivises bringing more hoplites forward.
+  - Earlier exploratory V6 (handed rules, 40 games): ~2–3 kills, first mover 35–60% (noisy), median 17.5–33.5.
+  - Running (symmetric rules, 200 x 4): T (tile contested held, baseline), Z5 (zone majority, to 5), Z7 (zone majority, to 7); new metric: average hoplites per side in the 7-tile zone.
+- ZONE RESULTS (symmetric armor, 200 x 4 each):
+  - T tile contested held: kills 6.5–8.1; lead changes 0.26–2.17; zone presence/side 0.85–1.19; median 31–54.5; caps 0–41%; first 46–51%; kill path 56–65% of small-board games.
+  - Z5 zone majority to 5: kills 3.5; lead changes 0.96–1.66; presence 0.78–0.98; median 20.5–29.5; caps 0–2%; first 46–51%; ~all decided on points.
+  - Z7 zone majority to 7: kills 4.4–5.0; lead changes 1.19–2.54 (highest); presence 0.8–1.02; median 25–39.5; caps 1–7%; first 45–51%.
+  - => Zone: kills stalls, more lead changes, balanced; does NOT increase hoplites committed (~1/side either way); halves fighting at 5, partially recovered at 7. Lean: zone to 7 if adopted.
+- User (mid-turn, new proposal): "I want a hoplite to only be able to move forward in one of the two directions it can attack and then only face a direction it didn't come from, so the four forwarding facing. This seems more sensical, forces players to move forward and migth revitalise the annihilation completely."
+  - Interpreted: MOVE only into one of the two front tiles; after moving, facing must be one of the 4 corners within 90 deg of the travel direction (i.e. not covering the tile it came from). OPEN: rotation in place — free (any facing) or one step (60 deg)? Testing both.
+  - Sim: cfg.moveRule 'forward', cfg.rotateRule 'any'|'step'. Verified move lists on a lone hoplite. Running: ANN fwd any/step (100 x4), T fwd any/step, Z7 fwd any/step (200 x4).
+- FORWARD-ONLY RESULTS (symmetric armor):
+  - Annihilation fwd: any-turn draws 91/28/100/97% (small cau/agg, large cau/agg); step-turn 81/38/100/99%. Only small-aggressive mostly finishes. Turning in place = waiting move loophole persists. => does NOT revive annihilation.
+  - Tile contested held fwd: any-turn kills 5.6/6.9/2.7/3.3, median 29.5/28.5/27/24, caps 0/0/5/3%, first 51/46/51/50%, LC 0.42–0.57; step-turn ~same (kills 6.0/6.2/2.4/3.1, caps 2/0/2/4, first 50/52/48/54).
+  - Zone7 fwd: kills 1.6–3.4, median 16–21, caps 0%, first 47–56% (a couple borderline 55–56), LC 0.69–0.88.
+  - Legal moves at start: free 162, fwd+any 78, fwd+step 60.
+  - RECOMMEND: forward-only movement + free turning; keep single-tile contested held centre (not zone); annihilation stays out. Ask Q19.
+- User (mid-turn): "The move order is always: move first, then rotate on the new tile in a legal direction. Not the other way around."
+  - DECIDED: a move action = step into one of the two front tiles, THEN choose one of the 4 legal facings on the new tile (never turn-then-step).
+  - OPEN (asking): is a standalone turn in place still an allowed whole move? (A) yes (free or one-step), (B) no — facing only changes via a step.
+  - Sim: rotateRule 'none' + pass when no legal move (SIM-ONLY assumption; blocked-player rule is an open design question). Running ANN/T/Z7 with noturn.
+- NO-TURN RESULTS (symmetric armor, forward-only, rotateRule 'none', pass when stuck = SIM-ONLY): tile contested held kills 6.1–6.8 small / 2.9–3.9 large, median 22–29, caps 10–14%, first mover 46–56%; annihilation draws 47–98%. Stuck hoplites (walked past the fight / facing an edge) -> stalls return + would need a no-legal-move rule. => turning in place should stay.
+- Q19 ASKED: package = forward-only movement (step first, then one of the 4 legal facings) + turning in place kept as a whole move to any facing + single-tile contested held centre (not the zone) + no Annihilation mode.
+- DECIDED (Q19): "Sure, it sounds good, I like it."
+  - MOVEMENT (final): a move = EITHER step into one of the two front tiles (empty, on board) THEN face one of the 4 facings that don't point back at the tile it came from, OR turn in place to any other facing. Exactly one move per turn, mandatory.
+  - WIN: single-tile contested held Central Control (to 5) + kill-all; zone rejected; Annihilation mode out.
+- NEW DIRECTION (same msg): "considering all this, dig deep, think of all the context, what other changes here, considering all the rules and all the research we did, do you think will be the best for : 1) engagement 2) emergent gameplay 3) elegance in simplicity. these should be our guiding principles"
+  - => GUIDING PRINCIPLES for every rule decision (spec should state them): (1) engagement, (2) emergent gameplay, (3) elegance in simplicity.
+  - Finding (verified by tablecheck.js, 16/16 cases): at attack 3 / armor 2 with symmetric armor, the combat rules equal a table: front 0, side 1, back 2; +1 if the striker is in a wall; 2+ strikes on one hoplite in a combat -> each >= 1. Health 6. Engine can keep attack/armor/health internally for future piece types.
+  - Rule audit running (experiment12/13): baseline vs no two-strikes rule, no wall bonus, both removed, targets 4/6, tug-of-war scoring, health 4/5/8, boards R3/N5 and closer starts.
+- PAUSED (2026-09-25): user stopped the session mid-audit ("Stop what you are doing", "we can continue later", "you are lagging my pc"). All sim processes killed.
+  - Complete results (experiment12, 200 games x 4 configs each): B0 baseline, NG no two-strikes rule, NW no wall bonus, T4, T6 (files exp12-*-out.txt).
+    - B0: kills 5.6/6.9/2.7/3.3 (small cau/agg, large cau/agg); median 29.5/28.5/27/24; caps 0/0/5/3%; first mover 51/46/51/50%; strikes front ~73% side ~20% rear ~7%; wall-boosted 3–12%; two-strikes rule changed the outcome of 3–9% of strikes.
+    - NG: kills same; slightly longer tails (>40 rounds 21/13/23/22% vs 13/9/24/13%); walls used more (6–18%). NW: kills same; small cautious first mover 56% [49–63]; two-strikes rule does more work (12–16%). => the two rules partly substitute; key insight: two attackers side by side on an enemy's front are ALREADY a wall (+1 each), so the two-strikes rule mostly duplicates the wall bonus.
+    - T4: shorter (median 21–27), fewer swings; T6: longer (27–31.5, large cautious >40 rounds 31%), a few more comebacks.
+  - Incomplete: experiment13 (adds quiet-run, first-contact, comeback-by-trailing metrics; variants B0, NG, NW, NGNW pure table, T4, T6, tug-of-war M4/M5, health 4/5/8, boards R3/N5, R4 row 2, R4 N5). Only partial lines written; rerun later with LOW parallelism (1–2 processes). sim.js already has margin + quiet + maxLead instrumentation (regress, symcheck, margincheck, instcheck all pass).
+  - Next when resuming: finish the audit (low parallelism), then present ranked recommendations for the three principles (likely: drop the two-strikes rule, small board, no no-progress rule, simpler tiebreak, keep wall bonus / target 5 / hidden targeting with "only ask when there's a real choice"), then continue discovery (round limit + tiebreak, board/army size, then modes, presentation, tech/ML, testing, milestones).
+- RESUMED (2026-09-25, after a restart wiped /private/tmp): notes + simulator rebuilt from the transcript into the repo: spec/working/ (this log, research-notes.md) and spec/explorations/q20-sim/ (current core.js/sim.js with symmetric/forward/noGang/margin/quiet/maxLead options; regress, symcheck-sym, tablecheck, margincheck, instcheck all pass). Audit rerunning at 2 processes, nice 19.
+- AUDIT RESULTS (experiment13, q20-sim, 200 games x 4 setups each; B0 reproduced experiment12 exactly):
+  - Pure table (no wall bonus AND no two-strikes rule): games drag: median 34.5–44.5 rounds, 13–25% hit the round limit. => at least one front-breaking rule is needed.
+  - No two-strikes rule: ~same as baseline (kills 5.6/6.9/2.8/3.6, balance 45–52%); walls used more. Two attackers side by side on an enemy's front are already a wall. => drop it (elegance).
+  - No wall bonus: small cautious first mover 56% [49–63], longer games. => keep the wall bonus.
+  - Target 4: shorter, fewer swings; target 6: longer. Tug-of-war (margin 4/5): no gain over kept points. => keep first to 5, points kept.
+  - Health 4: comebacks 24–34% (baseline 19–28%), centre swings 0.55–0.69 (0.42–0.57), p90 36–42.5 rounds (40–52), same kills and balance. Health 8 worse. Health 5 in between.
+  - Boards: R3/N5 and R4 starting at row 2 turn into brawls (kill path 40–89%, centre swings ~0.1, comebacks 6–12%). Large R5/N7: kill path 0–2%, first contact round 8, quiet stretches of 10+ rounds in 14–22% of games. R4/N6 starting at row 3 keeps both win paths alive (kill path 15–36%). R4/N5 is also fine but less even.
+  - Quiet stretches of 10+ rounds on the small board: 2–4% of games; round limit reached in <=1%. => no no-progress rule needed.
+  - Combined package P1 (no two-strikes + health 4): first mover 45–54%, comebacks 24–31%, swings 0.53–0.69, small-board kill path 14–42%, round limit <=1%.
+- Q20 ASKED: principles package (drop two-strikes rule; keep wall; health 4; small board R4/N6/row 3; no no-progress rule; target 5 kept points; tiebreak points > hoplites > draw; assignment step only when a real choice exists).
+- DECIDED (Q20): "This sounds good to me, once we get super strong models training we can fine tune everything."
+  - Rules v1: damage table front 0 / side 1 / back 2, +1 if the striker is in a wall (same-facing friend beside it, counted once); NO two-strikes rule; health 4 (engine keeps attack 3 / armor 2 internally for future piece types).
+  - Board: hexagon radius 4 (61 tiles), 6 hoplites per side in a full straight row 3 rows from the centre, facing the enemy (Sparta = 180-degree image of Athens).
+  - Win: first to 5 centre points (points kept) or kill all; round limit 60 -> more points, then more hoplites, else draw. No no-progress rule.
+  - Targeting: assignment step only when a hoplite has two enemies in front.
+  - TUNING PHILOSOPHY: current numbers are v1 defaults; all rule numbers live in one parameter set, to be re-tuned once strong self-play models exist.
+- Q21 ASKED: which play modes are in the first version (local two-player, vs computer, online, campaign)?
+- DECIDED (Q21): "We'll do 1v1 on the same computer and 1vAI to start."
+  - v1 modes: local two-player on one computer (hidden targeting needs a handover/hide step) + vs computer. Online + campaign = later (non-goals for v1), engine built to allow them (serialisable state, deterministic rules).
+- Q22 ASKED: v1 computer opponent approach + difficulty.
+- DECIDED (Q22): "Let's first just get the engine up and running, starting with A, to make sure all is working as expected, then we'll expand into stronger AIs. I just want to play the game first."
+  - v1 computer opponent = A: one-move lookahead + heuristic score + softmax randomness among top moves (the simulator's player), behind a player interface so stronger AIs (MCTS, trained models) plug in later. Difficulty levels: not in v1 (stated back; user may correct).
+  - PRIORITY: get the engine running and the game playable end to end, soon. Stronger AI later.
+- Q23 ASKED: tech stack (language, rendering, and how the engine stays usable for later training).
+- DECIDED (Q23): "Option B, and I want it develop as well as possible. Everything clean, modularised, optimised, best as possible."
+  - ENGINE: Rust. Compiled to WebAssembly for the browser; callable from Python for training (bindings timing = milestone question, OPEN).
+  - QUALITY BAR (non-functional requirement, user's words): clean, modularised, optimised, "best as possible".
+  - Consequences to spec: integer-only deterministic rules (no floats/trig in the engine; facings and directions as indices mod 6); engine crate has no UI/IO dependencies; AI crate separate; one engine serves browser + Python.
+- Q24 ASKED: UI stack (TypeScript web UI with SVG vs all-Rust UI vs Rust game engine).
+- User (Q24 follow-up): "if we used Typescript and Vue would we be able to get the same style?" -> Answered: yes; the style is SVG + CSS, framework-independent. Vue 3 (Composition API, <script setup lang="ts">) is as strong as React here (Vite, Vitest + Vue Test Utils, Playwright; <Transition> suits the phase animations). Caveat: keep the WASM engine outside Vue reactivity (markRaw/shallowRef), pass plain snapshots to components. Awaiting choice React vs Vue.
+- DECIDED (Q24): "Yes, Typescript + vue 3."
+  - UI: TypeScript + Vue 3 (single-file components, <script setup lang="ts">), board drawn as SVG (demo style carries over), Vite build. Rust engine consumed as a WebAssembly package with generated TS types; computer player in a Web Worker; engine kept outside Vue reactivity (plain snapshots to components). Steam later: desktop shell (Tauri) wrapping the same app (future, not v1).
+- NEW REQUIREMENT (same msg): "We'd also have to make a repo on personal github for the project."
+  - Project folder is not a git repo yet. OPEN: repo name, visibility (private/public), which GitHub account/auth, commit identity (personal vs work email), create now vs first implementation step.
+  - Found (read-only checks): the GitHub CLI was logged in only to a work account; the SSH alias github.com-personal signs in as the personal account "yesteryearer"; the global git identity uses a work email, so this repo needs its own commit email.
+- Q25 ASKED: repo setup (confirm personal account yesteryearer; name; visibility; commit email; create now; gh login vs create on github.com and push via github.com-personal SSH alias).
+- Q25 partial answer: "yesteryearer" -> personal GitHub account confirmed = yesteryearer (id 127668272; noreply 127668272+yesteryearer@users.noreply.github.com). No repo named phalanx exists there yet (git ls-remote via github.com-personal: not found). Still OPEN: name, visibility, commit email, timing, creation route.
