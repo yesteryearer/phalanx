@@ -266,3 +266,10 @@ Nothing here is assumed; anything not stated by the user lives under OPEN.
   - DEFAULTS: End turn confirmation ON, combat preview ON.
   - PLAYER SETTINGS (reading stated back, confirm): "Show combat preview" on/off, and "Instant moves" (the corner tap commits immediately, no End turn). With a mouse, hovering a corner still previews that move.
 - Q29 ASKED: local two-player hiding of target assignment (handover flow).
+- DECIDED (Q29): "It will only ever be for me to test things, so don't worry about it. The real game will be over network or versus the AI."
+  - Local two-player = a TESTING mode for the developer: no hiding, no handover; both sides assign openly on the same screen, then the reveal plays.
+  - PRODUCT DIRECTION: the real game is online play (post-v1) and vs AI. v1 stays local-test + vs AI, but the architecture must be network-ready: every state change is a serialisable action; simultaneous assignment is commit-then-reveal (the authority, later a server, holds both sides' choices and reveals only when both are in; a client never sees the other side's choices early).
+- NEW REQUIREMENT (same msg): "we need clocks too. With different modes, one mode is absolute clock and another is set time per turn move and different time for assignment."
+  - Clock modes: (1) absolute game clock (one time bank per player for the whole game); (2) per-turn timer: a set time for each move and a different set time for each assignment.
+  - OPEN: defaults, increment, timeout consequences per mode, whether clocks run for both during simultaneous assignment, untimed option, v1 inclusion.
+- Q30 ASKED: clock design proposal (modes incl. Off; defaults; timeout rules; clocks during assignment; increment; v1 scope).
