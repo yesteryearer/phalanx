@@ -15,6 +15,8 @@
     clippy::unreachable
 )]
 
+mod board;
 mod hex;
 
+pub use board::{Board, Tile};
 pub use hex::{Dir, Facing, Group, Slot};
