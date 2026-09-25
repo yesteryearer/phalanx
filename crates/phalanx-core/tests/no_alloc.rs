@@ -7,7 +7,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::hint::black_box;
 
-use phalanx_core::{Options, Ruleset, State};
+use phalanx_core::{Assignment, Options, Pick, Ruleset, Side, State};
 
 thread_local! {
     static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
@@ -41,7 +41,8 @@ fn allocations_during(work: impl FnOnce()) -> usize {
 
 const POSITIONS: &str = include_str!("../../../tests/reference/positions.tsv");
 
-/// Every legal action of every reference position, played: generation, apply, and the combat queries.
+/// Every legal action of every reference position, played: generation, apply, the combat queries, and
+/// resolve with every chooser striking left.
 #[test]
 fn a_ply_never_allocates() {
     let rules = Ruleset::default();
@@ -56,16 +57,24 @@ fn a_ply_never_allocates() {
         for state in &states {
             for action in rules.legal_actions(state) {
                 let combat = rules.apply_action(state, action).expect("a legal action applies");
+                let mut picks = [Assignment::new(), Assignment::new()];
                 for st in rules.strikers(&combat).as_slice() {
                     let targets = match st.options {
                         Options::One(t) => [t, t],
-                        Options::Two { left, right } => [left, right],
+                        Options::Two { left, right } => {
+                            let side = usize::from(st.side == Side::Sparta);
+                            assert!(picks[side].insert(Pick { striker: st.tile, target: left }));
+                            [left, right]
+                        }
                     };
                     for t in targets {
                         let _ = black_box(rules.strike(&combat, st.tile, t));
                     }
                 }
                 let _ = black_box(rules.walls(&combat).count());
+                let _ = black_box(
+                    rules.resolve_combat(&combat, &picks[0], &picks[1]).expect("valid picks"),
+                );
             }
         }
     });

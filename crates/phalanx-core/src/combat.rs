@@ -1,10 +1,11 @@
 //! Combat (spec 3.3, 3.7): who strikes whom, where each strike lands, and how hard.
 
+use crate::assignment::Assignment;
 use crate::board::{Board, Tile};
 use crate::hex::{Group, Slot};
 use crate::list::List;
 use crate::ruleset::Ruleset;
-use crate::state::{MAX_PIECES, Piece, Side, State};
+use crate::state::{MAX_PIECES, Outcome, Phase, Piece, Side, State};
 use crate::symmetry::{Sym, Symmetric};
 
 /// The damage of one strike (spec 3.3): attack plus any wall bonus, minus the armor that counts for
@@ -223,6 +224,152 @@ fn owner(s: &State, t: Tile) -> Option<Side> {
     s.piece_at(t).map(|(side, _)| side)
 }
 
+/// Why an assignment was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AssignmentError {
+    /// The position has no combat pending.
+    WrongPhase,
+    /// A two-option striker of `side` has no pick.
+    Missing {
+        /// The side.
+        side: Side,
+        /// The striker left without a pick.
+        striker: Tile,
+    },
+    /// A pick names a tile that is not one of `side`'s two-option strikers.
+    Unexpected {
+        /// The side.
+        side: Side,
+        /// The tile named as a striker.
+        striker: Tile,
+    },
+    /// A pick's target is not one of the striker's two options.
+    BadTarget {
+        /// The side.
+        side: Side,
+        /// The striker.
+        striker: Tile,
+        /// The target named.
+        target: Tile,
+    },
+}
+
+/// What a combat did: every strike, the pieces removed, and what happened at the end of the turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CombatReport {
+    strikes: List<Strike, { 2 * MAX_PIECES }>,
+    removed: List<Tile, { 2 * MAX_PIECES }>,
+    scored: Option<Side>,
+    outcome: Option<Outcome>,
+}
+
+impl CombatReport {
+    /// Every strike, in attacker tile order.
+    pub fn strikes(&self) -> &[Strike] {
+        self.strikes.as_slice()
+    }
+
+    /// The tiles of the pieces removed, in tile order.
+    pub fn removed(&self) -> &[Tile] {
+        self.removed.as_slice()
+    }
+
+    /// The side that scored at the next turn's scoring moment, if one did.
+    pub const fn scored(&self) -> Option<Side> {
+        self.scored
+    }
+
+    /// How the game ended, if it did.
+    pub const fn outcome(&self) -> Option<Outcome> {
+        self.outcome
+    }
+}
+
+impl Symmetric for CombatReport {
+    fn map(&self, g: Sym, board: &Board) -> CombatReport {
+        let mut report = *self;
+        for st in report.strikes.as_mut_slice() {
+            *st = st.map(g, board);
+        }
+        report.strikes.as_mut_slice().sort_unstable_by_key(|st: &Strike| st.attacker);
+        for t in report.removed.as_mut_slice() {
+            *t = t.map(g, board);
+        }
+        report.removed.as_mut_slice().sort_unstable();
+        report
+    }
+}
+
+impl Ruleset {
+    /// Resolves the pending combat (spec 3.7, 3.5 steps 3–6): each side's picks for its two-option
+    /// strikers, then every strike judged on the board before any damage, all damage at once, the
+    /// removal of pieces left at 0, and the end of the turn.
+    ///
+    /// # Errors
+    /// Why an assignment does not fit this combat, Athens' checked first.
+    pub fn resolve_combat(
+        &self,
+        s: &State,
+        athens: &Assignment,
+        sparta: &Assignment,
+    ) -> Result<(State, CombatReport), AssignmentError> {
+        if s.phase() != Phase::Combat {
+            return Err(AssignmentError::WrongPhase);
+        }
+        let attackers = self.strikers(s);
+        let picks = [athens, sparta];
+        for (side, assignment) in Side::BOTH.into_iter().zip(picks) {
+            check(&attackers, side, assignment)?;
+        }
+        let mut next = *s;
+        let mut strikes = List::new();
+        for st in attackers.as_slice() {
+            let target = match st.options {
+                Options::One(t) => Some(t),
+                Options::Two { .. } => picks[st.side.index()].target_of(st.tile),
+            };
+            // Judged on `s`, so every strike sees the board as it was before any damage.
+            let Some(strike) = target.and_then(|t| self.strike(s, st.tile, t)) else { continue };
+            let _ = strikes.push(strike);
+            let army = next.armies[st.side.other().index()].as_mut_slice();
+            if let Ok(i) = army.binary_search_by_key(&strike.defender, |p| p.tile) {
+                army[i].health = army[i].health.saturating_sub(strike.damage);
+            }
+        }
+        let mut removed = List::new();
+        for army in &mut next.armies {
+            for p in army.as_slice().iter().filter(|p| p.health == 0) {
+                let _ = removed.push(p.tile);
+            }
+            army.retain(|p| p.health > 0);
+        }
+        removed.as_mut_slice().sort_unstable();
+        let (next, scored) = crate::turn::finish(self, next);
+        Ok((next, CombatReport { strikes, removed, scored, outcome: next.outcome() }))
+    }
+}
+
+/// Whether `side`'s picks name exactly its two-option strikers, each with one of its two options.
+fn check(strikers: &Strikers, side: Side, assignment: &Assignment) -> Result<(), AssignmentError> {
+    use AssignmentError::{BadTarget, Missing, Unexpected};
+    let mut picks = assignment.picks().iter();
+    for c in strikers.choosers(side) {
+        match picks.next() {
+            Some(p) if p.striker < c.tile => return Err(Unexpected { side, striker: p.striker }),
+            Some(p) if p.striker == c.tile => {
+                if let Options::Two { left, right } = c.options
+                    && p.target != left
+                    && p.target != right
+                {
+                    return Err(BadTarget { side, striker: p.striker, target: p.target });
+                }
+            }
+            _ => return Err(Missing { side, striker: c.tile }),
+        }
+    }
+    picks.next().map_or(Ok(()), |p| Err(Unexpected { side, striker: p.striker }))
+}
+
 #[cfg(test)]
 mod strike_tests {
     use super::*;
@@ -396,6 +543,154 @@ mod strike_tests {
             show_strikers(&rules, &rules.strikers(&s).map(Sym::ROT180, rules.board())),
             ["S c3>c4", "A c4>d4|c3", "S e5>e6|f6", "A e6>e5", "A f6>e5"]
         );
+    }
+}
+
+#[cfg(test)]
+mod resolve_tests {
+    use super::*;
+
+    /// The worked example (spec 3.9) after `g5-g6:NW`, with its combat pending.
+    const AFTER: &str = "A C 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
+
+    fn assignment(rules: &Ruleset, text: &str) -> Assignment {
+        if text.is_empty() {
+            return Assignment::new();
+        }
+        let (_, a) =
+            rules.parse::<(Side, Assignment)>(text).unwrap_or_else(|e| panic!("{text}: {e:?}"));
+        a
+    }
+
+    /// Resolves and reports: the next position, the strikes as `att>def:<F|S|R><damage>`, the removed
+    /// tiles.
+    fn resolve(
+        ppn: &str,
+        athens: &str,
+        sparta: &str,
+    ) -> Result<(String, String, String), AssignmentError> {
+        let rules = Ruleset::default();
+        let s: State = rules.parse(ppn).expect("position");
+        let (next, report) =
+            rules.resolve_combat(&s, &assignment(&rules, athens), &assignment(&rules, sparta))?;
+        let b = rules.board();
+        let group = |g| match g {
+            Group::Front => 'F',
+            Group::Side => 'S',
+            Group::Rear => 'R',
+        };
+        let strikes: Vec<String> = report
+            .strikes()
+            .iter()
+            .map(|st| {
+                format!(
+                    "{}>{}:{}{}",
+                    b.name(st.attacker),
+                    b.name(st.defender),
+                    group(st.group),
+                    st.damage
+                )
+            })
+            .collect();
+        let removed: Vec<String> =
+            report.removed().iter().map(|t| b.name(*t).to_string()).collect();
+        Ok((rules.show(&next).to_string(), strikes.join(" "), removed.join(" ")))
+    }
+
+    #[test]
+    fn the_worked_example_combat() {
+        let (next, strikes, removed) = resolve(AFTER, "A: g6>f6", "S: e5>e4").unwrap();
+        assert_eq!(
+            next,
+            "S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHc6S4 SHd6S4 SHf6S3 SHg7S4 SHe8S3"
+        );
+        assert_eq!(strikes, "d4>e5:F1 e4>e5:F1 e5>e4:F0 g6>f6:S1 g7>g6:F0");
+        assert_eq!(removed, "e5");
+    }
+
+    #[test]
+    fn strikes_are_simultaneous() {
+        // Every piece falls, and each still strikes: walls are judged before any damage.
+        let (_, strikes, removed) =
+            resolve("A C 7 0-0 AHd4N1 AHe4N1 SHd5S1 SHe5S1", "A: d4>d5", "S: e5>e4").unwrap();
+        assert_eq!(strikes, "d4>d5:F1 e4>e5:F1 d5>d4:F1 e5>e4:F1");
+        assert_eq!(removed, "d4 e4 d5 e5");
+    }
+
+    #[test]
+    fn assignments_must_fit_the_combat() {
+        use AssignmentError::{BadTarget, Missing, Unexpected, WrongPhase};
+        let rules = Ruleset::default();
+        let t = |n: &str| rules.board().parse_tile(n).unwrap();
+        let (athens, sparta) = (Side::Athens, Side::Sparta);
+        assert_eq!(resolve(AFTER, "", "S: e5>e4"), Err(Missing { side: athens, striker: t("g6") }));
+        assert_eq!(
+            resolve(AFTER, "A: h7>g7", "S: e5>e4"),
+            Err(Missing { side: athens, striker: t("g6") }),
+            "a pick beyond the chooser leaves it without one"
+        );
+        assert_eq!(
+            resolve(AFTER, "A: d4>e5 g6>f6", "S: e5>e4"),
+            Err(Unexpected { side: athens, striker: t("d4") }),
+            "d4 has only one option"
+        );
+        assert_eq!(
+            resolve(AFTER, "A: e5>e4 g6>f6", "S: e5>e4"),
+            Err(Unexpected { side: athens, striker: t("e5") }),
+            "e5 is Sparta's"
+        );
+        assert_eq!(
+            resolve(AFTER, "A: g6>f6 h7>g7", "S: e5>e4"),
+            Err(Unexpected { side: athens, striker: t("h7") }),
+            "a pick left over after every chooser"
+        );
+        assert_eq!(
+            resolve(AFTER, "A: g6>e5", "S: e5>e4"),
+            Err(BadTarget { side: athens, striker: t("g6"), target: t("e5") })
+        );
+        assert_eq!(resolve(AFTER, "A: g6>f6", ""), Err(Missing { side: sparta, striker: t("e5") }));
+        let before = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
+        assert_eq!(resolve(before, "", ""), Err(WrongPhase));
+    }
+}
+
+#[cfg(test)]
+mod laws {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::assignment::Pick;
+    use crate::testing::arb_state;
+
+    /// Each side's picks for `s`'s combat: bit `i` of `bits` sends striker `i`, if it has two
+    /// options, left (0) or right (1).
+    fn assignments(rules: &Ruleset, s: &State, bits: u32) -> [Assignment; 2] {
+        let mut out = [Assignment::new(), Assignment::new()];
+        for (i, st) in rules.strikers(s).as_slice().iter().enumerate() {
+            if let Options::Two { left, right } = st.options {
+                let target = if (bits >> i) & 1 == 0 { left } else { right };
+                assert!(out[st.side.index()].insert(Pick { striker: st.tile, target }));
+            }
+        }
+        out
+    }
+
+    proptest! {
+        #[test]
+        fn resolve_commutes_with_every_symmetry(s in arb_state(), bits in any::<u32>()) {
+            let rules = Ruleset::default();
+            let board = rules.board();
+            let s = State { phase: Phase::Combat, ..s };
+            let [athens, sparta] = assignments(&rules, &s, bits);
+            let (next, report) = rules.resolve_combat(&s, &athens, &sparta).unwrap();
+            for g in Sym::ALL {
+                prop_assert_eq!(
+                    rules.resolve_combat(&s.map(g, board), &athens.map(g, board), &sparta.map(g, board)),
+                    Ok((next.map(g, board), report.map(g, board))),
+                    "{:?}", g
+                );
+            }
+        }
     }
 }
 

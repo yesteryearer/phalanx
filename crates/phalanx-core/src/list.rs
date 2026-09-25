@@ -49,7 +49,6 @@ impl<T: Copy + Default, const N: usize> List<T, N> {
     }
 
     /// Keeps only the values for which `keep` returns true, in their order.
-    #[cfg_attr(not(test), expect(dead_code, reason = "combat removes pieces from slice S14 on"))]
     pub(crate) fn retain(&mut self, mut keep: impl FnMut(&T) -> bool) {
         let mut kept = 0;
         for i in 0..usize::from(self.len) {

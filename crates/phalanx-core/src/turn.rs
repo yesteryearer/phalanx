@@ -4,7 +4,15 @@ use core::cmp::Ordering;
 
 use crate::hex::Dir;
 use crate::ruleset::Ruleset;
-use crate::state::{Side, State};
+use crate::state::{Phase, Side, State};
+
+/// Ends the turn after its combat. Slice S15 adds annihilation, the round limit and the scoring moment.
+pub(crate) fn finish(rules: &Ruleset, mut s: State) -> (State, Option<Side>) {
+    let _ = rules;
+    s.turn += 1;
+    s.phase = Phase::Move;
+    (s, None)
+}
 
 /// Whether `side` holds the centre: one of its pieces stands on it and no enemy piece stands next to it.
 pub(crate) fn holds_centre(rules: &Ruleset, s: &State, side: Side) -> bool {

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use phalanx_core::{Action, Dir, Ruleset, Side, State, Sym, Symmetric, WallLink};
+use phalanx_core::{Action, Assignment, Dir, Ruleset, Side, State, Sym, Symmetric, WallLink};
 
 const POSITIONS: &str = include_str!("../../../../tests/reference/positions.tsv");
 const GAMES: &str = include_str!("../../../../tests/reference/games.tsv");
@@ -41,6 +41,19 @@ fn turns(rules: &Ruleset) -> impl Iterator<Item = (usize, State, Vec<&'static st
     })
 }
 
+/// A recorded assignment column: empty, or `side`'s picks in canonical notation.
+fn assignment(rules: &Ruleset, text: &str, side: Side, line: usize) -> Assignment {
+    if text.is_empty() {
+        return Assignment::new();
+    }
+    let parsed = rules
+        .parse::<(Side, Assignment)>(text)
+        .unwrap_or_else(|e| panic!("line {line}: {text}: {e:?}"));
+    assert_eq!(parsed.0, side, "line {line}: {text}");
+    assert_eq!(rules.show(&parsed).to_string(), text, "line {line}: round trip");
+    parsed.1
+}
+
 #[test]
 fn reference_legal_action_sets_match() {
     let rules = Ruleset::default();
@@ -69,7 +82,8 @@ fn legal_actions_are_equivariant_on_every_reference_position() {
 }
 
 /// Every combat of real play commutes with all twelve symmetries: the action that leads to it, its
-/// strikers, the strike between every pair of neighbours, and its wall links.
+/// strikers, the strike between every pair of neighbours, its wall links, and its resolution with the
+/// recorded picks.
 #[test]
 fn every_reference_combat_is_equivariant() {
     let rules = Ruleset::default();
@@ -79,6 +93,11 @@ fn every_reference_combat_is_equivariant() {
         let action: Action = rules.parse(cols[3]).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
         let combat =
             rules.apply_action(&before, action).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
+        let [athens, sparta] = [(cols[4], Side::Athens), (cols[5], Side::Sparta)]
+            .map(|(text, side)| assignment(&rules, text, side, line));
+        let (next, report) = rules
+            .resolve_combat(&combat, &athens, &sparta)
+            .unwrap_or_else(|e| panic!("line {line}: {e:?}"));
         let strikers = rules.strikers(&combat);
         combats += 1;
         striking += usize::from(!strikers.as_slice().is_empty());
@@ -110,9 +129,14 @@ fn every_reference_combat_is_equivariant() {
                 links.sort_unstable_by_key(|w| (w.left, w.right));
             }
             assert_eq!(direct, mapped, "line {line}, {g:?}: walls");
+            assert_eq!(
+                rules.resolve_combat(&image, &athens.map(g, board), &sparta.map(g, board)),
+                Ok((next.map(g, board), report.map(g, board))),
+                "line {line}, {g:?}: resolve"
+            );
         }
     }
-    // Counted independently in games.tsv: the rows, the rows with strikes, and the rows with each
-    // side's picks, which list exactly the strikers with two options.
+    // Counted independently in games.tsv, so the laws above cannot pass vacuously: the rows, the rows
+    // with strikes, and the rows with each side's picks.
     assert_eq!((combats, striking, choosing), (15_341, 10_397, [475, 486]));
 }
