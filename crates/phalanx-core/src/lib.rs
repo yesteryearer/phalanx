@@ -17,10 +17,16 @@
 
 mod board;
 mod hex;
+mod list;
+mod notation;
+mod ppn;
 mod ruleset;
+mod state;
 mod symmetry;
 
 pub use board::{Board, Tile};
 pub use hex::{Dir, Facing, Group, Slot};
+pub use notation::{Notation, ParseError, ParseErrorKind, Shown};
 pub use ruleset::{KindStats, Params, Ruleset, RulesetError};
+pub use state::{Kind, Outcome, Phase, Piece, Reason, Side, State};
 pub use symmetry::{Sym, Symmetric};

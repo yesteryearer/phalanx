@@ -9,7 +9,7 @@
 pub struct Dir(u8);
 
 /// One of the six corner facings, indexed clockwise from straight up (spec 3.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[must_use]
 pub struct Facing(u8);
 

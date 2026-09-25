@@ -13,7 +13,7 @@ const NONE: u8 = u8::MAX;
 const SPAN: usize = 2 * MAX_RADIUS as usize + 1;
 
 /// A tile, identified by its canonical index: rank ascending, then file ascending (spec 5.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[must_use]
 pub struct Tile(u8);
 
