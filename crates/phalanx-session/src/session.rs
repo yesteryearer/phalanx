@@ -6,6 +6,7 @@ use phalanx_core::{
 };
 
 use crate::error::{ConfigError, SessionError};
+use crate::ids::Ids;
 
 /// How a game is set up.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,9 +78,12 @@ pub struct Update {
 /// A game in progress.
 #[derive(Clone, Debug)]
 pub struct Session {
-    record: Record,
-    stage: Stage,
-    undo: bool,
+    pub(crate) record: Record,
+    pub(crate) stage: Stage,
+    pub(crate) undo: bool,
+    pub(crate) ids: Ids,
+    /// The position before the last action, for the preview of its combat.
+    pub(crate) before: State,
 }
 
 impl Session {
@@ -94,8 +98,9 @@ impl Session {
         };
         let record =
             Record::new(config.rules, config.labels, position).map_err(ConfigError::Record)?;
-        let stage = Stage::Move(record.state().to_act());
-        Ok(Session { record, stage, undo: config.undo })
+        let start = *record.state();
+        let stage = Stage::Move(start.to_act());
+        Ok(Session { record, stage, undo: config.undo, ids: Ids::start(&start), before: start })
     }
 
     /// Where the game stands.
@@ -129,7 +134,13 @@ impl Session {
         let board =
             rules.apply_action(self.record.state(), action).map_err(SessionError::Action)?;
         // With nobody owing a choice the combat resolves at once; otherwise it waits for the picks.
+        let before = *self.record.state();
         let revealed = self.record.push(action, [Assignment::new(); 2]).map_err(refused)?;
+        self.before = before;
+        self.ids.played(action, self.record.rules().board());
+        if let Some(report) = &revealed {
+            self.ids.removed(report.removed());
+        }
         let over = if revealed.is_some() {
             self.after_combat()
         } else {
@@ -176,6 +187,7 @@ impl Session {
         // Everyone who owed picks has locked in: reveal them together.
         let picks = commits.map(Option::unwrap_or_default);
         let revealed = self.record.assign(picks).map_err(refused)?;
+        self.ids.removed(revealed.removed());
         let over = self.after_combat();
         Ok(Update { revealed: Some(revealed), over, ..update })
     }
@@ -220,11 +232,16 @@ impl Session {
         let mut record =
             Record::new(old.rules().clone(), old.labels().clone(), old.position().copied())
                 .map_err(refused)?;
+        let mut ids = Ids::start(record.state());
+        let mut before = *record.state();
         for turn in kept {
-            record.push(turn.action, turn.picks).map_err(refused)?;
+            before = *record.state();
+            let report = record.push(turn.action, turn.picks).map_err(refused)?;
+            ids.played(turn.action, record.rules().board());
+            ids.removed(report.as_ref().map_or(&[], |r| r.removed()));
         }
         let side = record.state().to_act();
-        self.record = record;
+        (self.record, self.ids, self.before) = (record, ids, before);
         self.stage = Stage::Move(side);
         Ok(Update { windows: Some(Side::BOTH.map(|s| s == side)), ..Update::default() })
     }

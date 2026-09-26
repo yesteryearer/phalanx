@@ -3,8 +3,10 @@
 mod actions;
 mod assign;
 mod over;
+mod secrecy;
 mod start;
 mod undo;
+mod view;
 
 use phalanx_core::{Labels, Ruleset};
 use phalanx_session::Config;

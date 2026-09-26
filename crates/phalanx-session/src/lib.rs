@@ -13,7 +13,11 @@
 )]
 
 mod error;
+mod ids;
 mod session;
+mod view;
 
 pub use error::{ConfigError, SessionError};
+pub use ids::Ids;
 pub use session::{Config, Next, Played, Session, Stage, Update};
+pub use view::{Seen, View, Viewer};
