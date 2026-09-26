@@ -9,14 +9,14 @@ use crate::state::{Kind, Phase, Piece, State};
 
 prop_compose! {
     /// A valid position in phase M or C under the default ruleset: 1 to 11 pieces a side on distinct
-    /// tiles, the two sides mixed across the board, any facings and health, any turn, points below the
-    /// target.
+    /// tiles, the two sides mixed across the board, any facings and health, stepped or not, any turn,
+    /// points below the target.
     pub(crate) fn arb_state()(
         tiles in proptest::collection::btree_set(0u8..61, 2..=22)
             .prop_map(|tiles| tiles.into_iter().collect::<Vec<u8>>())
             .prop_shuffle(),
         split_seed in any::<usize>(),
-        looks in proptest::collection::vec((0u8..6, 1u8..=4), 22),
+        looks in proptest::collection::vec((0u8..6, 1u8..=4, any::<bool>()), 22),
         turn in 1u16..=120,
         points in (0u8..5, 0u8..5),
         combat in any::<bool>(),
@@ -28,8 +28,8 @@ prop_compose! {
         let board = Ruleset::default().board().clone();
         let mut armies = [List::new(), List::new()];
         for (i, &index) in tiles.iter().enumerate() {
-            let (facing, health) = looks[i];
-            let piece = Piece { tile: board.tile_at(index).unwrap(), facing: Facing::new(facing), health, kind: Kind::Hoplite };
+            let (facing, health, stepped) = looks[i];
+            let piece = Piece { tile: board.tile_at(index).unwrap(), facing: Facing::new(facing), health, kind: Kind::Hoplite, stepped };
             assert!(armies[usize::from(i >= split)].push(piece));
         }
         for army in &mut armies {

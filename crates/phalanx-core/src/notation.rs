@@ -45,8 +45,8 @@ pub enum ParseErrorKind {
     Inconsistent,
     /// More entries than the rules allow.
     TooMany,
-    /// A step between tiles that are not neighbours.
-    NotAdjacent,
+    /// A step to a tile that is neither a neighbour nor two tiles away.
+    OutOfReach,
 }
 
 /// Displays a value in notation; see [`Ruleset::show`].

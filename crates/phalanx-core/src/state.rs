@@ -78,6 +78,9 @@ pub struct Piece {
     pub health: u8,
     /// What kind of piece it is.
     pub kind: Kind,
+    /// Whether it has made a step or a two-tile step (spec 3.6). Until it has, it may take a two-tile
+    /// step; turning in place does not count.
+    pub stepped: bool,
 }
 
 /// Why a game ended (spec 3.8).
@@ -198,17 +201,17 @@ impl State {
 impl Ruleset {
     /// The starting position (spec 3.4): each side's pieces fill the row at `start_row` from the centre,
     /// then each row behind it, and the last row's remainder is centred in it. Athens stands below facing
-    /// N, and Sparta is its half-turn image facing S, all at full health.
+    /// N, and Sparta is its half-turn image facing S, all at full health and none yet stepped.
     ///
     /// ```
     /// let rules = phalanx_core::Ruleset::default();
     /// let start = rules.initial();
     /// assert_eq!(
     ///     rules.show(&start).to_string(),
-    ///     "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
-    ///      SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4"
+    ///     "A M 1 0-0 AHa1N4* AHb1N4* AHc1N4* AHd1N4* AHe1N4* AHa2N4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* \
+    ///      SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4* SHe9S4* SHf9S4* SHg9S4* SHh9S4* SHi9S4*"
     /// );
-    /// assert_eq!(rules.legal_actions(&start).count(), 103);
+    /// assert_eq!(rules.legal_actions(&start).count(), 221);
     /// ```
     pub fn initial(&self) -> State {
         let p = self.params();
@@ -231,6 +234,7 @@ impl Ruleset {
                             facing,
                             health: p.hoplite.max_health,
                             kind: Kind::Hoplite,
+                            stepped: false,
                         };
                         let _ = armies[side.index()].push(piece);
                     }
@@ -274,8 +278,8 @@ mod tests {
         // Eleven a side, filling the two rows nearest each side's edge (spec 3.4).
         assert_eq!(
             start(Params::default()),
-            "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
-             SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4"
+            "A M 1 0-0 AHa1N4* AHb1N4* AHc1N4* AHd1N4* AHe1N4* AHa2N4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* \
+             SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4* SHe9S4* SHf9S4* SHg9S4* SHh9S4* SHi9S4*"
         );
     }
 
@@ -283,8 +287,8 @@ mod tests {
     fn a_larger_board() {
         assert_eq!(
             start(Params { radius: 5, pieces_per_side: 7, start_row: 4, ..Params::default() }),
-            "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 AHg2N4 \
-             SHe10S4 SHf10S4 SHg10S4 SHh10S4 SHi10S4 SHj10S4 SHk10S4"
+            "A M 1 0-0 AHa2N4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* AHg2N4* \
+             SHe10S4* SHf10S4* SHg10S4* SHh10S4* SHi10S4* SHj10S4* SHk10S4*"
         );
     }
 
@@ -292,11 +296,11 @@ mod tests {
     fn fewer_pieces_are_centred() {
         assert_eq!(
             start(Params { pieces_per_side: 4, ..Params::default() }),
-            "A M 1 0-0 AHb2N4 AHc2N4 AHd2N4 AHe2N4 SHe8S4 SHf8S4 SHg8S4 SHh8S4"
+            "A M 1 0-0 AHb2N4* AHc2N4* AHd2N4* AHe2N4* SHe8S4* SHf8S4* SHg8S4* SHh8S4*"
         );
         assert_eq!(
             start(Params { pieces_per_side: 5, ..Params::default() }),
-            "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4"
+            "A M 1 0-0 AHa2N4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4*"
         );
     }
 
@@ -305,22 +309,22 @@ mod tests {
         // Eleven fill the rows at distances 3 and 4: the v2 start.
         assert_eq!(
             start(Params { pieces_per_side: 11, ..Params::default() }),
-            "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
-             SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4"
+            "A M 1 0-0 AHa1N4* AHb1N4* AHc1N4* AHd1N4* AHe1N4* AHa2N4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* \
+             SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4* SHe9S4* SHf9S4* SHg9S4* SHh9S4* SHi9S4*"
         );
         // Eight fill the row at distance 3 and centre two in the next, whose odd gap leaves its extra
         // tile at Athens' higher-file end.
         assert_eq!(
             start(Params { pieces_per_side: 8, ..Params::default() }),
-            "A M 1 0-0 AHb1N4 AHc1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
-             SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHg9S4 SHh9S4"
+            "A M 1 0-0 AHb1N4* AHc1N4* AHa2N4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* \
+             SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4* SHg9S4* SHh9S4*"
         );
         // Twelve on the radius-5 board: seven fill the row at distance 4, and five of six the last.
         assert_eq!(
             start(Params { radius: 5, pieces_per_side: 12, start_row: 4, ..Params::default() }),
-            "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
-             AHg2N4 SHe10S4 SHf10S4 SHg10S4 SHh10S4 SHi10S4 SHj10S4 SHk10S4 SHg11S4 SHh11S4 SHi11S4 \
-             SHj11S4 SHk11S4"
+            "A M 1 0-0 AHa1N4* AHb1N4* AHc1N4* AHd1N4* AHe1N4* AHa2N4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* \
+             AHg2N4* SHe10S4* SHf10S4* SHg10S4* SHh10S4* SHi10S4* SHj10S4* SHk10S4* SHg11S4* SHh11S4* SHi11S4* \
+             SHj11S4* SHk11S4*"
         );
     }
 

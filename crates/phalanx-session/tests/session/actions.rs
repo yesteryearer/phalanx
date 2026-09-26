@@ -14,8 +14,8 @@ fn a_quiet_action_is_played_then_shown() {
     assert_eq!((played.side, played.action), (Side::Athens, act("c2-c3:N")));
     assert_eq!(
         rules.show(&played.board).to_string(),
-        "A C 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHd2N4 AHe2N4 AHf2N4 AHc3N4 \
-         SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4"
+        "A C 1 0-0 AHa1N4* AHb1N4* AHc1N4* AHd1N4* AHe1N4* AHa2N4* AHb2N4* AHd2N4* AHe2N4* AHf2N4* AHc3N4 \
+         SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4* SHe9S4* SHf9S4* SHg9S4* SHh9S4* SHi9S4*"
     );
     let report = update.revealed.unwrap();
     assert!(report.strikes().is_empty() && report.removed().is_empty(), "no one is in reach");

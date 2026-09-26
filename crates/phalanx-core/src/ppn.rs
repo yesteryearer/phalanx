@@ -1,4 +1,5 @@
-//! Phalanx Position Notation (spec 5.5): `<side> <phase> <turn> <points> <piece>...[ = <result> <reason>]`.
+//! Phalanx Position Notation (spec 5.5): `<side> <phase> <turn> <points> <piece>...[ = <result> <reason>]`,
+//! where a piece that has not yet stepped ends with `*`.
 //!
 //! Parsing is strict: only the canonical form is accepted, and everything is checked against the rules
 //! (whose turn it is, point totals, piece counts and order, and whether a claimed result is real).
@@ -31,7 +32,9 @@ impl Notation for State {
         for side in Side::BOTH {
             for p in self.pieces(side) {
                 let (name, facing) = (board.name(p.tile), p.facing.code());
-                write!(out, " {}{}{name}{facing}{}", side.letter(), p.kind.letter(), p.health)?;
+                let (kind, health) = (p.kind.letter(), p.health);
+                let fresh = if p.stepped { "" } else { "*" };
+                write!(out, " {}{kind}{name}{facing}{health}{fresh}", side.letter())?;
             }
         }
         if let Phase::Over(outcome) = self.phase {
@@ -105,7 +108,7 @@ fn header(rules: &Ruleset, c: &mut Cursor<'_>) -> Result<Header, ParseError> {
     Ok(Header { phase, turn, points, points_at, pieces_at: c.at() })
 }
 
-/// One piece token: `<side><kind><tile><facing><health>`.
+/// One piece token: `<side><kind><tile><facing><health>`, then `*` if it has not stepped.
 fn piece(rules: &Ruleset, c: &mut Cursor<'_>) -> Result<(Side, Piece), ParseError> {
     use ParseErrorKind::{Expected, OutOfRange, UnknownTile};
     let side = side_letter(c).ok_or(c.error(Expected("piece")))?;
@@ -124,7 +127,8 @@ fn piece(rules: &Ruleset, c: &mut Cursor<'_>) -> Result<(Side, Piece), ParseErro
         .ok()
         .filter(|h| (1..=rules.params().hoplite.max_health).contains(h))
         .ok_or(Cursor::error_at(health_at, OutOfRange))?;
-    Ok((side, Piece { tile, facing, health, kind: Kind::Hoplite }))
+    let stepped = !c.eat(b'*');
+    Ok((side, Piece { tile, facing, health, kind: Kind::Hoplite, stepped }))
 }
 
 /// Adds a parsed piece, enforcing canonical order (Athens first, tiles ascending), distinct tiles and
@@ -246,8 +250,9 @@ mod tests {
     use crate::notation::ParseErrorKind::{
         Duplicate, Expected, Inconsistent, NotCanonical, OutOfRange, TooMany, UnknownTile,
     };
+    use crate::ruleset::{KindStats, Params};
 
-    const START: &str = "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4";
+    const START: &str = "A M 1 0-0 AHa1N4* AHb1N4* AHc1N4* AHd1N4* AHe1N4* AHa2N4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4* SHe9S4* SHf9S4* SHg9S4* SHh9S4* SHi9S4*";
 
     fn round_trip(text: &str) {
         let rules = Ruleset::default();
@@ -276,6 +281,30 @@ mod tests {
     }
 
     #[test]
+    fn a_star_marks_a_piece_that_has_not_stepped() {
+        let rules = Ruleset::default();
+        let s: State = rules.parse("A M 9 0-0 AHa2N4* AHe5NE3 SHd8S4 SHi8S4*").unwrap();
+        let stepped = |side: Side| s.pieces(side).iter().map(|p| p.stepped).collect::<Vec<_>>();
+        assert_eq!(stepped(Side::Athens), [false, true]);
+        assert_eq!(stepped(Side::Sparta), [true, false]);
+        round_trip("A M 9 0-0 AHa2N4* AHe5NE3 SHd8S4 SHi8S4*");
+        round_trip("S C 30 2-1 AHb3SW2* SHh8S4*");
+        round_trip("A E 7 0-0 AHe5N4* = A annihilation");
+        // The star follows the health directly, however many digits it has.
+        let base = Params::default();
+        let hardy =
+            Ruleset::new(Params { hoplite: KindStats { max_health: 20, ..base.hoplite }, ..base })
+                .unwrap();
+        let text = "A M 1 0-0 AHa2N20* SHi8S13";
+        let s: State = hardy.parse(text).unwrap();
+        assert_eq!(
+            (s.pieces(Side::Athens)[0].health, s.pieces(Side::Athens)[0].stepped),
+            (20, false)
+        );
+        assert_eq!(hardy.show(&s).to_string(), text);
+    }
+
+    #[test]
     fn the_parsed_start_is_the_initial_state() {
         let rules = Ruleset::default();
         assert_eq!(rules.parse::<State>(START), Ok(rules.initial()));
@@ -298,6 +327,10 @@ mod tests {
         fails("A M 1 0-0 AXa2N4 SHi8S4", 11, Expected("kind"));
         fails("A M 1 0-0 AHj2N4 SHi8S4", 12, UnknownTile);
         fails("A M 1 0-0 AHa2X4 SHi8S4", 14, Expected("facing"));
+        fails("A M 1 0-0 AHa2N4** SHi8S4", 17, Expected("space"));
+        fails("A M 1 0-0 AHa2N*4 SHi8S4", 15, Expected("health"));
+        fails("A M 1 0-0 AH*a2N4 SHi8S4", 12, UnknownTile);
+        fails("A M 1 0-0 AHa2N4 * SHi8S4", 17, Expected("piece"));
         fails(
             "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 AHa3N4 SHi8S4",
             87,
@@ -359,7 +392,7 @@ mod laws {
     use crate::testing::arb_state;
 
     const CANONICAL: [&str; 5] = [
-        "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4",
+        "A M 1 0-0 AHa2N4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4*",
         "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3",
         "A E 11 5-0 AHe5N4 SHi9S4 = A centre",
         "A E 7 0-0 = D annihilation",
@@ -375,7 +408,7 @@ mod laws {
         }
 
         #[test]
-        fn anything_that_parses_prints_back_byte_for_byte(text in "[ASMCEHDNW0-9a-i=\\- ]{0,40}") {
+        fn anything_that_parses_prints_back_byte_for_byte(text in "[ASMCEHDNW0-9a-i=\\-* ]{0,40}") {
             let rules = Ruleset::default();
             if let Ok(s) = rules.parse::<State>(&text) {
                 prop_assert_eq!(rules.show(&s).to_string(), text);

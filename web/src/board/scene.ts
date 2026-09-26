@@ -149,6 +149,8 @@ export interface Scene {
   readonly centreRing: string;
   /** Outlines of the last move's tiles. */
   readonly last: readonly string[];
+  /** The name of each tile that no hoplite or ghost stands on, at its centre (spec 9.1). */
+  readonly names: readonly { readonly name: string; readonly x: number; readonly y: number }[];
   readonly links: readonly (Line & { readonly foe: boolean })[];
   /** A dashed arrow from each supporter to the hoplite it supports. */
   readonly supports: readonly (Arrow & { readonly foe: boolean })[];
@@ -447,6 +449,7 @@ export function scene(input: SceneInput): Scene {
   }
 
   const standing = new Map(shown.pieces.map((p) => [p.id, p]));
+  const taken = new Set([...glyphs.map((g) => g.tile), ...(ghost ? [ghost.tile] : [])]);
   // A move window belongs to the side to move, and picks to the selected striker's side.
   const acting =
     overlay.kind === 'move' && input.hot !== 'all'
@@ -469,6 +472,13 @@ export function scene(input: SceneInput): Scene {
     last: input.last
       ? [...new Set([input.last.from, input.last.to])].map((t) => hexPoints(at(t)))
       : [],
+    names: tiles(radius)
+      .filter((t) => !taken.has(t.name))
+      .map((t) => {
+        const [x, y] = center(t.q, t.r);
+        // The text's baseline sits 3 below the centre, so the name is centred on it.
+        return { name: t.name, x: n2(x), y: n2(y + 3) };
+      }),
     links: shown.walls.map(([left, right]) => ({
       ...link(place(standing, left), place(standing, right)),
       foe: standing.get(left)?.side === 'S',

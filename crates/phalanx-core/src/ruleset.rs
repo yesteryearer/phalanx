@@ -15,6 +15,9 @@ pub struct KindStats {
     pub armor: u8,
     /// Health at the start of the game.
     pub max_health: u8,
+    /// The most tiles its first step may cover (spec 3.6): 2 lets a piece that has not stepped take a
+    /// two-tile step, and 1 allows none.
+    pub first_step: u8,
 }
 
 /// Every rule number (spec 4). `Default` is the standard ruleset, `phalanx-v2`.
@@ -27,7 +30,7 @@ pub struct Params {
     pub pieces_per_side: u8,
     /// Distance of each starting row from the centre: 3 by default, validated to `1..=radius`.
     pub start_row: u8,
-    /// The hoplite's numbers: attack 1, armor 0, health 4 by default.
+    /// The hoplite's numbers: attack 1, armor 0, health 4 and a first step of 2 tiles by default.
     pub hoplite: KindStats,
     /// Front armor for each flank with a wall partner: 1 by default, validated to `0..=3`.
     pub breadth: u8,
@@ -48,7 +51,7 @@ impl Default for Params {
             radius: 4,
             pieces_per_side: 11,
             start_row: 3,
-            hoplite: KindStats { attack: 1, armor: 0, max_health: 4 },
+            hoplite: KindStats { attack: 1, armor: 0, max_health: 4, first_step: 2 },
             breadth: 1,
             depth: 1,
             centre: 2,
@@ -73,6 +76,8 @@ pub enum RulesetError {
     Armor(u8),
     /// Health outside `1..=20`.
     Health(u8),
+    /// A first step outside `1..=2` tiles.
+    FirstStep(u8),
     /// Breadth above 3.
     Breadth(u8),
     /// Depth above 4.
@@ -113,6 +118,7 @@ impl Ruleset {
         check((1..=9).contains(&p.hoplite.attack), E::Attack(p.hoplite.attack))?;
         check(p.hoplite.armor <= 8, E::Armor(p.hoplite.armor))?;
         check((1..=20).contains(&p.hoplite.max_health), E::Health(p.hoplite.max_health))?;
+        check((1..=2).contains(&p.hoplite.first_step), E::FirstStep(p.hoplite.first_step))?;
         check(p.breadth <= 3, E::Breadth(p.breadth))?;
         check(p.depth <= 4, E::Depth(p.depth))?;
         check(p.centre <= 4, E::Centre(p.centre))?;
@@ -148,13 +154,14 @@ impl fmt::Display for Ruleset {
         let h = &p.hoplite;
         write!(
             f,
-            "phalanx-custom:radius={},pieces={},row={},attack={},armor={},health={},breadth={},depth={},centre={},points={},rounds={}",
+            "phalanx-custom:radius={},pieces={},row={},attack={},armor={},health={},first={},breadth={},depth={},centre={},points={},rounds={}",
             p.radius,
             p.pieces_per_side,
             p.start_row,
             h.attack,
             h.armor,
             h.max_health,
+            h.first_step,
             p.breadth,
             p.depth,
             p.centre,
@@ -169,15 +176,15 @@ impl FromStr for Ruleset {
 
     fn from_str(text: &str) -> Result<Ruleset, RulesetError> {
         use RulesetError::{Malformed, NotCanonical};
-        const KEYS: [&str; 11] = [
-            "radius", "pieces", "row", "attack", "armor", "health", "breadth", "depth", "centre",
-            "points", "rounds",
+        const KEYS: [&str; 12] = [
+            "radius", "pieces", "row", "attack", "armor", "health", "first", "breadth", "depth",
+            "centre", "points", "rounds",
         ];
         if text == "phalanx-v2" {
             return Ok(Ruleset::default());
         }
         let mut parts = text.strip_prefix("phalanx-custom:").ok_or(Malformed)?.split(',');
-        let mut v = [0u8; 11];
+        let mut v = [0u8; 12];
         for (value, key) in v.iter_mut().zip(KEYS) {
             let digits = parts
                 .next()
@@ -190,17 +197,17 @@ impl FromStr for Ruleset {
         if parts.next().is_some() {
             return Err(Malformed);
         }
-        let hoplite = KindStats { attack: v[3], armor: v[4], max_health: v[5] };
+        let hoplite = KindStats { attack: v[3], armor: v[4], max_health: v[5], first_step: v[6] };
         let ruleset = Ruleset::new(Params {
             radius: v[0],
             pieces_per_side: v[1],
             start_row: v[2],
             hoplite,
-            breadth: v[6],
-            depth: v[7],
-            centre: v[8],
-            points_to_win: v[9],
-            round_limit: v[10],
+            breadth: v[7],
+            depth: v[8],
+            centre: v[9],
+            points_to_win: v[10],
+            round_limit: v[11],
         })?;
         if ruleset.to_string() == text { Ok(ruleset) } else { Err(NotCanonical) }
     }
@@ -234,7 +241,7 @@ mod tests {
             ),
             (4, 11, 3, 1, 1, 2, 5, 60)
         );
-        assert_eq!(p.hoplite, KindStats { attack: 1, armor: 0, max_health: 4 });
+        assert_eq!(p.hoplite, KindStats { attack: 1, armor: 0, max_health: 4, first_step: 2 });
         assert_eq!(r.board().tile_count(), 61);
         assert_eq!(r.to_string(), "phalanx-v2");
         assert_eq!("phalanx-v2".parse::<Ruleset>(), Ok(r));
@@ -267,6 +274,8 @@ mod tests {
         assert_eq!(with(|p| p.hoplite.armor = 9), Err(E::Armor(9)));
         assert_eq!(with(|p| p.hoplite.max_health = 0), Err(E::Health(0)));
         assert_eq!(with(|p| p.hoplite.max_health = 21), Err(E::Health(21)));
+        assert_eq!(with(|p| p.hoplite.first_step = 0), Err(E::FirstStep(0)));
+        assert_eq!(with(|p| p.hoplite.first_step = 3), Err(E::FirstStep(3)));
         assert_eq!(with(|p| p.breadth = 4), Err(E::Breadth(4)));
         assert_eq!(with(|p| p.depth = 5), Err(E::Depth(5)));
         assert_eq!(with(|p| p.centre = 5), Err(E::Centre(5)));
@@ -303,6 +312,8 @@ mod tests {
             |p| p.hoplite.armor = 8,
             |p| p.hoplite.max_health = 1,
             |p| p.hoplite.max_health = 20,
+            |p| p.hoplite.first_step = 1,
+            |p| p.hoplite.first_step = 2,
             |p| p.breadth = 0,
             |p| p.breadth = 3,
             |p| p.depth = 0,
@@ -326,20 +337,24 @@ mod tests {
             p.start_row = 4;
         })
         .unwrap();
-        let id = "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,centre=2,points=5,rounds=60";
+        let id = "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60";
         assert_eq!(r.to_string(), id);
         assert_eq!(r.board().tile_count(), 91);
         assert_eq!(id.parse::<Ruleset>(), Ok(r));
+        let single = with(|p| p.hoplite.first_step = 1).unwrap();
+        let id = "phalanx-custom:radius=4,pieces=11,row=3,attack=1,armor=0,health=4,first=1,breadth=1,depth=1,centre=2,points=5,rounds=60";
+        assert_eq!(single.to_string(), id, "a first step of one tile");
+        assert_eq!(id.parse::<Ruleset>(), Ok(single));
     }
 
     #[test]
     fn non_canonical_and_malformed_ids_are_rejected() {
         use RulesetError as E;
-        let default_long = "phalanx-custom:radius=4,pieces=11,row=3,attack=1,armor=0,health=4,breadth=1,depth=1,centre=2,points=5,rounds=60";
+        let default_long = "phalanx-custom:radius=4,pieces=11,row=3,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60";
         assert_eq!(default_long.parse::<Ruleset>(), Err(E::NotCanonical));
-        let leading_zero = "phalanx-custom:radius=05,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,centre=2,points=5,rounds=60";
+        let leading_zero = "phalanx-custom:radius=05,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60";
         assert_eq!(leading_zero.parse::<Ruleset>(), Err(E::NotCanonical));
-        let invalid = "phalanx-custom:radius=9,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,centre=2,points=5,rounds=60";
+        let invalid = "phalanx-custom:radius=9,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60";
         assert_eq!(invalid.parse::<Ruleset>(), Err(E::Radius(9)));
         for bad in [
             "",
@@ -348,10 +363,11 @@ mod tests {
             "phalanx-custom:radius=5",
             "phalanx-custom:radius=5,pieces=7,row=4,attack=3,armor=2,health=4,wall=1,points=5,rounds=60",
             "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60",
-            "phalanx-custom:pieces=7,radius=5,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,centre=2,points=5,rounds=60",
-            "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,centre=2,points=5,rounds=60,",
-            "phalanx-custom:radius=x,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,centre=2,points=5,rounds=60",
-            "phalanx-custom:radius=999,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,centre=2,points=5,rounds=60",
+            "phalanx-custom:pieces=7,radius=5,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60",
+            "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60,",
+            "phalanx-custom:radius=x,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60",
+            "phalanx-custom:radius=999,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60",
+            "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,centre=2,points=5,rounds=60",
         ] {
             assert_eq!(bad.parse::<Ruleset>(), Err(E::Malformed), "{bad:?}");
         }
@@ -364,14 +380,14 @@ mod tests {
                 let rows: u8 = (start_row..=radius).map(|d| 2 * radius - d + 1).sum();
                 let most = rows.min(16);
                 for pieces_per_side in [1, most.div_ceil(2), most] {
-                    for (attack, armor, max_health, breadth, depth, centre) in
-                        [(1, 0, 1, 0, 0, 0), (1, 0, 4, 1, 1, 2), (9, 8, 20, 3, 4, 4)]
+                    for (attack, armor, max_health, first_step, breadth, depth, centre) in
+                        [(1, 0, 1, 1, 0, 0, 0), (1, 0, 4, 2, 1, 1, 2), (9, 8, 20, 2, 3, 4, 4)]
                     {
                         let p = Params {
                             radius,
                             pieces_per_side,
                             start_row,
-                            hoplite: KindStats { attack, armor, max_health },
+                            hoplite: KindStats { attack, armor, max_health, first_step },
                             breadth,
                             depth,
                             centre,
@@ -396,19 +412,20 @@ mod laws {
 
     const IDS: [&str; 2] = [
         "phalanx-v2",
-        "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,centre=2,points=5,rounds=60",
+        "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60",
     ];
 
     proptest! {
         #[test]
         fn anything_that_parses_prints_back_byte_for_byte(
             v in (0u8..=10, 0u8..=20, 0u8..=10, 0u8..=10, 0u8..=9, 0u8..=21, 0u8..=4, 0u8..=5, 0u8..=5, 0u8..=21, 0u16..=260),
+            first in 0u8..=3,
             zero in any::<bool>(),
         ) {
             let (radius, pieces, row, attack, armor, health, breadth, depth, centre, points, rounds) = v;
             let pad = if zero { "0" } else { "" };
             let text = format!(
-                "phalanx-custom:radius={pad}{radius},pieces={pieces},row={row},attack={attack},armor={armor},health={health},breadth={breadth},depth={depth},centre={centre},points={points},rounds={rounds}"
+                "phalanx-custom:radius={pad}{radius},pieces={pieces},row={row},attack={attack},armor={armor},health={health},first={first},breadth={breadth},depth={depth},centre={centre},points={points},rounds={rounds}"
             );
             if let Ok(r) = text.parse::<Ruleset>() {
                 prop_assert_eq!(r.to_string(), text);

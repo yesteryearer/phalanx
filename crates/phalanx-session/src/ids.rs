@@ -39,8 +39,7 @@ impl Ids {
 
     /// Follows the piece that `action` moves.
     pub(crate) fn played(&mut self, action: Action, board: &Board) {
-        let Action::Step { from, dir, .. } = action else { return };
-        let Some(to) = board.neighbour(from, dir) else { return };
+        let (from, Some(to)) = (action.piece(), action.to(board)) else { return };
         for entry in &mut self.0 {
             if entry.0 == from {
                 entry.0 = to;

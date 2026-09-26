@@ -213,6 +213,20 @@ fn a_game_that_cannot_start_leaves_the_current_one() {
 }
 
 #[test]
+fn a_two_tile_step_is_played_and_outlined_by_its_two_tiles() {
+    let mut a = game(None);
+    let out = a.submit_action("c2-d4:N");
+    assert!(
+        out.events[0].starts_with(r#"{"type":"played","side":"A","action":"c2-d4:N","piece":7,"#),
+        "{}",
+        out.events[0]
+    );
+    let view = kinds(&out).iter().position(|&k| k == "view").map(|at| &out.events[at]);
+    let view = view.expect("a view");
+    assert!(view.contains(r#""last":{"from":"c2","to":"d4"}"#), "{view}");
+}
+
+#[test]
 fn a_quiet_action_is_played_revealed_and_viewed() {
     let mut a = game(None);
     // c2 (7) has left its row: b2 and d2 no longer stand side by side, and each lost a flank. On c3, it
@@ -269,7 +283,7 @@ fn a_quiet_action_is_played_revealed_and_viewed() {
         )
     );
     let actions = a.legal_actions(None).reply.unwrap();
-    assert_eq!(actions.matches(r#"{"n":"#).count(), 103, "Sparta's start mirrors Athens'");
+    assert_eq!(actions.matches(r#"{"n":"#).count(), 221, "Sparta's start mirrors Athens'");
 }
 
 #[test]
@@ -427,8 +441,8 @@ fn actions_are_refused_with_their_reason() {
     let mut a = game(None);
     assert_eq!(a.submit_action("zzz"), refused("bad-notation", r#""zzz" is not an action"#));
     assert_eq!(
-        a.preview("c2-c4:N", None),
-        refused("bad-notation", r#""c2-c4:N" is not an action"#)
+        a.preview("c2-c5:N", None),
+        refused("bad-notation", r#""c2-c5:N" is not an action"#)
     );
     let illegal = refused("illegal-action", "the action is not legal");
     assert_eq!(a.submit_action("c2-c3:S"), illegal);

@@ -42,6 +42,9 @@ function onPointerMove(event: PointerEvent): void {
     />
     <polygon class="centre-ring" :points="scene.centreRing" />
     <polygon v-for="p in scene.last" :key="p" class="last" :points="p" />
+    <text v-for="t in scene.names" :key="`name${t.name}`" class="tname" :x="t.x" :y="t.y">
+      {{ t.name }}
+    </text>
     <line
       v-for="(l, i) in scene.links"
       :key="`link${i}`"

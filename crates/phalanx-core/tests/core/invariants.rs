@@ -79,7 +79,7 @@ fn every_ending_is_reached_well_formed() {
         radius: 2,
         pieces_per_side: 1,
         start_row: 1,
-        hoplite: KindStats { attack: 9, armor: 2, max_health: 1 },
+        hoplite: KindStats { attack: 9, armor: 2, max_health: 1, first_step: 2 },
         ..Params::default()
     })
     .unwrap();
@@ -100,7 +100,7 @@ fn the_extreme_ruleset_plays_out() {
         radius: 8,
         pieces_per_side: 16,
         start_row: 1,
-        hoplite: KindStats { attack: 9, armor: 0, max_health: 20 },
+        hoplite: KindStats { attack: 9, armor: 0, max_health: 20, first_step: 2 },
         breadth: 3,
         depth: 4,
         centre: 4,
@@ -136,7 +136,7 @@ enum Call {
 }
 
 fn arb_call() -> impl Strategy<Value = Call> {
-    let index = 0u16..217 * 42;
+    let index = 0u16..217 * 114;
     let tile = 0u8..217;
     let picks = proptest::collection::vec((tile.clone(), tile.clone()), 0..4);
     prop_oneof![

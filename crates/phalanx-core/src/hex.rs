@@ -1,4 +1,5 @@
-//! Directions, facings and the six slots around a piece (spec 3.1–3.2).
+//! Directions, facings, the six slots around a piece, and the twelve tiles two away (spec 3.1–3.2,
+//! 10.2).
 //!
 //! Everything here is arithmetic modulo 6. A neighbour in direction `k` of a piece facing `f` sits in
 //! slot `(k − f) mod 6`, and that single relation defines front, side and rear.
@@ -12,6 +13,13 @@ pub struct Dir(u8);
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[must_use]
 pub struct Facing(u8);
+
+/// One of the twelve tiles two away from a tile, indexed clockwise from east, 30° apart (spec 10.2).
+/// Bearing `2k` is two steps in direction `k`; bearing `2k + 1` lies between directions `k` and `k + 1`,
+/// one step in each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[must_use]
+pub struct Bearing(u8);
 
 /// Where a neighbour sits relative to a piece's facing. The discriminant is `(k − f) mod 6`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -80,6 +88,37 @@ impl Dir {
             f += 1;
         }
         out
+    }
+}
+
+impl Bearing {
+    /// All twelve bearings in index order.
+    pub const ALL: [Bearing; 12] = {
+        let mut all = [Bearing(0); 12];
+        let mut b = 0;
+        while b < 12 {
+            all[b as usize] = Bearing(b);
+            b += 1;
+        }
+        all
+    };
+
+    /// The bearing with index `b`, reduced modulo 12.
+    pub const fn new(b: u8) -> Bearing {
+        Bearing(b % 12)
+    }
+
+    /// The index, 0..12.
+    pub const fn index(self) -> u8 {
+        self.0
+    }
+
+    /// The axial change `(dq, dr)` to the tile two away: a step in direction `b / 2`, then one in
+    /// direction `b / 2` rounded up.
+    pub const fn delta(self) -> (i8, i8) {
+        let (q1, r1) = Dir::new(self.0 / 2).delta();
+        let (q2, r2) = Dir::new(self.0.div_ceil(2)).delta();
+        (q1 + q2, r1 + r2)
     }
 }
 
@@ -205,6 +244,37 @@ mod tests {
             let (a, b) = d.delta();
             assert_eq!(d.opposite().delta(), (-a, -b));
         }
+    }
+
+    #[test]
+    fn bearings_name_the_twelve_tiles_two_away() {
+        let deltas: Vec<(i8, i8)> = Bearing::ALL.iter().map(|b| b.delta()).collect();
+        assert_eq!(
+            deltas,
+            [
+                (2, 0),
+                (1, 1),
+                (0, 2),
+                (-1, 2),
+                (-2, 2),
+                (-2, 1),
+                (-2, 0),
+                (-1, -1),
+                (0, -2),
+                (1, -2),
+                (2, -2),
+                (2, -1)
+            ]
+        );
+        for (b, (dq, dr)) in Bearing::ALL.into_iter().zip(deltas) {
+            assert_eq!(dq.abs().max(dr.abs()).max((dq + dr).abs()), 2, "{b:?} is two away");
+            // An even bearing is two steps one way; an odd one is a step either side of it.
+            let (first, second) = (Dir::new(b.index() / 2), Dir::new(b.index().div_ceil(2)));
+            let ((q1, r1), (q2, r2)) = (first.delta(), second.delta());
+            assert_eq!((q1 + q2, r1 + r2), (dq, dr), "{b:?}");
+        }
+        assert_eq!(Bearing::new(13), Bearing::new(1));
+        assert_eq!(Bearing::new(11).index(), 11);
     }
 
     #[test]

@@ -5,7 +5,7 @@
 
 use core::fmt;
 
-use crate::hex::Dir;
+use crate::hex::{Bearing, Dir};
 
 /// The largest board radius a ruleset may use. Radius 8 has 217 tiles, which fits a `u8` index.
 pub(crate) const MAX_RADIUS: u8 = 8;
@@ -31,6 +31,7 @@ pub struct Board {
     count: u8,
     coords: [(i8, i8); 256],
     neighbours: [[u8; 6]; 256],
+    two_away: [[u8; 12]; 256],
     lookup: [[u8; SPAN]; SPAN],
 }
 
@@ -44,6 +45,7 @@ impl Board {
             count: 0,
             coords: [(0, 0); 256],
             neighbours: [[NONE; 6]; 256],
+            two_away: [[NONE; 12]; 256],
             lookup: [[NONE; SPAN]; SPAN],
         };
         // Canonical order: rank ascending (r from R down to -R), then file ascending (q from -R to R).
@@ -63,6 +65,10 @@ impl Board {
             for d in Dir::ALL {
                 let (dq, dr) = d.delta();
                 board.neighbours[i][usize::from(d.index())] = board.raw(q + dq, rr + dr);
+            }
+            for b in Bearing::ALL {
+                let (dq, dr) = b.delta();
+                board.two_away[i][usize::from(b.index())] = board.raw(q + dq, rr + dr);
             }
         }
         board
@@ -120,6 +126,14 @@ impl Board {
     /// The neighbour of `t` in direction `d`, if it is on the board.
     pub fn neighbour(&self, t: Tile, d: Dir) -> Option<Tile> {
         match self.neighbours[usize::from(t.0)][usize::from(d.index())] {
+            NONE => None,
+            i => Some(Tile(i)),
+        }
+    }
+
+    /// The tile two away from `t` at bearing `b`, if it is on the board.
+    pub fn two_away(&self, t: Tile, b: Bearing) -> Option<Tile> {
+        match self.two_away[usize::from(t.0)][usize::from(b.index())] {
             NONE => None,
             i => Some(Tile(i)),
         }
@@ -225,6 +239,24 @@ mod tests {
     }
 
     #[test]
+    fn tiles_two_away_in_bearing_order() {
+        let b = Board::new(4);
+        let around = |name: &str| -> Vec<String> {
+            let t = named(&b, name);
+            Bearing::ALL
+                .iter()
+                .map(|&x| b.two_away(t, x).map_or("-".to_string(), |n| b.name(n).to_string()))
+                .collect()
+        };
+        assert_eq!(
+            around("e5"),
+            ["g5", "f4", "e3", "d3", "c3", "c4", "c5", "d6", "e7", "f7", "g7", "g6"]
+        );
+        assert_eq!(around("a1"), ["c1", "-", "-", "-", "-", "-", "-", "-", "a3", "b3", "c3", "c2"]);
+        assert_eq!(b.two_away(Tile(255), Bearing::new(0)), None, "a tile from another board");
+    }
+
+    #[test]
     fn other_radii() {
         assert_eq!(Board::new(2).tile_count(), 19);
         let b8 = Board::new(8);
@@ -269,6 +301,21 @@ mod tests {
                 for d in Dir::ALL {
                     if let Some(n) = b.neighbour(t, d) {
                         assert_eq!(b.neighbour(n, d.opposite()), Some(t));
+                    }
+                }
+                for x in Bearing::ALL {
+                    let far = b.two_away(t, x);
+                    let (dq, dr) = x.delta();
+                    assert_eq!(far, b.tile(q + dq, rr + dr), "{t:?} {x:?}");
+                    if let Some(n) = far {
+                        assert_eq!(b.two_away(n, Bearing::new(x.index() + 6)), Some(t));
+                    }
+                    // Each path of two steps that stays on the board ends there.
+                    let (low, high) = (x.index() / 2, x.index().div_ceil(2));
+                    for (first, second) in [(low, high), (high, low)] {
+                        if let Some(middle) = b.neighbour(t, Dir::new(first)) {
+                            assert_eq!(b.neighbour(middle, Dir::new(second)), far, "{t:?} {x:?}");
+                        }
                     }
                 }
             }

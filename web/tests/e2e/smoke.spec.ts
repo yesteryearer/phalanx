@@ -9,7 +9,8 @@ test('starts a local game and plays a move @smoke', async ({ page }) => {
   await waitForMove(page, 'Athens');
   await expect(page.locator('.board g.glyph')).toHaveCount(22);
   await press(page.locator('.board g.glyph[data-piece][data-tile="c2"]'));
-  await expect(page.locator('.board polygon.kite')).toHaveCount(13);
+  // 13 corner targets of one tile, and 21 of its two-tile steps (spec 3.4).
+  await expect(page.locator('.board polygon.kite')).toHaveCount(34);
   // Athens' choices are drawn in Athens' blue, and Sparta's below in Sparta's red (design-m2-m3 7.1).
   const legal = page.locator('.board polygon.tile.legal').first();
   await expect(legal).toHaveCSS('stroke', 'rgb(27, 87, 150)');
