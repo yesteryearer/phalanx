@@ -287,6 +287,7 @@ mod tests {
         fails("A Q 1 0-0 AHa2N4 SHi8S4", 2, Expected("phase"));
         fails("A M 0 0-0 AHa2N4 SHi8S4", 4, OutOfRange);
         fails("A M 121 0-0 AHa2N4 SHi8S4", 4, OutOfRange);
+        fails("A M 123456 0-0 AHa2N4 SHi8S4", 4, OutOfRange);
         fails("S M 1 0-0 AHa2N4 SHi8S4", 0, Inconsistent);
         fails("A M 1 0-0 AHa2N4 AHa2N4 SHi8S4", 17, Duplicate);
         fails("A M 1 0-0 AHa2N4 SHa2S4", 17, Duplicate);
@@ -322,11 +323,27 @@ mod tests {
         // A centre win needs the winner to hold the centre, have exactly the target and be to act.
         fails("A E 11 5-0 AHe5N4 SHe6S4 = A centre", 25, Inconsistent);
         fails("S E 12 5-0 AHe5N4 SHi9S4 = A centre", 25, Inconsistent);
+        fails("A E 11 5-0 AHe5N4 SHi9S4 = D centre", 25, Inconsistent);
         // Annihilation needs the loser to have no pieces.
         fails("S E 66 1-0 AHa2N4 SHe5S3 = S annihilation", 25, Inconsistent);
         // The round limit comes only after turn 120 and follows points, then pieces.
         fails("S E 118 4-4 AHe5N4 SHh8S4 SHi9S4 = S round-limit", 33, Inconsistent);
         fails("S E 120 4-4 AHe5N4 SHh8S4 SHi9S4 = A round-limit", 33, Inconsistent);
+    }
+
+    #[test]
+    fn time_and_resignation_are_taken_as_claimed() {
+        // The session decides these (spec 8), so a position may claim them anywhere below the target;
+        // a resignation always has a winner.
+        for text in [
+            "S E 30 2-1 AHe5N4 SHi9S4 = A time",
+            "S E 30 2-1 AHe5N4 SHi9S4 = D time",
+            "A E 31 2-1 AHe5N4 SHi9S4 = S resignation",
+        ] {
+            round_trip(text);
+        }
+        fails("S E 30 5-1 AHe5N4 SHi9S4 = A time", 25, Inconsistent);
+        fails("S E 30 2-1 AHe5N4 SHi9S4 = D resignation", 25, Inconsistent);
     }
 }
 

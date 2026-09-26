@@ -133,5 +133,6 @@ mod tests {
         assert_eq!(a, b);
         assert_eq!(hash_of(&a), hash_of(&b));
         assert_eq!(format!("{a:?}"), "[1, 2]");
+        assert_eq!(List::<u8, 4>::default(), List::new());
     }
 }

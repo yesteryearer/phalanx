@@ -49,6 +49,26 @@ pub struct Turn {
 }
 
 /// A game record (spec 5.6). It holds only turns the rules accept, so its text always replays.
+///
+/// ```
+/// use phalanx_core::{Outcome, Reason, Record, Side};
+///
+/// let text = "\
+/// [Game \"Phalanx\"]
+/// [Ruleset \"phalanx-v1\"]
+/// [Date \"2026-09-25\"]
+/// [Athens \"Human\"]
+/// [Sparta \"Human\"]
+/// [Clock \"off\"]
+/// [Result \"A\"]
+/// [Reason \"centre\"]
+/// [Position \"S M 10 4-0 AHe5N4 SHi9S4\"]
+/// 10. i9:SW
+/// ";
+/// let record = Record::parse(text).unwrap();
+/// assert_eq!(record.result(), Some(Outcome { winner: Some(Side::Athens), reason: Reason::Centre }));
+/// assert_eq!(record.to_string(), text);
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     rules: Ruleset,
@@ -485,6 +505,8 @@ mod tests {
             rules.show(b.state()).to_string(),
             "S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHc6S4 SHd6S4 SHf6S3 SHg7S4 SHe8S3"
         );
+        assert_eq!((b.rules(), b.labels()), (&rules, &labels()));
+        assert_eq!(b.position(), Some(&rules.parse::<State>(Q39).unwrap()));
         assert_eq!(Record::parse(&worked_example()), Ok(b));
 
         let start = rules.parse("S M 10 4-0 AHe5N4 SHi9S4").unwrap();

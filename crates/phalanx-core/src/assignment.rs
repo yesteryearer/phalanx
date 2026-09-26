@@ -19,7 +19,19 @@ pub struct Pick {
     pub target: Tile,
 }
 
-/// A side's picks, sorted by striker tile, at most one per striker.
+/// A side's picks, sorted by striker tile, at most one per striker. In notation (spec 5.4) the side
+/// comes first, then each pick as `striker>target`.
+///
+/// ```
+/// use phalanx_core::{Assignment, Ruleset, Side};
+///
+/// let rules = Ruleset::default();
+/// let board = rules.board();
+/// let (side, picks): (Side, Assignment) = rules.parse("A: g6>f6").unwrap();
+/// assert_eq!(side, Side::Athens);
+/// assert_eq!(picks.target_of(board.parse_tile("g6").unwrap()), board.parse_tile("f6"));
+/// assert_eq!(rules.show(&(side, picks)).to_string(), "A: g6>f6");
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[must_use]
 pub struct Assignment(List<Pick, MAX_PIECES>);

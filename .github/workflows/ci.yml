@@ -24,3 +24,14 @@ jobs:
       - name: Benchmark smoke run (each benchmark once)
         run: cargo bench -p phalanx-core --bench engine -- --test
       - run: cargo build -p phalanx-core --target wasm32-unknown-unknown
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Line coverage of phalanx-core, at least 95% (spec 11.3)
+        run: cargo llvm-cov -p phalanx-core --fail-under-lines 95

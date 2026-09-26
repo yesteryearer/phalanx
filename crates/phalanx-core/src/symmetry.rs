@@ -176,6 +176,10 @@ mod tests {
         }
         assert_eq!(Sym::MIRROR.slot(Slot::FrontLeft), Slot::FrontRight);
         assert_eq!(Sym::MIRROR.slot(Slot::Right), Slot::Left);
+        let b = Board::new(4);
+        assert_eq!(Dir::new(2).map(R1, &b), Dir::new(3));
+        assert_eq!(Facing::NW.map(Sym::MIRROR, &b), Facing::NE);
+        assert_eq!([Sym::new(7, true).rot(), Sym::ROT180.rot()], [1, 3]);
     }
 
     #[test]

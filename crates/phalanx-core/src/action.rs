@@ -10,7 +10,17 @@ use crate::ruleset::Ruleset;
 use crate::state::{Kind, Phase, Piece, Side, State};
 use crate::symmetry::{Sym, Symmetric};
 
-/// What a side does on its turn.
+/// What a side does on its turn. In notation (spec 5.3) a step reads `from-to:facing`, and a turn in
+/// place `tile:facing`.
+///
+/// ```
+/// use phalanx_core::{Action, Facing, Ruleset};
+///
+/// let rules = Ruleset::default();
+/// let step: Action = rules.parse("g5-g6:NW").unwrap();
+/// assert_eq!(step.facing(), Facing::NW);
+/// assert_eq!(rules.show(&step).to_string(), "g5-g6:NW");
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[must_use]
 pub enum Action {
@@ -498,6 +508,7 @@ mod tests {
         assert_eq!(Action::from_index(b, 2562), None);
         // Sparta's d8-d7:S, seen from Sparta's side, is Athens' f2-f3:N.
         assert_eq!(act("d8-d7:S").perspective_index(b, Side::Sparta), act("f2-f3:N").index());
+        assert_eq!(act("f2-f3:N").perspective_index(b, Side::Athens), 450);
         assert_eq!(act("f2-f3:N").index(), 450);
     }
 

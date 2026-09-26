@@ -198,6 +198,16 @@ impl State {
 impl Ruleset {
     /// The starting position (spec 3.4): each side's pieces centred in the row at `start_row` from the
     /// centre, Athens below facing N and Sparta its half-turn image facing S, all at full health.
+    ///
+    /// ```
+    /// let rules = phalanx_core::Ruleset::default();
+    /// let start = rules.initial();
+    /// assert_eq!(
+    ///     rules.show(&start).to_string(),
+    ///     "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4"
+    /// );
+    /// assert_eq!(rules.legal_actions(&start).count(), 78);
+    /// ```
     pub fn initial(&self) -> State {
         let p = self.params();
         let board = self.board();
