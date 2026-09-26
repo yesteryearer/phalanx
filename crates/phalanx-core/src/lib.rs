@@ -39,7 +39,7 @@ pub use assignment::{Assignment, Pick};
 pub use board::{Board, Tile};
 pub use combat::{AssignmentError, CombatReport, Hit, Options, Strike, Striker, Strikers};
 pub use formation::{Support, WallLink};
-pub use hex::{Dir, Facing, Group, Slot};
+pub use hex::{Bearing, Dir, Facing, Group, Slot};
 pub use notation::{Notation, ParseError, ParseErrorKind, Shown};
 pub use preview::{Possible, Preview, Range};
 pub use record::{Labels, Record, RecordError, RecordErrorKind, Turn};

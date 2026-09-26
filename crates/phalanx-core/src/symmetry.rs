@@ -5,7 +5,7 @@
 //! that implements [`Symmetric`].
 
 use crate::board::{Board, Tile};
-use crate::hex::{Dir, Facing, Slot};
+use crate::hex::{Bearing, Dir, Facing, Slot};
 
 /// One of the twelve symmetries: rotate by `rot` × 60° clockwise, then mirror left–right if `mirror`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -100,6 +100,12 @@ impl Sym {
         Facing::new(if self.mirror { (6 - x) % 6 } else { x })
     }
 
+    /// Maps a bearing: a rotation adds `2 × rot`; the mirror sends `b` to `6 − b` (spec 10.3).
+    pub const fn bearing(self, b: Bearing) -> Bearing {
+        let x = (b.index() + 2 * self.rot) % 12;
+        Bearing::new(if self.mirror { (18 - x) % 12 } else { x })
+    }
+
     /// Maps a slot: rotations fix it; the mirror swaps left and right, sending `j` to `3 − j`.
     pub const fn slot(self, s: Slot) -> Slot {
         if self.mirror { Slot::from_index((9 - s.index()) % 6) } else { s }
@@ -121,6 +127,12 @@ impl Symmetric for Tile {
 impl Symmetric for Dir {
     fn map(&self, g: Sym, _: &Board) -> Dir {
         g.dir(*self)
+    }
+}
+
+impl Symmetric for Bearing {
+    fn map(&self, g: Sym, _: &Board) -> Bearing {
+        g.bearing(*self)
     }
 }
 
@@ -183,6 +195,20 @@ mod tests {
     }
 
     #[test]
+    fn bearings() {
+        let b = |i| Bearing::new(i);
+        for i in 0..12 {
+            assert_eq!(R1.bearing(b(i)), b(i + 2));
+            assert_eq!(Sym::MIRROR.bearing(b(i)), b((18 - i) % 12));
+        }
+        // Straight up stays up under the mirror; east becomes west.
+        assert_eq!(Sym::MIRROR.bearing(b(9)), b(9));
+        assert_eq!(Sym::MIRROR.bearing(b(0)), b(6));
+        assert_eq!(Sym::ROT180.bearing(b(9)), b(3));
+        assert_eq!(b(11).map(Sym::MIRROR, &Board::new(4)), b(7));
+    }
+
+    #[test]
     fn group_laws() {
         let distinct: std::collections::HashSet<Sym> = Sym::ALL.into_iter().collect();
         assert_eq!(distinct.len(), 12);
@@ -218,6 +244,9 @@ mod tests {
                 for d in Dir::ALL {
                     assert_eq!(h.dir(g.dir(d)), gh.dir(d));
                 }
+                for x in Bearing::ALL {
+                    assert_eq!(h.bearing(g.bearing(x)), gh.bearing(x));
+                }
             }
         }
     }
@@ -236,6 +265,12 @@ mod tests {
                         assert_eq!(
                             b.neighbour(gt, g.dir(d)),
                             b.neighbour(t, d).map(|n| n.map(g, &b))
+                        );
+                    }
+                    for x in Bearing::ALL {
+                        assert_eq!(
+                            b.two_away(gt, g.bearing(x)),
+                            b.two_away(t, x).map(|n| n.map(g, &b))
                         );
                     }
                 }
