@@ -1,0 +1,659 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>:root{color-scheme:light dark}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<title>Breadth and Depth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&family=GFS+Neohellenic:wght@400;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  /* The game's palette and faces (web/src/styles/tokens.css). */
+  :root {
+    --font-display: "GFS Neohellenic", "Gill Sans", "Optima", "Candara", "Segoe UI", sans-serif;
+    --font-body: "Commissioner", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --bg: #EDF0F2; --panel: #F8FAFB; --ink: #16212C; --ink-2: #4E5C69;
+    --rule: #D6DDE2; --rule-strong: #B9C4CC; --grid: #A9B5BF; --tile: #FFFFFF; --halo: #FFFFFF;
+    --you: #1B5796; --foe: #A4262E; --shield-ink: #FFFFFF; --strike: #94570A; --centre: #F6EAC9;
+    --good: #2E6B3F;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0E1318; --panel: #141B22; --ink: #E3E9EE; --ink-2: #9FADB9;
+      --rule: #26303A; --rule-strong: #36424E; --grid: #3F4B57; --tile: #19212A; --halo: #19212A;
+      --you: #6CA8EA; --foe: #EC7880; --shield-ink: #0E1318; --strike: #F2B655; --centre: #2C2616;
+      --good: #7CC08E;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0E1318; --panel: #141B22; --ink: #E3E9EE; --ink-2: #9FADB9;
+    --rule: #26303A; --rule-strong: #36424E; --grid: #3F4B57; --tile: #19212A; --halo: #19212A;
+    --you: #6CA8EA; --foe: #EC7880; --shield-ink: #0E1318; --strike: #F2B655; --centre: #2C2616;
+    --good: #7CC08E;
+  }
+  body { background: var(--bg); color: var(--ink); font: 400 16px/1.6 var(--font-body); padding-inline: 16px; padding-block: 40px 72px; }
+  .page { max-width: 1120px; margin-inline: auto; display: grid; gap: 48px; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 700; line-height: 1.1; margin: 0; text-wrap: balance; }
+  h1 { font-size: clamp(2.4rem, 5vw, 3.4rem); }
+  h2 { font-size: 2rem; }
+  h3 { font-size: 1.45rem; }
+  p { margin: 0; }
+  .prose { max-width: 68ch; display: grid; gap: 12px; }
+  .eyebrow { font: 600 0.74rem/1.2 var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
+  .mono, code { font-family: var(--font-mono); font-size: 0.92em; }
+  b { font-weight: 600; }
+
+  .rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .rule { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 16px 18px; display: grid; gap: 6px; align-content: start; }
+  .rule h3 { font-size: 1.25rem; }
+  .formula { font-family: var(--font-mono); font-size: 0.9rem; background: var(--bg); border-radius: 8px; padding: 10px 12px; line-height: 1.7; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; font-size: 0.9rem; color: var(--ink-2); }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend svg { width: 34px; height: 18px; overflow: visible; }
+
+  .scenarios { display: grid; gap: 28px; }
+  .scenario { background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; padding: 22px; display: grid; gap: 16px; }
+  .scenario .body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 22px; align-items: start; }
+  .board svg { width: 100%; height: auto; display: block; }
+  .scenario .body.whole { grid-template-columns: minmax(0, 1fr); }
+  .scenario .body.whole .board { max-width: 680px; }
+  .verdict { font-weight: 600; }
+  .verdict.good { color: var(--good); }
+  .verdict.bad { color: var(--foe); }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; width: 100%; min-width: 420px; font-size: 0.88rem; }
+  th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font: 600 0.7rem/1.3 var(--font-body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+  td.n { font-family: var(--font-mono); }
+  td.dmg { font-family: var(--font-mono); font-weight: 600; color: var(--strike); }
+  td.dmg.zero { color: var(--ink-2); }
+  .none { color: var(--ink-2); font-size: 0.9rem; }
+
+  /* Board drawing, as the game draws it. */
+  .tile { fill: var(--tile); stroke: var(--grid); stroke-width: 1.2; }
+  .tile.centre { fill: var(--centre); }
+  .sandbox .tile { cursor: pointer; }
+  .sandbox .tile:hover { fill: var(--rule); }
+  .shield { stroke: var(--halo); stroke-width: 2; }
+  .wedge { stroke: var(--halo); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+  .athens .shield, .athens .wedge { fill: var(--you); }
+  .sparta .shield, .sparta .wedge { fill: var(--foe); }
+  .rim { fill: none; stroke: var(--shield-ink); stroke-opacity: .5; stroke-width: 1.2; }
+  .mark { font: 700 12px var(--font-body); fill: var(--shield-ink); text-anchor: middle; }
+  .breadth { stroke-width: 4.5; stroke-linecap: round; }
+  .breadth.athens { stroke: var(--you); }
+  .breadth.sparta { stroke: var(--foe); }
+  .depth { stroke-width: 1.6; stroke-dasharray: 2 3; stroke-linecap: round; fill: none; }
+  .depth.athens { stroke: var(--you); }
+  .depth.sparta { stroke: var(--foe); }
+  .depth-head.athens { fill: var(--you); }
+  .depth-head.sparta { fill: var(--foe); }
+  .arrow-halo { fill: none; stroke: var(--halo); stroke-width: 6; stroke-linecap: round; }
+  .arrow-line { fill: none; stroke: var(--strike); stroke-width: 2.2; stroke-linecap: round; }
+  .arrow-head { fill: var(--strike); stroke: var(--halo); stroke-width: 1.4; stroke-linejoin: round; paint-order: stroke; }
+  .blocked .arrow-line { stroke: var(--ink-2); stroke-dasharray: 3 3; }
+  .blocked .arrow-head { fill: var(--ink-2); }
+  .maybe .arrow-line { stroke-opacity: .55; stroke-dasharray: 6 4; }
+  .maybe .arrow-head { fill-opacity: .55; }
+  .badge rect { fill: var(--halo); stroke: var(--strike); stroke-width: 1.5; }
+  .badge text { font: 600 10.5px var(--font-mono); fill: var(--strike); text-anchor: middle; }
+  .badge.zero rect { stroke: var(--ink-2); }
+  .badge.zero text { fill: var(--ink-2); }
+  .badge.range text { font-size: 8.5px; }
+  .chip rect { fill: var(--halo); stroke-width: 1.2; }
+  .chip text { font: 600 8.5px var(--font-mono); text-anchor: start; }
+  .chip.armor rect { stroke: var(--ink-2); }
+  .chip.armor text, .chip.armor .icon { fill: var(--ink-2); }
+  .chip.attack rect { stroke: var(--strike); }
+  .chip.attack text, .chip.attack .icon { fill: var(--strike); }
+
+  .sandbox { background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; padding: 22px; display: grid; gap: 16px; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tools button {
+    font: 600 0.86rem/1 var(--font-body); color: var(--ink); background: var(--bg);
+    border: 1px solid var(--rule-strong); border-radius: 9px; padding: 9px 14px; cursor: pointer;
+  }
+  .tools button[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+  .tools .sep { width: 1px; height: 24px; background: var(--rule-strong); margin-inline: 6px; }
+  button:focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+  .sandbox .body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+
+  @media (max-width: 760px) {
+    .scenario .body, .sandbox .body { grid-template-columns: minmax(0, 1fr); }
+    .scenario, .sandbox { padding: 16px; }
+  }
+</style>
+
+<div class="page">
+  <header class="prose">
+    <p class="eyebrow">Phalanx · proposed rules v2, second draft</p>
+    <h1>Breadth and depth</h1>
+    <p>Your proposed rules, worked through on real positions. Every number on this page is computed from the rules below for each strike. Several scenarios show the rules working, and some show what still looks wrong, so they can be judged on evidence before they go into the engine.</p>
+  </header>
+
+  <section class="rules" aria-label="The proposed rules">
+    <div class="rule">
+      <h3>Breadth: armor</h3>
+      <p>Two adjacent friends form a wall when they face the same way, when one is turned one corner in toward the other, or when both are turned in toward each other. Facing away breaks it. Each wall partner, at most one per flank, gives +1 armor <b>against the front only</b>, so flanks and rear stay open.</p>
+    </div>
+    <div class="rule">
+      <h3>Depth: attack</h3>
+      <p>+0.5 attack for each friend in the striker's two <b>rear</b> tiles that faces it, and +0.5 for each distinct friend one rank further back facing one of those supporters. A supporter facing away pushes nothing. Two supporters make +1. Halves are summed with the round's other strikes, then rounded down.</p>
+    </div>
+    <div class="rule">
+      <h3>Damage, tallied per round</h3>
+      <p class="formula">sum of the strikers' attacks (1 + depth each)<br>− armor of the weakest direction struck<br>front 1 + breadth · side 0 · rear −1<br>rounded down, never below 0</p>
+      <p>Two hoplites beat one: 1 + 1 − 1 = 1, and the lone hoplite's strike back does 0. Open to discussion: when strikes come from several directions, the weakest one applies. Each side starts with 11 hoplites in two full rows.</p>
+    </div>
+  </section>
+
+  <div class="legend" aria-label="Legend">
+    <span><svg viewBox="0 0 34 18"><line class="breadth athens" x1="3" y1="9" x2="31" y2="9"/></svg>Breadth partners</span>
+    <span><svg viewBox="0 0 34 18"><line class="depth athens" x1="3" y1="9" x2="24" y2="9"/><polygon class="depth-head athens" points="31,9 23,5 23,13"/></svg>Depth support, toward the hoplite it backs</span>
+    <span><svg viewBox="0 0 34 18"><line class="arrow-line" x1="2" y1="9" x2="24" y2="9"/><polygon class="arrow-head" points="32,9 23,4.5 23,13.5"/></svg>Strike</span>
+    <span><svg viewBox="0 0 34 18"><g class="blocked"><line class="arrow-line" x1="2" y1="9" x2="24" y2="9"/><polygon class="arrow-head" points="32,9 23,4.5 23,13.5"/></g></svg>Strike stopped at 0</span>
+    <span><svg viewBox="0 0 34 18"><g class="maybe"><line class="arrow-line" x1="2" y1="9" x2="24" y2="9"/><polygon class="arrow-head" points="32,9 23,4.5 23,13.5"/></g></svg>Possible strike, target still to choose</span>
+    <span><svg viewBox="0 0 34 18"><g class="chip armor"><rect x="7.9" y="3.5" width="18.2" height="11" rx="3.5"/><circle class="icon" cx="13.4" cy="9" r="2.4"/><text x="17.9" y="12.1">2</text></g></svg>Front armor from breadth: +1 for each wall partner</span>
+    <span><svg viewBox="0 0 34 18"><g class="chip attack"><rect x="5.3" y="3.5" width="23.4" height="11" rx="3.5"/><polygon class="icon" points="10.8,5.8 13.6,12.1 8,12.1"/><text x="15.3" y="12.1">1½</text></g></svg>Attack from depth: +0.5 for each supporter</span>
+  </div>
+
+  <section class="scenarios" aria-labelledby="scenarios-title">
+    <h2 id="scenarios-title">Scenarios</h2>
+    <div id="scenario-list"></div>
+  </section>
+
+  <section class="scenarios" aria-labelledby="rotations-title">
+    <div class="prose">
+      <h2 id="rotations-title">Rotation</h2>
+      <p>Neighbours keep a wall when they face the same way or turn in toward each other, and a supporter pushes only while it faces the hoplite it backs. These show where each rule falls, and how turning changes a fight.</p>
+    </div>
+    <div id="rotation-list"></div>
+  </section>
+
+  <section class="sandbox" aria-labelledby="sandbox-title">
+    <div class="prose">
+      <h2 id="sandbox-title">Try your own</h2>
+      <p>Pick a tool, then tap tiles. Rotate turns a hoplite one corner clockwise. Strikes, bonuses and damage update as you go.</p>
+    </div>
+    <div class="tools" role="toolbar" aria-label="Sandbox tools">
+      <button type="button" id="tool-athens" data-tool="A" aria-pressed="true">Place Athens</button>
+      <button type="button" id="tool-sparta" data-tool="S" aria-pressed="false">Place Sparta</button>
+      <button type="button" id="tool-rotate" data-tool="rotate" aria-pressed="false">Rotate</button>
+      <button type="button" id="tool-remove" data-tool="remove" aria-pressed="false">Remove</button>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" id="sandbox-start">Start position</button>
+      <button type="button" id="sandbox-clear">Clear</button>
+    </div>
+    <div class="body">
+      <div class="board" id="sandbox-board"></div>
+      <div id="sandbox-strikes"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  // Geometry: pointy-top hexes, radius 4, axial (q, r). Directions k: E, SE, SW, W, NW, NE.
+  // Facing f points at a corner, clockwise from N; slot j = (k − f) mod 6: 4, 5 front; 0, 3 side; 1, 2 rear.
+  const S = 34, R = 4, ROOT3 = Math.sqrt(3);
+  const DIRS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
+  const FACING = { N: 0, NE: 1, SE: 2, S: 3, SW: 4, NW: 5 };
+  const FILES = 'abcdefghi';
+  const key = (q, r) => q + ',' + r;
+  const onBoard = (q, r) => Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= R;
+  const name = (q, r) => FILES[q + 4] + (5 - r);
+  const parse = (tile) => [FILES.indexOf(tile[0]) - 4, 5 - Number(tile.slice(1))];
+  const centre = (q, r) => [S * ROOT3 * (q + r / 2), S * 1.5 * r];
+  const n2 = (v) => Math.round(v * 100) / 100;
+  const near = (a, b) => { const d = Math.abs(a - b) % 6; return Math.min(d, 6 - d) <= 1; };
+  const at = (map, q, r, k) => map.get(key(q + DIRS[k][0], r + DIRS[k][1]));
+
+  // The proposed rules.
+  /** Whether two adjacent friends form a wall. The line joining them has two forward corners; for one of them,
+   * each must face it or be turned one corner in toward the other. Facing away breaks the wall. */
+  function wall(a, b) {
+    const k = DIRS.findIndex(([dq, dr]) => a.q + dq === b.q && a.r + dr === b.r);
+    if (k < 0 || a.side !== b.side) return false;
+    // Forward corner k puts b on a's right; forward corner k + 3 puts b on a's left.
+    const right = a.f === k || a.f === (k + 1) % 6, rightB = b.f === k || b.f === (k + 5) % 6;
+    const F = (k + 3) % 6;
+    const left = a.f === F || a.f === (F + 5) % 6, leftB = b.f === F || b.f === (F + 1) % 6;
+    return (right && rightB) || (left && leftB);
+  }
+  /** A hoplite's wall partners, at most one on each flank: its right side or front-right, its left side or front-left. */
+  function breadth(map, p) {
+    const flank = (slots) => {
+      for (const j of slots) {
+        const o = at(map, p.q, p.r, (p.f + j) % 6);
+        if (o && wall(p, o)) return o;
+      }
+      return null;
+    };
+    return [flank([0, 5]), flank([3, 4])].filter(Boolean);
+  }
+  /** Whether hoplite o faces p: p stands in one of o's front tiles. */
+  const faces = (map, o, p) => at(map, o.q, o.r, (o.f + 4) % 6) === p || at(map, o.q, o.r, (o.f + 5) % 6) === p;
+  /** The friends in a hoplite's rear tiles that face it. */
+  function backers(map, p) {
+    return [(p.f + 1) % 6, (p.f + 2) % 6].map((k) => at(map, p.q, p.r, k)).filter((o) => o && o.side === p.side && faces(map, o, p));
+  }
+  /** Depth: +0.5 for each backer, and +0.5 for each distinct friend backing a backer, one rank further back. */
+  function depth(map, p) {
+    const first = backers(map, p);
+    const second = new Set();
+    for (const b of first) for (const o of backers(map, b)) if (o !== p && !first.includes(o)) second.add(o);
+    return { first, second: [...second], value: 0.5 * (first.length + second.size) };
+  }
+  function strike(map, p, d) {
+    // The attacker's slot as seen from the defender.
+    const k = DIRS.findIndex(([dq, dr]) => d.q + dq === p.q && d.r + dr === p.r);
+    const j = ((k - d.f) % 6 + 6) % 6;
+    const group = j === 4 || j === 5 ? 'front' : j === 0 || j === 3 ? 'side' : 'rear';
+    const dep = depth(map, p).value;
+    return { p, d, group, dep, attack: 1 + dep };
+  }
+  function strikes(pieces) {
+    const map = new Map(pieces.map((p) => [key(p.q, p.r), p]));
+    const out = [];
+    for (const p of pieces) {
+      const targets = [(p.f + 4) % 6, (p.f + 5) % 6].map((k) => at(map, p.q, p.r, k)).filter((o) => o && o.side !== p.side);
+      for (const d of targets) out.push({ ...strike(map, p, d), maybe: targets.length === 2 });
+    }
+    return { map, list: out };
+  }
+  const ARMOR = { front: 1, side: 0, rear: -1 };
+  /** A round's strikes on one hoplite: their attacks summed, less the armor of the weakest direction struck
+   * (breadth counts only against the front), rounded down, never below 0. */
+  function result(map, d, hits) {
+    if (hits.length === 0) return null;
+    const bre = breadth(map, d).length;
+    const armorOf = (g) => ARMOR[g] + (g === 'front' ? bre : 0);
+    const group = hits.map((h) => h.group).reduce((a, g) => (armorOf(g) < armorOf(a) ? g : a));
+    const attack = hits.reduce((t, h) => t + h.attack, 0);
+    const armor = armorOf(group);
+    return { attack, group, bre: group === 'front' ? bre : 0, armor, damage: Math.max(0, Math.floor(attack - armor)) };
+  }
+  /** Per struck hoplite: the damage from its certain strikes, and from every strike that might land. */
+  function tally(map, list) {
+    const by = new Map();
+    for (const s of list) (by.get(s.d) || by.set(s.d, []).get(s.d)).push(s);
+    return [...by].map(([d, hits]) => ({
+      d, hits,
+      least: result(map, d, hits.filter((h) => !h.maybe)),
+      most: result(map, d, hits),
+    }));
+  }
+
+  // Drawing.
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  const hexPoints = ([x, y], s = S) =>
+    [0, 1, 2, 3, 4, 5].map((i) => { const a = (Math.PI / 180) * (-90 + 60 * i); return n2(x + s * Math.cos(a)) + ',' + n2(y + s * Math.sin(a)); }).join(' ');
+
+  /** An arrow from centre a toward centre b, shifted sideways by `offset`, its tip `shorten` short of b. */
+  function arrowShape(a, b, offset, shorten) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    const ox = -uy * offset, oy = ux * offset;
+    const s = [a[0] + ux * 15 + ox, a[1] + uy * 15 + oy];
+    const e = [b[0] - ux * shorten + ox, b[1] - uy * shorten + oy];
+    const base = [e[0] - ux * 8, e[1] - uy * 8];
+    const head = [e, [base[0] - uy * 4.5, base[1] + ux * 4.5], [base[0] + uy * 4.5, base[1] - ux * 4.5]];
+    return { s, base, head: head.map((p) => n2(p[0]) + ',' + n2(p[1])).join(' ') };
+  }
+
+  /** A number as the page writes it. */
+  const fmt = (v) => String(Math.round(v * 10) / 10);
+
+  // Labels. Each kind has one place by its hoplite, the same whatever it faces: damage above right, resting on the
+  // shield as in the game; armor below right; attack below left. The chips hang from their inner top corner, clear of
+  // the spear when it points down, and grow outward; a half is written ½ there, so that a chip fits beside the next
+  // hoplite's. Lines (strikes, pushes and walls) pass under them.
+  const SLOT = { badge: [18.5, -16], armor: [7, 14.5], attack: [-7, 14.5] };
+  const CHIP_H = 11;
+  const chipWidth = (text) => 13 + 5.2 * text.length;
+
+  function draw(container, pieces, opts = {}) {
+    const { map, list } = strikes(pieces);
+    const tallies = tally(map, list);
+    const cls = (p) => (p.side === 'A' ? 'athens' : 'sparta');
+    const place = (p, [dx, dy]) => { const [x, y] = centre(p.q, p.r); return [x + dx, y + dy]; };
+
+    // The labels at their places: the bonus chips of every hoplite that has one, and the damage badge of every
+    // hoplite struck.
+    const labels = [];
+    for (const p of pieces) {
+      for (const [kind, value] of [['armor', breadth(map, p).length], ['attack', depth(map, p).value]]) {
+        if (!value) continue;
+        const text = fmt(value).replace(/^0\.5$/, '½').replace(/\.5$/, '½'), w = chipWidth(text), [x, y] = place(p, SLOT[kind]);
+        labels.push({ kind, p, text, x: kind === 'armor' ? x : x - w, y, w, h: CHIP_H });
+      }
+    }
+    for (const t of tallies) {
+      const min = t.least ? t.least.damage : 0, max = t.most.damage;
+      const text = min === max ? fmt(min) : fmt(min) + '–' + fmt(max);
+      const w = text.length > 1 ? Math.max(16.6, 2.9 + 5.1 * text.length) : 16.6, [x, y] = place(t.d, SLOT.badge);
+      labels.push({ kind: 'badge', p: t.d, text, zero: max === 0, x: x - w / 2, y: y - 7.5, w, h: 15 });
+    }
+
+    // The view: the whole board for the sandbox, otherwise the pieces and a margin; grown to hold every label.
+    let x0, y0, x1, y1;
+    if (opts.full || pieces.length === 0) {
+      [x0, y0, x1, y1] = [-S * ROOT3 * 4.5 - 4, -S * 6.5 - 4, S * ROOT3 * 4.5 + 4, S * 6.5 + 4];
+    } else {
+      const cs = pieces.map((p) => centre(p.q, p.r)), pad = S * 1.35;
+      [x0, y0] = [Math.min(...cs.map((c) => c[0])) - pad, Math.min(...cs.map((c) => c[1])) - pad];
+      [x1, y1] = [Math.max(...cs.map((c) => c[0])) + pad, Math.max(...cs.map((c) => c[1])) + pad];
+    }
+    for (const l of labels) {
+      [x0, y0] = [Math.min(x0, l.x - 5), Math.min(y0, l.y - 5)];
+      [x1, y1] = [Math.max(x1, l.x + l.w + 5), Math.max(y1, l.y + l.h + 5)];
+    }
+
+    container.textContent = '';
+    const svg = el('svg', { viewBox: [x0, y0, x1 - x0, y1 - y0].map(n2).join(' '), role: 'img', 'aria-label': opts.label || 'A board position' }, container);
+    for (let q = -R; q <= R; q++) {
+      for (let r = -R; r <= R; r++) {
+        if (!onBoard(q, r)) continue;
+        const t = el('polygon', { class: q === 0 && r === 0 ? 'tile centre' : 'tile', points: hexPoints(centre(q, r)), 'data-tile': key(q, r) }, svg);
+        if (opts.onTap) t.addEventListener('click', () => opts.onTap(q, r));
+      }
+    }
+    // One link per wall pair; depth support as dotted arrows from the friend behind.
+    const walls = [];
+    for (const p of pieces) {
+      for (const o of breadth(map, p)) if (!walls.some(([a, b]) => (a === o && b === p) || (a === p && b === o))) walls.push([p, o]);
+    }
+    for (const [p, o] of walls) {
+      const [a, b] = [centre(p.q, p.r), centre(o.q, o.r)];
+      el('line', { class: 'breadth ' + cls(p), x1: n2(a[0]), y1: n2(a[1]), x2: n2(b[0]), y2: n2(b[1]) }, svg);
+    }
+    for (const p of pieces) {
+      for (const o of backers(map, p)) {
+        const a = arrowShape(centre(o.q, o.r), centre(p.q, p.r), 0, 15);
+        el('line', { class: 'depth ' + cls(p), x1: n2(a.s[0]), y1: n2(a.s[1]), x2: n2(a.base[0]), y2: n2(a.base[1]) }, svg);
+        el('polygon', { class: 'depth-head ' + cls(p), points: a.head }, svg);
+      }
+    }
+    for (const p of pieces) {
+      const [x, y] = centre(p.q, p.r);
+      const g = el('g', { class: cls(p), transform: `translate(${n2(x)} ${n2(y)})`, 'data-piece': name(p.q, p.r) }, svg);
+      const aim = el('g', { transform: `rotate(${270 + 60 * p.f})` }, g);
+      el('path', { class: 'wedge', d: 'M 23 0 L 8.04 6.75 L 8.04 -6.75 Z' }, aim);
+      el('circle', { class: 'shield', r: 12.5 }, g);
+      el('circle', { class: 'rim', r: 8.3 }, g);
+      const t = el('text', { class: 'mark', y: 4.2 }, g);
+      t.textContent = p.side === 'A' ? 'α' : 'Λ';
+      if (opts.onTap) {
+        g.addEventListener('click', () => opts.onTap(p.q, p.r));
+        g.style.cursor = 'pointer';
+      }
+    }
+    // Strikes, side by side where two hoplites strike each other; grey where the hoplite struck takes nothing.
+    for (const s of list) {
+      const both = list.some((o) => o.p === s.d && o.d === s.p);
+      const t = tallies.find((x) => x.d === s.d);
+      const a = arrowShape(centre(s.p.q, s.p.r), centre(s.d.q, s.d.r), both ? 4.5 : 0, 15);
+      const g = el('g', { class: s.maybe ? 'maybe' : t.most.damage === 0 ? 'blocked' : '' }, svg);
+      el('line', { class: 'arrow-halo', x1: n2(a.s[0]), y1: n2(a.s[1]), x2: n2(a.base[0]), y2: n2(a.base[1]) }, g);
+      el('line', { class: 'arrow-line', x1: n2(a.s[0]), y1: n2(a.s[1]), x2: n2(a.base[0]), y2: n2(a.base[1]) }, g);
+      el('polygon', { class: 'arrow-head', points: a.head }, g);
+    }
+    // The labels over everything: chips, then badges.
+    for (const l of labels) {
+      const owner = name(l.p.q, l.p.r), cy = l.y + l.h / 2;
+      if (l.kind === 'badge') {
+        const g = el('g', { class: 'badge' + (l.zero ? ' zero' : '') + (l.text.length > 1 ? ' range' : ''), 'data-owner': owner }, svg);
+        el('rect', { x: n2(l.x), y: n2(l.y), width: n2(l.w), height: l.h, rx: 4 }, g);
+        el('text', { x: n2(l.x + l.w / 2), y: n2(cy + (l.text.length > 1 ? 3 : 3.8)) }, g).textContent = l.text;
+        continue;
+      }
+      const g = el('g', { class: 'chip ' + l.kind, 'data-owner': owner }, svg);
+      el('rect', { x: n2(l.x), y: n2(l.y), width: n2(l.w), height: l.h, rx: 3.5 }, g);
+      const ix = l.x + 5.5;
+      if (l.kind === 'armor') el('circle', { class: 'icon', cx: n2(ix), cy: n2(cy), r: 2.4 }, g);
+      else el('polygon', { class: 'icon', points: `${n2(ix)},${n2(cy - 3.2)} ${n2(ix + 2.8)},${n2(cy + 3.1)} ${n2(ix - 2.8)},${n2(cy + 3.1)}` }, g);
+      el('text', { x: n2(l.x + 10), y: n2(cy + 3.1) }, g).textContent = l.text;
+    }
+    return { map, list, tallies };
+  }
+
+  const neg = (v) => String(v).replace('-', '−');
+  function table(container, drawn) {
+    container.textContent = '';
+    if (drawn.list.length === 0) {
+      const p = document.createElement('p');
+      p.className = 'none';
+      p.textContent = 'No hoplite has an enemy in front, so nothing strikes.';
+      container.appendChild(p);
+      return;
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'table-wrap';
+    const t = document.createElement('table');
+    t.innerHTML = '<thead><tr><th scope="col">Struck</th><th scope="col">Struck by</th><th scope="col">Attack</th><th scope="col">Armor</th><th scope="col">Damage</th></tr></thead>';
+    const tb = document.createElement('tbody');
+    const side = (p) => (p.side === 'A' ? 'Athens ' : 'Sparta ');
+    const sorted = [...drawn.tallies].sort((a, b) => (a.d.side + name(a.d.q, a.d.r)).localeCompare(b.d.side + name(b.d.q, b.d.r)));
+    for (const x of sorted) {
+      const range = (f) => { const lo = x.least ? f(x.least) : null, hi = f(x.most); return lo === null ? hi + ' if chosen' : lo === hi ? String(hi) : lo + ' to ' + hi; };
+      const armorText = (r) => r.group + ' ' + neg(ARMOR[r.group]) + (r.group === 'front' ? ' + ' + r.bre : '') + ' = ' + neg(r.armor);
+      const cells = [
+        [side(x.d) + name(x.d.q, x.d.r), ''],
+        [x.hits.map((h) => name(h.p.q, h.p.r) + ' ' + fmt(h.attack) + ' ' + h.group + (h.maybe ? ' (if chosen)' : '')).join(', '), ''],
+        [range((r) => fmt(r.attack)), 'n'],
+        [x.least && x.least.group !== x.most.group ? armorText(x.least) + ', or ' + armorText(x.most) : armorText(x.most), 'n'],
+        [range((r) => r.damage), x.most.damage === 0 ? 'dmg zero' : 'dmg'],
+      ];
+      const tr = document.createElement('tr');
+      for (const [text, cls] of cells) {
+        const td = document.createElement('td');
+        td.textContent = text;
+        if (cls) td.className = cls;
+        tr.appendChild(td);
+      }
+      tb.appendChild(tr);
+    }
+    t.appendChild(tb);
+    wrap.appendChild(t);
+    container.appendChild(wrap);
+  }
+
+  // Positions: 'A' or 'S', a tile, a facing.
+  const P = (side, tile, f) => { const [q, r] = parse(tile); return { side, q, r, f: FACING[f] }; };
+  const row = (side, tiles, f) => tiles.split(' ').map((t) => P(side, t, f));
+  const START = [
+    ...row('A', 'a2 b2 c2 d2 e2 f2', 'N'), ...row('A', 'a1 b1 c1 d1 e1', 'N'),
+    ...row('S', 'd8 e8 f8 g8 h8 i8', 'S'), ...row('S', 'e9 f9 g9 h9 i9', 'S'),
+  ];
+
+  const SCENARIOS = [
+    {
+      title: 'The new starting position',
+      text: 'Eleven hoplites a side, two rows deep. The chips beside each hoplite show its bonuses. Interior front-row hoplites get front armor +2 and attack +1, from two supporters at +0.5 each; the two ends get front armor +1 and attack +0.5. The back row has breadth, but nothing behind it.',
+      verdict: ['', ''],
+      full: true,
+      pieces: START,
+    },
+    {
+      title: 'A lone strike: front, side and rear',
+      text: 'Three lone Athenians strike three lone Spartans: at b6 from the front, at e6 from the side, at h6 from behind. Unsupported, attack 1 does 0 to the front, 1 to a side and 2 to the rear. The Spartan at b6 strikes back, also for 0.',
+      verdict: ['', 'Unsupported fronts cannot hurt each other. Damage comes only from the side, the rear, or depth.'],
+      pieces: [P('S', 'b6', 'S'), P('A', 'b5', 'N'), P('S', 'e6', 'S'), P('A', 'f6', 'SW'), P('S', 'h6', 'S'), P('A', 'h7', 'S')],
+    },
+    {
+      title: 'Two full lines meet head-on',
+      text: 'Both sides two deep, so each front hoplite strikes at 2 and chooses between two targets. A single strike does nothing to any hoplite in either line, even at the ends. If both attackers pick the same hoplite, 2 + 2 − 3 = 1 to the middle of a line, and 2 to an end.',
+      verdict: ['good', 'Only concentrated strikes break a line, which puts the secret target picks at the heart of a clash.'],
+      pieces: [
+        ...row('A', 'c5 d5 e5 f5', 'N'), ...row('A', 'b4 c4 d4 e4 f4', 'N'),
+        ...row('S', 'd6 e6 f6 g6', 'S'), ...row('S', 'd7 e7 f7 g7 h7', 'S'),
+      ],
+    },
+    {
+      title: 'Three ranks against two',
+      text: 'Athens has a third rank, so its front hoplites strike at 3.5: two supporters and three behind those, at +0.5 each. A single Athenian strike still does nothing to the middle of the Spartan line, but two together do 4, against Sparta’s 1. The Spartan end at d6 takes 1 even from one strike.',
+      verdict: ['good', 'Depth wins the head-on clash, as at Leuctra.'],
+      pieces: [
+        ...row('A', 'c5 d5 e5 f5', 'N'), ...row('A', 'b4 c4 d4 e4 f4', 'N'), ...row('A', 'a3 b3 c3 d3 e3 f3', 'N'),
+        ...row('S', 'd6 e6 f6 g6', 'S'), ...row('S', 'd7 e7 f7 g7 h7', 'S'),
+      ],
+    },
+    {
+      title: 'A lone hoplite steps forward',
+      text: 'Athens moves one hoplite ahead of its line, to e5. Backed by two ranks it strikes at 3.5, still short of doing anything to a full line’s front armor of 3. Two supported Spartans strike it together: 2 + 2 − 1 = 3.',
+      verdict: ['bad', '3 damage in one round, and nothing dealt back. Stepping out alone is still costly.'],
+      pieces: [
+        ...row('A', 'c4 d4 e4 f4', 'N'), ...row('A', 'b3 c3 d3 e3 f3', 'N'), P('A', 'e5', 'N'),
+        ...row('S', 'd6 e6 f6 g6', 'S'), ...row('S', 'd7 e7 f7 g7 h7', 'S'),
+      ],
+    },
+    {
+      title: 'Two strike one: with and without depth',
+      text: 'A lone Spartan is struck by two Athenians side by side. Without anyone behind them: 1 + 1 − 1 = 1, and its strike back, 1 against armor 2, does nothing. With a row behind, each strikes at 2: 2 + 2 − 1 = 3.',
+      verdict: ['good', 'Two beat one without deadlock and without taking damage, as you intended, and depth makes it decisive.'],
+      pieces: [P('S', 'e6', 'S'), ...row('A', 'd5 e5', 'N'), ...row('A', 'c4 d4 e4', 'N')],
+      compare: [P('S', 'e6', 'S'), ...row('A', 'd5 e5', 'N')],
+    },
+    {
+      title: 'A column hits the end of a line',
+      text: 'A single-row Spartan line faces south. Athens drives a point into the end hoplite at h6, backed by two behind it and two more behind those: attack 1 + 1 + 1 = 3 against the end’s front armor of 2, so 1. The end strikes back at 1 against armor 1: nothing.',
+      verdict: ['good', 'Depth beats a thin line at its end, but it takes a real column: 1 dealt, none taken.'],
+      pieces: [...row('S', 'e6 f6 g6 h6', 'S'), P('A', 'h5', 'N'), ...row('A', 'g4 h4', 'N'), ...row('A', 'f3 g3', 'N')],
+    },
+    {
+      title: 'A flank attack on the end of a line',
+      text: 'An Athenian comes round the end of the Spartan line and strikes e6 in its side from f6, backed by two friends in its rear tiles, g6 and g7. Breadth no longer protects a side, so e6’s side armor is 0, and the attack is 2.',
+      verdict: ['good', 'The flank is where damage is: 2 from the side, and the line cannot strike back.'],
+      pieces: [...row('S', 'b6 c6 d6 e6', 'S'), P('A', 'f6', 'SW'), P('A', 'g6', 'SW'), P('A', 'g7', 'SW')],
+    },
+    {
+      title: 'Striking a line from behind',
+      text: 'An Athenian has got behind a Spartan line and must choose d5 or e5. Breadth no longer protects the rear, so either target has rear armor −1: attack 1 does 2.',
+      verdict: ['good', 'Getting behind a line now pays: 2 against any hoplite in it.'],
+      pieces: [...row('S', 'd5 e5 f5', 'S'), P('A', 'e6', 'S')],
+    },
+  ];
+
+  // Rotation: the ±60° rule for breadth and depth.
+  const ROTATIONS = [
+    {
+      title: 'A neighbour turned in keeps the wall',
+      text: 'Athens at e5 faces N; its neighbour at f5 has turned one corner in, to NW, toward e5. The wall holds, so e5 has front armor 2 against a Spartan striking at 2 with two friends behind it.',
+      verdict: ['good', '0 damage: turning in keeps the wall.'],
+      pieces: [P('A', 'e5', 'N'), P('A', 'f5', 'NW'), P('S', 'e6', 'S'), P('S', 'e7', 'S'), P('S', 'f7', 'S')],
+    },
+    {
+      title: 'A neighbour turned away breaks it',
+      text: 'The same, but f5 has turned one corner away from e5, to NE. They no longer form a wall, so e5’s front armor falls to 1.',
+      verdict: ['', '1 damage: facing away breaks the wall.'],
+      pieces: [P('A', 'e5', 'N'), P('A', 'f5', 'NE'), P('S', 'e6', 'S'), P('S', 'e7', 'S'), P('S', 'f7', 'S')],
+    },
+    {
+      title: 'Both turned in: a concave pair',
+      text: 'e5 has turned to NE and f5 to NW, each in toward the other, and they still form a wall. A Spartan at f6, backed by two friends, strikes e5 at 2 against its front armor of 2: nothing. e5 and f5 strike f6 together, one in its front and one in its side, so its side armor of 0 applies: 1 + 1 = 2. The Spartan at g6 reaches f5’s side for 1.',
+      verdict: ['good', 'The concave pair is a trap: 2 dealt to the attacker it faces, and nothing taken from it.'],
+      pieces: [P('A', 'e5', 'NE'), P('A', 'f5', 'NW'), P('S', 'f6', 'SW'), P('S', 'g6', 'SW'), P('S', 'g7', 'SW')],
+    },
+    {
+      title: 'Both turned away: a convex pair',
+      text: 'e5 has turned to NW and f5 to NE, away from each other. No wall, so e5 meets a supported Spartan at e6 with front armor 1.',
+      verdict: ['', '1 damage: turned away, they are two loose hoplites.'],
+      pieces: [P('A', 'e5', 'NW'), P('A', 'f5', 'NE'), P('S', 'e6', 'S'), P('S', 'e7', 'S'), P('S', 'f7', 'S')],
+    },
+    {
+      title: 'A supporter turned in still pushes',
+      text: 'e5 is backed by d4, facing N, and by e4, turned to NW. Both face e5, so each adds 0.5, and e5 strikes at 2 against a lone Spartan’s front armor of 1.',
+      verdict: ['good', '1 damage: both supporters count.'],
+      pieces: [P('A', 'e5', 'N'), P('A', 'e4', 'NW'), P('A', 'd4', 'N'), P('S', 'e6', 'S')],
+    },
+    {
+      title: 'A supporter turned away does not',
+      text: 'e4 has turned to NE, one corner away from e5, which now stands on its side, not in front of it. Only d4 still pushes, so e5 strikes at 1.5, rounded down to nothing against armor 1.',
+      verdict: ['', '0 damage: only d4 counts, +0.5, as you said.'],
+      pieces: [P('A', 'e5', 'N'), P('A', 'e4', 'NE'), P('A', 'd4', 'N'), P('S', 'e6', 'S')],
+    },
+    {
+      title: 'The end of a line turns to meet a flanker',
+      text: 'The Spartan at e6 turns one corner, to SE, to face the Athenian flanking it from f6. The strike now lands on its front, but turning away from d6 breaks their wall, and d6 no longer faces it, so only e7 pushes it.',
+      verdict: ['', 'e6 takes 1 instead of 2, but its strike back, 1.5 against armor 1, does nothing. Turning buys time, not a counterattack.'],
+      pieces: [...row('S', 'b6 c6 d6', 'S'), P('S', 'e6', 'SE'), P('S', 'e7', 'S'), P('A', 'f6', 'SW'), P('A', 'g6', 'SW'), P('A', 'g7', 'SW')],
+    },
+  ];
+
+  function renderList(listEl, scenarios, prefix) {
+  listEl.className = 'scenarios';
+  scenarios.forEach((sc, i) => {
+    const art = document.createElement('article');
+    art.className = 'scenario';
+    art.id = prefix + '-' + (i + 1);
+    const h = document.createElement('h3');
+    h.textContent = sc.title;
+    const text = document.createElement('p');
+    text.className = 'prose';
+    text.textContent = sc.text;
+    art.append(h, text);
+    const addBody = (pieces, caption) => {
+      const body = document.createElement('div');
+      body.className = 'body';
+      const board = document.createElement('div');
+      board.className = 'board';
+      const side = document.createElement('div');
+      if (caption) {
+        const c = document.createElement('p');
+        c.className = 'eyebrow';
+        c.textContent = caption;
+        side.appendChild(c);
+      }
+      const tbl = document.createElement('div');
+      side.appendChild(tbl);
+      body.append(board);
+      art.appendChild(body);
+      const drawn = draw(board, pieces, { full: sc.full, label: sc.title });
+      if (drawn.list.length === 0 && sc.full) body.classList.add('whole');
+      else { body.append(side); table(tbl, drawn); }
+    };
+    if (sc.compare) addBody(sc.compare, 'Without depth');
+    addBody(sc.pieces, sc.compare ? 'With a row behind' : '');
+    if (sc.verdict[1]) {
+      const v = document.createElement('p');
+      v.className = 'verdict ' + sc.verdict[0];
+      v.textContent = sc.verdict[1];
+      art.appendChild(v);
+    }
+    listEl.appendChild(art);
+  });
+  }
+  renderList(document.getElementById('scenario-list'), SCENARIOS, 'scenario');
+  renderList(document.getElementById('rotation-list'), ROTATIONS, 'rotation');
+
+  // The sandbox.
+  let tool = 'A';
+  let pieces = START.map((p) => ({ ...p }));
+  const board = document.getElementById('sandbox-board');
+  const strikesEl = document.getElementById('sandbox-strikes');
+  function render() {
+    table(strikesEl, draw(board, pieces, { full: true, onTap: tap, label: 'The sandbox board' }));
+  }
+  function tap(q, r) {
+    const i = pieces.findIndex((p) => p.q === q && p.r === r);
+    if (tool === 'remove') { if (i >= 0) pieces.splice(i, 1); }
+    else if (tool === 'rotate') { if (i >= 0) pieces[i] = { ...pieces[i], f: (pieces[i].f + 1) % 6 }; }
+    else if (i >= 0) pieces[i] = { ...pieces[i], side: tool };
+    else pieces.push({ side: tool, q, r, f: tool === 'A' ? 0 : 3 });
+    render();
+  }
+  for (const b of document.querySelectorAll('[data-tool]')) {
+    b.addEventListener('click', () => {
+      tool = b.dataset.tool;
+      for (const o of document.querySelectorAll('[data-tool]')) o.setAttribute('aria-pressed', String(o === b));
+    });
+  }
+  document.getElementById('sandbox-start').addEventListener('click', () => { pieces = START.map((p) => ({ ...p })); render(); });
+  document.getElementById('sandbox-clear').addEventListener('click', () => { pieces = []; render(); });
+  render();
+</script>
+</body></html>

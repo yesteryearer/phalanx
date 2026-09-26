@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/phalanx-core"]
+members = ["crates/phalanx-core", "crates/phalanx-session", "crates/phalanx-wasm"]
 
 [workspace.package]
 edition = "2024"
@@ -20,3 +20,10 @@ opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 3
+
+# The WebAssembly build: small and fast, and a panic stops the module rather than unwinding.
+[profile.wasm]
+inherits = "release"
+lto = true
+codegen-units = 1
+panic = "abort"

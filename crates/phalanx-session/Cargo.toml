@@ -1,0 +1,17 @@
+[package]
+name = "phalanx-session"
+version = "0.1.0"
+description = "A game of Phalanx in progress: decision windows, hidden choices revealed together, views, undo and the record."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+phalanx-core = { path = "../phalanx-core" }
+
+[dev-dependencies]
+# No fork or timeout features: property tests run in-process, within the two-thread limit.
+proptest = { version = "1.11", default-features = false, features = ["std"] }

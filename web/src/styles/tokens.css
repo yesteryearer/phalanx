@@ -1,0 +1,53 @@
+/* The palette and fonts of the prototype the owner chose (spec/explorations/q28-move-input.html),
+   verbatim. The theme follows the system. tests/style-parity.test.ts holds this file equal to the
+   prototype. */
+:root {
+  color-scheme: light;
+  --font-display: "GFS Neohellenic", "Gill Sans", "Optima", "Candara", "Segoe UI", sans-serif;
+  --font-body: "Commissioner", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --bg: #EDF0F2;
+  --panel: #F8FAFB;
+  --ink: #16212C;
+  --ink-2: #4E5C69;
+  --rule: #D6DDE2;
+  --rule-strong: #B9C4CC;
+  --grid: #A9B5BF;
+  --tile: #FFFFFF;
+  --halo: #FFFFFF;
+  --you: #1B5796;
+  --foe: #A4262E;
+  --shield-ink: #FFFFFF;
+  --strike: #94570A;
+  --you-soft: #E4EDF7;
+  --you-line: #BCD0E6;
+  --centre: #F6EAC9;
+  --legal: #DCE8F5;
+  --sel: #C6DAF0;
+  --kite-on: #1B579633;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0E1318;
+    --panel: #141B22;
+    --ink: #E3E9EE;
+    --ink-2: #9FADB9;
+    --rule: #26303A;
+    --rule-strong: #36424E;
+    --grid: #3F4B57;
+    --tile: #19212A;
+    --halo: #19212A;
+    --you: #6CA8EA;
+    --foe: #EC7880;
+    --shield-ink: #0E1318;
+    --strike: #F2B655;
+    --you-soft: #14253A;
+    --you-line: #25405F;
+    --centre: #2C2616;
+    --legal: #17293D;
+    --sel: #213E5E;
+    --kite-on: #6CA8EA40;
+  }
+}

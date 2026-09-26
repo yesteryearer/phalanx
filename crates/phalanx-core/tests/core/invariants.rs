@@ -73,8 +73,8 @@ fn endings(rules: &Ruleset, plies: usize) -> [usize; 3] {
 
 #[test]
 fn every_ending_is_reached_well_formed() {
-    // Uniformly random play under v1 never annihilates, so a one-piece skirmish in which any strike
-    // kills covers that ending.
+    // Uniformly random play seldom annihilates, so a one-piece skirmish in which any strike kills
+    // covers that ending too.
     let skirmish = Ruleset::new(Params {
         radius: 2,
         pieces_per_side: 1,
@@ -83,14 +83,17 @@ fn every_ending_is_reached_well_formed() {
         ..Params::default()
     })
     .unwrap();
-    let [v1, small] = [Ruleset::default(), skirmish].map(|rules| endings(&rules, 20_000));
-    assert!(v1[0] > 0 && v1[2] > 0, "v1 endings (centre, annihilation, round limit): {v1:?}");
+    let [standard, small] = [Ruleset::default(), skirmish].map(|rules| endings(&rules, 20_000));
+    assert!(
+        standard[0] > 0 && standard[2] > 0,
+        "standard endings (centre, annihilation, round limit): {standard:?}"
+    );
     assert!(small[1] > 0, "skirmish endings: {small:?}");
 }
 
 /// The largest ruleset spec 4 allows, with the hardest strikes and the longest games: radius 8, sixteen
-/// pieces a side, attack 9 and a wall bonus of 3 against armor 0, health 20, 20 points and 200 rounds.
-/// The dev profile checks every addition for overflow.
+/// pieces a side, attack 9, depth 4 per supporter and 4 more on the centre against armor 0, breadth 3,
+/// health 20, 20 points and 200 rounds. The dev profile checks every addition for overflow.
 #[test]
 fn the_extreme_ruleset_plays_out() {
     let rules = Ruleset::new(Params {
@@ -98,7 +101,9 @@ fn the_extreme_ruleset_plays_out() {
         pieces_per_side: 16,
         start_row: 1,
         hoplite: KindStats { attack: 9, armor: 0, max_health: 20 },
-        wall_bonus: 3,
+        breadth: 3,
+        depth: 4,
+        centre: 4,
         points_to_win: 20,
         round_limit: 200,
     })
@@ -121,6 +126,9 @@ enum Call {
     Strikers,
     Strike(u8, u8),
     Walls,
+    Supports,
+    Bonus(u8),
+    Pending,
     Fight(u32),
     Resolve(Vec<(u8, u8)>, Vec<(u8, u8)>),
     Map(u8, bool),
@@ -137,8 +145,11 @@ fn arb_call() -> impl Strategy<Value = Call> {
         index.clone().prop_map(Call::Apply),
         index.prop_map(Call::Preview),
         Just(Call::Strikers),
-        (tile.clone(), tile).prop_map(|(a, d)| Call::Strike(a, d)),
+        (tile.clone(), tile.clone()).prop_map(|(a, d)| Call::Strike(a, d)),
         Just(Call::Walls),
+        Just(Call::Supports),
+        tile.prop_map(Call::Bonus),
+        Just(Call::Pending),
         any::<u32>().prop_map(Call::Fight),
         (picks.clone(), picks).prop_map(|(a, s)| Call::Resolve(a, s)),
         (0u8..6, any::<bool>()).prop_map(|(r, m)| Call::Map(r, m)),
@@ -237,6 +248,15 @@ proptest! {
                 }
                 Call::Walls => {
                     let _ = rules.walls(&state).count();
+                }
+                Call::Supports => {
+                    let _ = rules.supports(&state).count();
+                }
+                Call::Bonus(t) => {
+                    let _ = rules.bonus(&state, tile(t));
+                }
+                Call::Pending => {
+                    let _ = rules.pending(&state);
                 }
                 Call::Fight(bits) => {
                     let [athens, sparta] = valid_picks(&rules, &state, bits);

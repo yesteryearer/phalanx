@@ -1,0 +1,290 @@
+/* What the prototype does not have (design-m2-m3 section 4.3), in its idiom and tokens. The owner reviews
+   each of these at the visual checkpoint. */
+
+/* The reset in the head of the prototype page. */
+body {
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+
+/* The last move's tiles stay outlined until the next action (spec 9.6). */
+.last {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* While Sparta moves or picks, its selection and targets take Sparta's red family instead of the
+   prototype's blue (the owner's call, design-m2-m3 7.1). The tints mirror the blue ones in each theme. */
+:root {
+  --foe-legal: #f6dedf;
+  --foe-sel: #f0c9cb;
+  --foe-kite-on: #a4262e33;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --foe-legal: #3a1a1d;
+    --foe-sel: #5a2528;
+    --foe-kite-on: #ec788040;
+  }
+}
+.acting-sparta {
+  --legal: var(--foe-legal);
+  --sel: var(--foe-sel);
+  --kite-on: var(--foe-kite-on);
+}
+.acting-sparta .tile.legal,
+.acting-sparta .tile.chosen,
+.acting-sparta .ghost .shield,
+.acting-sparta .path {
+  stroke: var(--foe);
+}
+.acting-sparta .chev {
+  fill: var(--foe);
+}
+
+/* Rules v2's marks (spec 9.1), as the rules demo draws them (spec/explorations/v2-breadth-depth.html). A
+   dashed arrow runs from each supporter to the hoplite it supports, in their side's colour. */
+.support {
+  pointer-events: none;
+}
+.support line {
+  fill: none;
+  stroke: var(--you);
+  stroke-width: 1.6;
+  stroke-dasharray: 2 3;
+  stroke-linecap: round;
+}
+.support polygon {
+  fill: var(--you);
+}
+.support.foe line {
+  stroke: var(--foe);
+}
+.support.foe polygon {
+  fill: var(--foe);
+}
+
+/* Each hoplite's bonus chips: breadth's front armor with a dot, and its attack from depth and the centre
+   with a triangle. Not .chip, which base.css keeps for the lock-in chips. */
+.bonus {
+  pointer-events: none;
+}
+.bonus rect {
+  fill: var(--halo);
+  stroke-width: 1.2;
+}
+.bonus text {
+  font: 600 8.5px var(--font-mono);
+  text-anchor: start;
+}
+.bonus.armor rect {
+  stroke: var(--ink-2);
+}
+.bonus.armor text,
+.bonus.armor .icon {
+  fill: var(--ink-2);
+}
+.bonus.attack rect {
+  stroke: var(--strike);
+}
+.bonus.attack text,
+.bonus.attack .icon {
+  fill: var(--strike);
+}
+
+/* A range's smaller text keeps its badge clear of the spear. */
+.badge.range text {
+  font-size: 8.5px;
+}
+
+/* The turn and the score (spec 9.3): each side's centre points toward the win, and its hoplites left. */
+.turn {
+  margin: 0;
+  font: 600 0.74rem/1.2 var(--font-body);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.score {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.score-side {
+  display: grid;
+  grid-template-columns: 5.5em auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.score dt {
+  font-weight: 600;
+}
+.score dd {
+  margin: 0;
+}
+.score .athens dt {
+  color: var(--you);
+}
+.score .sparta dt {
+  color: var(--foe);
+}
+.pips {
+  display: inline-flex;
+  gap: 5px;
+}
+.pip {
+  width: 11px;
+  height: 11px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--rule-strong);
+  border-radius: 50%;
+}
+.athens .pip.on {
+  background: var(--you);
+  border-color: var(--you);
+}
+.sparta .pip.on {
+  background: var(--foe);
+  border-color: var(--foe);
+}
+.left {
+  justify-self: end;
+  font: 500 0.84rem/1 var(--font-mono);
+  color: var(--ink-2);
+}
+
+/* A request the authority refused. */
+.notice {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--foe);
+}
+
+/* The moves (spec 9.3). */
+.moves {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.move-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 14em;
+  overflow-y: auto;
+  font: 500 0.84rem/1.7 var(--font-mono);
+}
+.moves .empty {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+/* Each move is a button: choosing one puts its position on the board (spec 9.3). Variations are indented
+   by their depth and set in italics, as a chess analysis board sets them. */
+.move-list button {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 1px 8px 1px calc(8px + var(--depth, 0) * 1.2em);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.move-list button:hover {
+  background: var(--bg);
+}
+.move-list button.current {
+  background: var(--sel);
+}
+.move-list button:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 1px;
+}
+.move-list .start button,
+.move-list .variation button {
+  color: var(--ink-2);
+}
+.move-list .variation button {
+  font-style: italic;
+}
+.move-list .pending {
+  padding: 1px 8px;
+  color: var(--ink-2);
+  border-radius: 6px;
+}
+.move-list .pending.current {
+  background: var(--sel);
+}
+
+/* Which position is on the board while looking back through the moves. */
+.looking {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 0.9rem;
+  background: var(--you-soft);
+  border: 1px solid var(--you-line);
+  border-radius: 9px;
+}
+
+/* Copy game record, with the text box where there is no clipboard (spec 9.7). */
+.record {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.copied {
+  font-size: 0.84rem;
+  color: var(--ink-2);
+}
+.record-text {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  font: 400 0.8rem/1.5 var(--font-mono);
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  border-radius: 9px;
+  resize: vertical;
+}
+
+/* The legend under the board, with the damage rule in one line (spec 9.1). */
+.key {
+  display: grid;
+  gap: 16px;
+}
+.key .rule {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+
+/* Game over, and an engine that stopped, shown over the board (spec 9.2, 9.7). */
+.curtain {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+.curtain .verdict {
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.18);
+}
+
+/* Home (spec 9.2). */
+.home {
+  min-height: 100vh;
+  box-sizing: border-box;
+  align-content: center;
+}

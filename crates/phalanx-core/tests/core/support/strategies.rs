@@ -8,16 +8,17 @@ pub fn arb_params() -> impl Strategy<Value = Params> {
     (2u8..=8)
         .prop_flat_map(|radius| (Just(radius), 1..=radius))
         .prop_flat_map(|(radius, start_row)| {
-            let row_len = 2 * radius - start_row + 1;
+            let rows: u8 = (start_row..=radius).map(|d| 2 * radius - d + 1).sum();
             let stats = (1u8..=9, 0u8..=8, 1u8..=20);
-            (Just((radius, start_row)), 1..=row_len, stats, 0u8..=3, 1u8..=20, 1u8..=200)
+            let bonuses = (0u8..=3, 0u8..=4, 0u8..=4);
+            (Just((radius, start_row)), 1..=rows.min(16), stats, bonuses, 1u8..=20, 1u8..=200)
         })
         .prop_map(
             |(
                 (radius, start_row),
                 pieces_per_side,
                 (attack, armor, max_health),
-                wall,
+                (breadth, depth, centre),
                 points,
                 rounds,
             )| {
@@ -26,7 +27,9 @@ pub fn arb_params() -> impl Strategy<Value = Params> {
                     pieces_per_side,
                     start_row,
                     hoplite: KindStats { attack, armor, max_health },
-                    wall_bonus: wall,
+                    breadth,
+                    depth,
+                    centre,
                     points_to_win: points,
                     round_limit: rounds,
                 }
