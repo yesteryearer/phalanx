@@ -189,6 +189,18 @@ pub struct LegalActions<'a> {
     state: &'a State,
     piece: usize,
     candidate: usize,
+    /// The step slot whose destination the current piece found empty, so that the direction's other
+    /// facings need no second look. The table lists a direction's facings together; 0 is no slot.
+    open: u8,
+    /// Every occupied tile, one bit each by tile index, so that a destination costs one lookup.
+    occupied: [u64; 4],
+}
+
+impl LegalActions<'_> {
+    fn is_empty(&self, t: Tile) -> bool {
+        let i = t.index();
+        self.occupied.get(usize::from(i / 64)).is_some_and(|word| word & (1 << (i % 64)) == 0)
+    }
 }
 
 impl Iterator for LegalActions<'_> {
@@ -210,15 +222,20 @@ impl Iterator for LegalActions<'_> {
                     return Some(Action::Turn { tile: piece.tile, facing });
                 }
                 let dir = Dir::new(slot - 1);
-                if board
-                    .neighbour(piece.tile, dir)
-                    .is_some_and(|to| self.state.piece_at(to).is_none())
+                if slot == self.open
+                    || board.neighbour(piece.tile, dir).is_some_and(|to| self.is_empty(to))
                 {
+                    self.open = slot;
                     return Some(Action::Step { from: piece.tile, dir, facing });
+                }
+                // Blocked: so are the direction's other facings.
+                while table.get(self.candidate).is_some_and(|&(s, _)| s == slot) {
+                    self.candidate += 1;
                 }
             }
             self.piece += 1;
             self.candidate = 0;
+            self.open = 0;
         }
         None
     }
@@ -227,7 +244,14 @@ impl Iterator for LegalActions<'_> {
 impl Ruleset {
     /// The legal actions of `state` (spec 3.6), in increasing absolute index.
     pub fn legal_actions<'a>(&'a self, state: &'a State) -> LegalActions<'a> {
-        LegalActions { rules: self, state, piece: 0, candidate: 0 }
+        let mut occupied = [0u64; 4];
+        for p in state.pieces(Side::Athens).iter().chain(state.pieces(Side::Sparta)) {
+            let i = p.tile.index();
+            if let Some(word) = occupied.get_mut(usize::from(i / 64)) {
+                *word |= 1 << (i % 64);
+            }
+        }
+        LegalActions { rules: self, state, piece: 0, candidate: 0, open: 0, occupied }
     }
 }
 
