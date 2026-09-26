@@ -10,11 +10,19 @@ test('starts a local game and plays a move @smoke', async ({ page }) => {
   await expect(page.locator('.board g.glyph')).toHaveCount(12);
   await press(page.locator('.board g.glyph[data-piece][data-tile="c2"]'));
   await expect(page.locator('.board polygon.kite')).toHaveCount(13);
+  // Athens' choices are drawn in Athens' blue, and Sparta's below in Sparta's red (design-m2-m3 7.1).
+  const legal = page.locator('.board polygon.tile.legal').first();
+  await expect(legal).toHaveCSS('stroke', 'rgb(27, 87, 150)');
+  await expect(legal).toHaveCSS('fill', 'rgb(220, 232, 245)');
   await press(page.locator('.board polygon.kite[data-action="c2-c3:N"]'));
   await press(page.getByRole('button', { name: 'End turn' }));
   await waitForMove(page, 'Sparta');
   await expect(page.locator('.move-list li')).toHaveText(['Start', '1. c2-c3:N']);
   await expect(page.locator('.board polygon.last')).toHaveCount(2);
+  await press(page.locator('.board g.glyph[data-piece][data-tile="g8"]'));
+  await expect(legal).toHaveCSS('stroke', 'rgb(164, 38, 46)');
+  await expect(legal).toHaveCSS('fill', 'rgb(246, 222, 223)');
+  await expect(page.locator('.board polygon.chev').first()).toHaveCSS('fill', 'rgb(164, 38, 46)');
 });
 
 test('starts from a position in the address, and ends the game @smoke', async ({ page }) => {

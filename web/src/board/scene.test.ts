@@ -276,6 +276,25 @@ describe('the board as a drawing (W2)', () => {
     ]);
   });
 
+  it('names the side making the move or the picks, whose colours they take', () => {
+    const combat = q39Assign.stage.combat;
+    const picking = (selected: number | null) =>
+      scene({
+        board: combat,
+        radius: 4,
+        last: null,
+        hot: 'all',
+        overlay: { kind: 'assign', combat, picks: new Map(), selected },
+      }).acting;
+    // A move window is the side to move's; picks are the selected striker's side's: g6 Athens', e5 Sparta's.
+    expect([scene(moving()).acting, scene({ ...moving(), hot: 'S' }).acting]).toEqual(['A', 'S']);
+    expect([picking(G5), picking(6), picking(null)]).toEqual(['A', 'S', null]);
+    // Nobody is choosing while a position is only shown, or a turn plays out.
+    const shown = (overlay: Overlay) =>
+      scene({ board: combat, radius: 4, last: null, hot: null, overlay }).acting;
+    expect([shown({ kind: 'none' }), shown({ kind: 'reveal', strikes: [] })]).toEqual([null, null]);
+  });
+
   it('reveals every strike with its damage, then jabs, lands and knocks health down (spec 9.6)', () => {
     const [revealed] = q39Reveal;
     const before = q39Assign.stage.combat;

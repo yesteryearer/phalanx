@@ -118,6 +118,9 @@ export interface Scene {
   readonly viewBox: string;
   /** Whether strikes and badges fade in, as they do when revealed. */
   readonly animateIn: boolean;
+  /** The side making the move or the picks, whose colours the selection and targets take; none while
+   * nobody is choosing. */
+  readonly acting: Side | null;
   readonly tiles: readonly {
     readonly name: string;
     readonly points: string;
@@ -371,9 +374,17 @@ export function scene(input: SceneInput): Scene {
   }
 
   const linked = new Map(walled.pieces.map((p) => [p.id, p]));
+  // A move window belongs to the side to move, and picks to the selected striker's side.
+  const acting =
+    overlay.kind === 'move' && input.hot !== 'all'
+      ? input.hot
+      : overlay.kind === 'assign' && overlay.selected !== null
+        ? (pieces.get(overlay.selected)?.side ?? null)
+        : null;
   return {
     viewBox: viewBox(radius),
     animateIn: overlay.kind === 'reveal',
+    acting,
     tiles: tiles(radius).map((t) => {
       let cls = 'tile';
       if (t.q === 0 && t.r === 0) cls += ' centre';

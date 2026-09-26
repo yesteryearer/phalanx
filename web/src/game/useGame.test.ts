@@ -105,6 +105,7 @@ describe('the game controller (W12)', () => {
     expect(h.calls.at(-1)).toEqual({ type: 'presentationDone' });
     await h.send(viewed(q39Assign));
     expect(h.game.status.value).toMatch(/^Athens assigns attacks\./);
+    expect(h.game.scene.value?.acting).toBe('A');
     expect(h.game.chips.value).toEqual([
       { side: 'A', text: 'Athens · choosing' },
       { side: 'S', text: 'Sparta · choosing' },
@@ -116,6 +117,7 @@ describe('the game controller (W12)', () => {
     expect(h.calls.at(-1)).toEqual({ type: 'submitAssignment', side: 'A', pairs: [[5, 9]] });
     await h.send(viewed(q39Locked));
     expect(h.game.status.value).toMatch(/^Sparta assigns attacks\./);
+    expect(h.game.scene.value?.acting).toBe('S');
     expect(h.game.chips.value[0]).toEqual({ side: 'A', text: 'Athens · locked in' });
     h.game.tap({ kind: 'piece', piece: 4 });
     h.game.lockIn();
@@ -291,6 +293,23 @@ describe('the game controller (W12)', () => {
       [2, 1],
     ]);
     expect(h.game.tree.value.current).toBe(2);
+  });
+
+  it('tells the board whose move or picks it shows, for their colours', async () => {
+    const h = await afterTurn23();
+    expect(h.game.scene.value?.acting).toBe('S');
+    await h.game.select(0);
+    expect(h.game.scene.value?.acting).toBe('A');
+    h.game.tap({ kind: 'piece', piece: 5 });
+    h.game.tap({ kind: 'kite', action: 'g5-g6:NW' });
+    await h.settle();
+    h.game.endTurn();
+    await h.settle();
+    // In the variation Athens picks first, then Sparta.
+    expect(h.game.scene.value?.acting).toBe('A');
+    h.game.tap({ kind: 'piece', piece: 10 });
+    h.game.key('Enter');
+    expect(h.game.scene.value?.acting).toBe('S');
   });
 
   it('keeps the hoplite chosen in the game while a variation is played (spec 9.3)', async () => {

@@ -25,7 +25,7 @@ function onPointerMove(event: PointerEvent): void {
 <template>
   <svg
     :viewBox="scene.viewBox"
-    :class="{ 'anim-in': scene.animateIn }"
+    :class="{ 'anim-in': scene.animateIn, 'acting-sparta': scene.acting === 'S' }"
     role="img"
     :aria-label="label"
     @click="emit('tap', tapOf($event.target))"

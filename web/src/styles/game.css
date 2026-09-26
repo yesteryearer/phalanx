@@ -18,6 +18,35 @@ body {
   pointer-events: none;
 }
 
+/* While Sparta moves or picks, its selection and targets take Sparta's red family instead of the
+   prototype's blue (the owner's call, design-m2-m3 7.1). The tints mirror the blue ones in each theme. */
+:root {
+  --foe-legal: #f6dedf;
+  --foe-sel: #f0c9cb;
+  --foe-kite-on: #a4262e33;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --foe-legal: #3a1a1d;
+    --foe-sel: #5a2528;
+    --foe-kite-on: #ec788040;
+  }
+}
+.acting-sparta {
+  --legal: var(--foe-legal);
+  --sel: var(--foe-sel);
+  --kite-on: var(--foe-kite-on);
+}
+.acting-sparta .tile.legal,
+.acting-sparta .tile.chosen,
+.acting-sparta .ghost .shield,
+.acting-sparta .path {
+  stroke: var(--foe);
+}
+.acting-sparta .chev {
+  fill: var(--foe);
+}
+
 /* The turn and the score (spec 9.3): each side's centre points toward the win, and its hoplites left. */
 .turn {
   margin: 0;

@@ -40,6 +40,12 @@ describe('the board component (W11)', () => {
     expect(svg.findAll('polygon.last')).toHaveLength(1);
   });
 
+  it("takes Sparta's colours while Sparta moves or picks", () => {
+    const athens = drawn(pendingMove);
+    const classes = (s: Scene) => render(s).find('svg').classes();
+    expect([classes(athens), classes({ ...athens, acting: 'S' })]).toEqual([[], ['acting-sparta']]);
+  });
+
   it('builds each hoplite as the prototype does', () => {
     const glyphs = render(drawn({ kind: 'none' })).findAll('g.glyph');
     expect(glyphs).toHaveLength(12);
