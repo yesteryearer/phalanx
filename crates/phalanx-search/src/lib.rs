@@ -14,3 +14,7 @@
     clippy::unimplemented,
     clippy::unreachable
 )]
+
+mod rng;
+
+pub use rng::SplitMix64;
