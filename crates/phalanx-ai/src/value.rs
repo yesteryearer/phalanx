@@ -1,8 +1,8 @@
 //! Leaf values for the search (spec 6.7): section 7's evaluation as a value between −1 and 1.
 
-use phalanx_core::{Ruleset, Side, State};
+use phalanx_core::{Ruleset, State};
 
-use crate::eval::evaluate;
+use crate::eval::{score, views};
 use crate::game::payoff;
 
 /// Section 7's evaluation as a value for the search, from Athens' view (design-search C5).
@@ -39,7 +39,8 @@ impl Heuristic {
         if let Some(outcome) = s.outcome() {
             return payoff(outcome);
         }
-        let difference = evaluate(rules, s, Side::Athens) - evaluate(rules, s, Side::Sparta);
+        let [athens, sparta] = views(rules, s);
+        let difference = score(&athens) - score(&sparta);
         let y = difference / 2.0 / self.scale;
         (y / (1.0 + y.abs())) as f32
     }

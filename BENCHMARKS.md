@@ -41,6 +41,23 @@ The spec's throughput target for the native engine (section 11.5) is at least 25
 | Uniform playout of a whole game | 2,096,479 | 1,978,058 | −5.6% | 238 µs | 237 µs | −0.6% |
 | `play` in an expansion | 4,056 | 2,826 | −30% | 486 ns | 322 ns | −34% |
 
+**3. Both views of the evaluation in one pass.** The heuristic value scores a position from both sides' views, and each view computed every term afresh: the owner table, the walls, and both sides' exposure and distances. Only the nearest-enemy term differs between the views.
+- `views` now computes both views in one pass:
+  - It builds the owner table once and finds the walls once.
+  - It marks the tiles next to each side's pieces, so an exposed tile takes one lookup instead of six neighbour checks.
+  - It looks up each piece's coordinates once, for all its distances.
+- `terms` returns one of the two views, so a one-move decision, which evaluates one view per action, gains too.
+- A copy of the plain computation now lives in the law tests (`crates/phalanx-ai/tests/laws.rs`). The evaluation must match it exactly, both views' terms and the heuristic value, along 100 random games and on random positions. Each of four planted bugs made both tests fail.
+- The random ply, the playout and `play` don't evaluate. Their instructions moved by 0.2% at most.
+- The one-move player's 200 games against random play come out exactly as before: 200 wins, every one on the centre, in 16.4 turns on average.
+
+| Workload | Instructions before | After | Change | Time before | After | Change |
+|---|---|---|---|---|---|---|
+| Heuristic value | 16,294 | 5,963 | −63% | 1,911 ns | 698 ns | −63% |
+| One-move decision | 2,336,685 | 1,948,187 | −17% | 210 µs | 160 µs | −24% |
+
+The heuristic's profile afterwards has no single hot spot. Exposure is about 30%, the core's `walls` 27%, the pass itself 14%, marking the tiles next to each side 11%, and the nearest-enemy distances 9%.
+
 ## The search plumbing, before any optimisation: 2026-09-27, commit 8c137ac
 
 - **Machine, build and command:** as for rules v1, below, plus `nice -n 19 cargo bench -p phalanx-ai --bench plumbing`.

@@ -2,6 +2,9 @@
 
 use phalanx_core::{Board, Dir, Piece, Ruleset, Side, State, Tile};
 
+/// The most pieces a side can have (spec 4).
+const MOST: usize = 16;
+
 /// A position's terms from one side's view (spec 7), each pair as (mine, theirs).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Terms {
@@ -28,46 +31,77 @@ pub struct Terms {
 /// Which side's piece stands on each tile, by tile index.
 type Owners = [Option<Side>; 256];
 
-/// A position's terms from `side`'s view (spec 7). Every lookup goes through a table of owners built
-/// once, rather than a search of the armies.
+/// Whether each tile is next to one of a side's pieces, by tile index.
+type Near = [bool; 256];
+
+/// A position's terms from `side`'s view (spec 7).
 pub fn terms(rules: &Ruleset, s: &State, side: Side) -> Terms {
+    let [athens, sparta] = views(rules, s);
+    if side == Side::Athens { athens } else { sparta }
+}
+
+/// A position's terms from each side's view, Athens' first (spec 7).
+///
+/// The two views share every count but the nearest-enemy term, so both come from one pass, which costs
+/// little more than one view would. The pass builds one table of owners and one of the tiles next to
+/// each side's pieces, finds the walls once, and looks each piece's coordinates up once.
+pub(crate) fn views(rules: &Ruleset, s: &State) -> [Terms; 2] {
     let board = rules.board();
     let owners = owners(s);
-    let centre = board.centre();
     let owner = |t: Tile| owners[usize::from(t.index())];
-    let mut t = Terms::default();
-    for (i, who) in [side, side.other()].into_iter().enumerate() {
-        let army = s.pieces(who);
-        let count = |n: usize| u8::try_from(n).unwrap_or(u8::MAX);
-        t.pieces[i] = count(army.len());
-        t.health[i] = army.iter().map(|p| u16::from(p.health)).sum();
-        t.exposure[i] = army.iter().map(|&p| exposure(board, &owners, who, p)).sum();
-        t.points[i] = s.points(who);
-        t.adjacent[i] = count(army.iter().filter(|p| distance(board, p.tile, centre) == 1).count());
-        t.centre_distance[i] =
-            army.iter().map(|p| distance(board, p.tile, centre)).min().unwrap_or(0);
+    let armies = Side::BOTH.map(|side| s.pieces(side));
+    let near = armies.map(|army| next_to(board, army));
+    let coordinates = armies.map(|army| coordinates(board, army));
+    let at = |i: usize| &coordinates[i].0[..coordinates[i].1];
+    let hub = board.coords(board.centre()).unwrap_or_default();
+    let count = |n: usize| u8::try_from(n).unwrap_or(u8::MAX);
+    // Each side's counts, Athens' first: Athens' view as it stands, and Sparta's view swapped.
+    let (mut pieces, mut health, mut exposure) = ([0; 2], [0; 2], [0; 2]);
+    let (mut points, mut adjacent, mut centre_distance) = ([0; 2], [0; 2], [0; 2]);
+    for (i, side) in Side::BOTH.into_iter().enumerate() {
+        let army = armies[i];
+        pieces[i] = count(army.len());
+        health[i] = army.iter().map(|p| u16::from(p.health)).sum();
+        exposure[i] = army.iter().map(|&p| exposed(board, &owners, &near[1 - i], p)).sum();
+        points[i] = s.points(side);
+        adjacent[i] = count(at(i).iter().filter(|&&c| steps(c, hub) == 1).count());
+        centre_distance[i] = at(i).iter().map(|&c| steps(c, hub)).min().unwrap_or(0);
     }
+    let mut walls = [0; 2];
     for wall in rules.walls(s) {
-        match owner(wall.left) {
-            Some(members) if members == side => t.walls[0] += 1,
-            Some(_) => t.walls[1] += 1,
-            None => {}
+        if let Some(members) = owner(wall.left) {
+            walls[usize::from(members == Side::Sparta)] += 1;
         }
     }
-    t.centre = match owner(centre) {
-        Some(on) if on == side => 1,
-        Some(_) => -1,
+    let centre = match owner(board.centre()) {
+        Some(Side::Athens) => 1,
+        Some(Side::Sparta) => -1,
         None => 0,
     };
-    let theirs = s.pieces(side.other());
-    t.nearest = s
-        .pieces(side)
-        .iter()
-        .map(|p| {
-            theirs.iter().map(|e| u16::from(distance(board, p.tile, e.tile))).min().unwrap_or(0)
-        })
-        .sum();
-    t
+    let nearest = nearest(at(0), at(1));
+    let athens = Terms {
+        pieces,
+        health,
+        walls,
+        exposure,
+        points,
+        centre,
+        adjacent,
+        centre_distance,
+        nearest: nearest[0],
+    };
+    let sparta = Terms {
+        pieces: swapped(pieces),
+        health: swapped(health),
+        walls: swapped(walls),
+        exposure: swapped(exposure),
+        points: swapped(points),
+        centre: -centre,
+        adjacent: swapped(adjacent),
+        centre_distance: swapped(centre_distance),
+        nearest: nearest[1],
+    };
+    [athens, sparta]
 }
 
 /// The terms' score (spec 7), added in the simulator's order so that the result is exactly the same on
@@ -110,33 +144,73 @@ fn owners(s: &State) -> Owners {
     owners
 }
 
-/// The number of steps between two tiles of `board`.
-fn distance(board: &Board, a: Tile, b: Tile) -> u8 {
-    let ((q1, r1), (q2, r2)) =
-        (board.coords(a).unwrap_or_default(), board.coords(b).unwrap_or_default());
+/// The tiles next to one of `army`'s pieces.
+fn next_to(board: &Board, army: &[Piece]) -> Near {
+    let mut near = [false; 256];
+    for p in army {
+        for d in Dir::ALL {
+            if let Some(n) = board.neighbour(p.tile, d) {
+                near[usize::from(n.index())] = true;
+            }
+        }
+    }
+    near
+}
+
+/// The coordinates of `army`'s pieces in its order, and how many there are.
+fn coordinates(board: &Board, army: &[Piece]) -> ([(i8, i8); MOST], usize) {
+    let mut at = [(0, 0); MOST];
+    let mut n = 0;
+    for (slot, p) in at.iter_mut().zip(army) {
+        *slot = board.coords(p.tile).unwrap_or_default();
+        n += 1;
+    }
+    (at, n)
+}
+
+/// The number of steps between two tiles, from their axial coordinates.
+fn steps((q1, r1): (i8, i8), (q2, r2): (i8, i8)) -> u8 {
     let (dq, dr) = (i16::from(q2) - i16::from(q1), i16::from(r2) - i16::from(r1));
     u8::try_from(dq.abs().max(dr.abs()).max((dq + dr).abs())).unwrap_or(u8::MAX)
 }
 
+/// Each side's pieces' distances to their nearest enemy piece, summed, Athens' first, from the pieces'
+/// coordinates: the minimum of each row of the table of distances for Athens, and of each column for
+/// Sparta. Both are 0 while either side has no pieces.
+fn nearest(athens: &[(i8, i8)], sparta: &[(i8, i8)]) -> [u16; 2] {
+    if athens.is_empty() || sparta.is_empty() {
+        return [0, 0];
+    }
+    let mut rows = 0;
+    let mut columns = [u8::MAX; MOST];
+    for &a in athens {
+        let mut row = u8::MAX;
+        for (column, &e) in columns.iter_mut().zip(sparta) {
+            let d = steps(a, e);
+            row = row.min(d);
+            *column = (*column).min(d);
+        }
+        rows += u16::from(row);
+    }
+    [rows, columns.iter().take(sparta.len()).map(|&d| u16::from(d)).sum()]
+}
+
 /// The piece's exposure (spec 7): its empty on-board tiles in slots 0 to 3, its sides and rear, that
-/// stand next to an enemy piece.
-fn exposure(board: &Board, owners: &Owners, side: Side, p: Piece) -> u8 {
-    let owner = |t: Tile| owners[usize::from(t.index())];
-    let next_to_enemy = |t: Tile| {
-        Dir::ALL
-            .iter()
-            .any(|&d| board.neighbour(t, d).is_some_and(|n| owner(n) == Some(side.other())))
-    };
+/// stand next to an enemy piece, which `enemy` marks.
+fn exposed(board: &Board, owners: &Owners, enemy: &Near, p: Piece) -> u8 {
     let mut exposed = 0;
     for slot in 0..4 {
-        if let Some(t) = board.neighbour(p.tile, Dir::new(p.facing.index() + slot))
-            && owner(t).is_none()
-            && next_to_enemy(t)
-        {
-            exposed += 1;
+        if let Some(t) = board.neighbour(p.tile, Dir::new(p.facing.index() + slot)) {
+            let i = usize::from(t.index());
+            exposed += u8::from(owners[i].is_none() && enemy[i]);
         }
     }
     exposed
+}
+
+/// The pair with its two halves swapped: a count from the other side's view.
+fn swapped<T>([a, b]: [T; 2]) -> [T; 2] {
+    [b, a]
 }
 
 #[cfg(test)]
