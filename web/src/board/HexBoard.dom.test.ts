@@ -40,6 +40,16 @@ describe('the board component (W11)', () => {
     expect(svg.findAll('polygon.last')).toHaveLength(1);
   });
 
+  it('names each empty tile at its centre (spec 9.1)', () => {
+    const names = render(drawn({ kind: 'none' })).findAll('text.tname');
+    expect(names).toHaveLength(49);
+    expect([names[0]?.text(), names[0]?.attributes('x'), names[0]?.attributes('y')]).toEqual([
+      'a1',
+      '-117.78',
+      '207',
+    ]);
+  });
+
   it("takes Sparta's colours while Sparta moves or picks", () => {
     const athens = drawn(pendingMove);
     const classes = (s: Scene) => render(s).find('svg').classes();
@@ -80,6 +90,7 @@ describe('the board component (W11)', () => {
       'tile',
       'centre-ring',
       'last',
+      'tname',
       'link',
       'support',
       'glyph',

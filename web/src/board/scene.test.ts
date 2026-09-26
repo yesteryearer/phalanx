@@ -222,6 +222,37 @@ describe('the board as a drawing (W2)', () => {
     expect([s.strikes, s.badges, s.marks]).toEqual([[], [], []]);
   });
 
+  it('names each tile no hoplite or ghost stands on, at its centre (spec 9.1)', () => {
+    const rest = scene({
+      board: q39View,
+      radius: 4,
+      last: null,
+      hot: null,
+      overlay: { kind: 'none' },
+    });
+    // Twelve hoplites stand on the 61 tiles; e5 holds Sparta's.
+    expect(rest.names).toHaveLength(49);
+    expect(rest.names[0]).toEqual({ name: 'a1', x: -117.78, y: 207 });
+    expect(rest.names.map((t) => t.name)).not.toContain('e5');
+    // A pending step hides the names under its faded origin and under its ghost.
+    const pending = scene(moving()).names.map((t) => t.name);
+    expect([pending.length, pending.includes('g5'), pending.includes('g6')]).toEqual([
+      48,
+      false,
+      false,
+    ]);
+    // Gliding, the hoplite has left g5, and g5's name shows under it.
+    const [played] = q39Played;
+    const glide = scene({
+      board: played.board,
+      radius: 4,
+      last: null,
+      hot: null,
+      overlay: { kind: 'glide', piece: G5, from: { tile: 'g5', facing: 0 }, k: 0.5 },
+    }).names.map((t) => t.name);
+    expect([glide.length, glide.includes('g5'), glide.includes('g6')]).toEqual([49, true, false]);
+  });
+
   it('turns a hoplite in place with a ghost on its own tile and no path', () => {
     const s = scene(moving({ shown: action('g5:NE'), lit: 'g5:NE', preview: null }));
     expect(s.glyphs.filter((g) => g.id === G5)).toEqual([]);

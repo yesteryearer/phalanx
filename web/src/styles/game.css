@@ -18,6 +18,17 @@ body {
   pointer-events: none;
 }
 
+/* Each empty tile's name at its centre, in the data face and the secondary ink, under every other mark:
+   it helps to read the grid (the owner's call, spec 9.1). */
+.tname {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  fill: var(--ink-2);
+  fill-opacity: 0.8;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
 /* While Sparta moves or picks, its selection and targets take Sparta's red family instead of the
    prototype's blue (the owner's call, design-m2-m3 7.1). The tints mirror the blue ones in each theme. */
 :root {
