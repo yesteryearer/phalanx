@@ -12,21 +12,34 @@ The spec's throughput target for the native engine (section 11.5) is at least 25
   - `play` of every action of 2,000 positions met in random games, as in an expansion;
   - the heuristic value of those positions;
   - a one-move decision in 200 of them.
+- Wall time is only a rough guide on this machine. A game ran throughout, and one build's times varied by up to 25% between runs, since a low-priority run may land on a performance core or an efficiency core (the M2 has four of each).
+  - So each workload's instructions are counted too. The harness runs the setup and one workload in a process, `/usr/bin/time -l` reports the instructions it retired, and a setup-only run's count is subtracted.
+  - Instructions depend on neither the load nor the core, and the counts vary by under 1% between runs. The tables give them per unit of work: a ply, a playout, a `play`, a value or a decision.
 - A change is kept only if the digest of 1,000 random games (`crates/phalanx-core/tests/core/digest.rs`) and the whole suite stay unchanged.
 
 **1. Lookups in a table built once per query.** The combat and formation queries used to find each piece by binary search of both armies, dozens of times per ply: design-m1 kept the state free of any auxiliary grid.
 - They now build a 256-entry tile table once per query, in about 20 ns, and look everything up in it.
 - `State` itself is unchanged, so it grows no bigger in a search tree.
 - The profile before: `piece_at` took 29% of a playout, 64% of an expansion and 48% of a one-move decision.
-- Measured under load averages of 6.6 to 7.2:
+- The times were measured under load averages of 6.6 to 7.2. The instructions were counted afterwards, from the same two commits (ac28404 and 844f8ca).
 
-| Workload | Before | After | Change |
-|---|---|---|---|
-| Random ply | 4,096 ns | 3,319 ns | −19% |
-| Uniform playout of a whole game | 318 µs | 223 µs | −30% |
-| `play` in an expansion | 1,391 ns | 457 ns | −67% |
-| Heuristic value | 3,686 ns | 2,387 ns | −35% |
-| One-move decision | 597 µs | 267 µs | −55% |
+| Workload | Instructions before | After | Change | Time before | After | Change |
+|---|---|---|---|---|---|---|
+| Random ply | 37,501 | 29,084 | −22% | 4,096 ns | 3,319 ns | −19% |
+| Uniform playout of a whole game | 2,931,461 | 2,093,473 | −29% | 318 µs | 223 µs | −30% |
+| `play` in an expansion | 12,824 | 4,040 | −68% | 1,391 ns | 457 ns | −67% |
+| Heuristic value | 26,639 | 16,416 | −38% | 3,686 ns | 2,387 ns | −35% |
+| One-move decision | 5,499,331 | 2,334,705 | −58% | 597 µs | 267 µs | −55% |
+
+**2. The strikers found once when a move resolves at once.** The adapter's `play` used to find the strikers to see whether anyone had a pick to make, and then `resolve_combat` found them again.
+- Resolving without picks fails with `Missing` exactly when some striker has two options. So `play` now resolves first, and keeps the pending combat on that error. The core is unchanged.
+- The random ply, the heuristic and the one-move decision don't call `play`. Their instructions moved by 0.3% at most, and their times by −8% to +2%: that range is the noise under this load.
+- The playout's saving of 6% is too small to show in its time.
+
+| Workload | Instructions before | After | Change | Time before | After | Change |
+|---|---|---|---|---|---|---|
+| Uniform playout of a whole game | 2,096,479 | 1,978,058 | −5.6% | 238 µs | 237 µs | −0.6% |
+| `play` in an expansion | 4,056 | 2,826 | −30% | 486 ns | 322 ns | −34% |
 
 ## The search plumbing, before any optimisation: 2026-09-27, commit 8c137ac
 

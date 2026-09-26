@@ -1,7 +1,8 @@
 //! Phalanx as a game for the search (spec 6.7).
 
 use phalanx_core::{
-    Action, Assignment, Options, Outcome, Phase, Pick, Ruleset, Side, State, Strikers,
+    Action, Assignment, AssignmentError, Options, Outcome, Phase, Pick, Ruleset, Side, State,
+    Strikers,
 };
 use phalanx_search::{Game, Node, Player as Seat};
 
@@ -76,11 +77,14 @@ impl Game for Phalanx {
 
     fn play(&self, s: &State, a: Action) -> Option<State> {
         let combat = self.rules.apply_action(s, a).ok()?;
-        if choosers(&self.rules.strikers(&combat)) != [0, 0] {
-            return Some(combat);
-        }
+        // Resolving without picks fails with `Missing` exactly when some striker has two options, so
+        // this finds the strikers once, where checking for choosers first would find them twice.
         let none = Assignment::new();
-        self.rules.resolve_combat(&combat, &none, &none).ok().map(|(next, _)| next)
+        match self.rules.resolve_combat(&combat, &none, &none) {
+            Ok((next, _)) => Some(next),
+            Err(AssignmentError::Missing { .. }) => Some(combat),
+            Err(_) => None,
+        }
     }
 
     fn play_joint(&self, s: &State, picks: [u32; 2]) -> Option<State> {
