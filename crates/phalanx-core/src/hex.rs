@@ -245,7 +245,8 @@ mod tests {
             assert_eq!(k.step_facings().to_vec(), allowed);
         }
         for f in Facing::ALL {
-            for d in f.front_dirs() {
+            // Spec 3.6: the facing a piece already had is legal after any step, front or side.
+            for d in Dir::ALL.into_iter().filter(|&d| f.slot_of(d).group() != Group::Rear) {
                 assert!(d.step_facings().contains(&f), "keeping the facing is always legal");
             }
         }

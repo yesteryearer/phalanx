@@ -386,6 +386,13 @@ mod apply_tests {
                 "A C 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3"
             )
         );
+        assert_eq!(
+            apply(Q39, "e4-f4:N").as_deref(),
+            Ok(
+                "A C 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHf4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3"
+            ),
+            "stepping away from an adjacent enemy: there is no zone of control"
+        );
     }
 
     #[test]

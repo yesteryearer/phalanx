@@ -478,6 +478,10 @@ mod strike_tests {
             rules.strike(&s, t("g7"), t("g6")).map(|x| (x.group, x.damage)),
             Some((Group::Side, 1))
         );
+        assert_eq!(
+            rules.strike(&s, t("g6"), t("f6")).map(|x| (x.group, x.damage)),
+            Some((Group::Side, 1))
+        );
         let trap = "A C 23 1-2 AHb3N4 AHf3N4 AHd4N3 AHe4N4 AHc5N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
         let s: State = rules.parse(trap).unwrap();
         let hits: Vec<(Group, u8)> = ["c6", "d6"]
@@ -486,6 +490,9 @@ mod strike_tests {
             .map(|x| (x.group, x.damage))
             .collect();
         assert_eq!(hits, [(Group::Front, 1), (Group::Front, 1)]);
+        let back =
+            ["c6", "d6"].map(|d| rules.strike(&s, t("c5"), t(d)).map(|x| (x.group, x.damage)));
+        assert_eq!(back, [Some((Group::Front, 0)); 2], "c5 can only hit fronts for 0");
         assert!(strikers_of(trap).contains(&"A c5>c6|d6".to_string()));
     }
 
@@ -615,6 +622,17 @@ mod resolve_tests {
             resolve("A C 7 0-0 AHd4N1 AHe4N1 SHd5S1 SHe5S1", "A: d4>d5", "S: e5>e4").unwrap();
         assert_eq!(strikes, "d4>d5:F1 e4>e5:F1 d5>d4:F1 e5>e4:F1");
         assert_eq!(removed, "d4 e4 d5 e5");
+    }
+
+    #[test]
+    fn two_strikes_on_one_front_without_a_wall_do_nothing() {
+        // There is no rule for two strikes on one piece (spec 3.3, 3.11): e6 and f6 face different
+        // ways, so neither stands in a wall, and each front strike does 0.
+        let (next, strikes, removed) =
+            resolve("S C 8 0-0 AHe5N4 SHe6S4 SHf6SW4", "A: e5>e6", "").unwrap();
+        assert_eq!(strikes, "e5>e6:F0 e6>e5:F0 f6>e5:F0");
+        assert_eq!(removed, "");
+        assert_eq!(next, "A M 9 0-0 AHe5N4 SHe6S4 SHf6SW4");
     }
 
     #[test]

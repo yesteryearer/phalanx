@@ -62,6 +62,7 @@ pub(crate) fn adjudicate(s: &State) -> Option<Side> {
 
 #[cfg(test)]
 mod tests {
+    use super::holds_centre;
     use crate::assignment::Assignment;
     use crate::ruleset::{Params, Ruleset};
     use crate::state::{Side, State};
@@ -149,5 +150,31 @@ mod tests {
         assert_eq!(r.legal_actions(&s).count(), 0, "a finished game is terminal");
         assert!(r.apply_action(&s, r.parse("a2:N").unwrap()).is_err());
         assert!(r.resolve_combat(&s, &empty, &empty).is_err());
+    }
+
+    #[test]
+    fn every_neighbour_of_the_centre_contests_it() {
+        let r = Ruleset::default();
+        // Whether Athens, to move, holds e5 with its pieces on `athens` and Sparta's on `sparta`.
+        let holds = |athens: &[&str], sparta: &[&str]| {
+            let mut pieces = Vec::new();
+            for (letter, facing, names) in [('A', "N", athens), ('S', "S", sparta)] {
+                let mut tiles: Vec<_> =
+                    names.iter().map(|n| r.board().parse_tile(n).unwrap()).collect();
+                tiles.sort_unstable();
+                pieces.extend(
+                    tiles.iter().map(|&t| format!("{letter}H{}{facing}4", r.board().name(t))),
+                );
+            }
+            let s: State = r.parse(&format!("A M 11 0-0 {}", pieces.join(" "))).unwrap();
+            holds_centre(&r, &s, Side::Athens)
+        };
+        assert!(holds(&["e5"], &["i9"]));
+        for t in ["d4", "e4", "d5", "f5", "e6", "f6"] {
+            assert!(!holds(&["e5"], &[t]), "an enemy on {t} contests the centre");
+            assert!(holds(&["e5", t], &["i9"]), "a friend on {t} does not");
+        }
+        assert!(holds(&["e5"], &["c3", "g5", "e7"]), "nor do enemies two tiles away");
+        assert!(!holds(&["e4"], &["i9"]), "nobody holds an empty centre");
     }
 }
