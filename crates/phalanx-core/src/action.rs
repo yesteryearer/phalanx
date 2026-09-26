@@ -489,6 +489,40 @@ mod legal_tests {
         assert!(strides(&single, alone).is_empty(), "a first step of one tile");
     }
 
+    /// The table of two-tile steps is exactly what a search over every pair of steps finds (spec 3.6):
+    /// both into front or side tiles as the piece faced, ending two tiles away, with the facings its
+    /// second step allows, keyed by bearing and facing to the directions of the first steps.
+    #[test]
+    fn the_two_tile_table_is_every_pair_of_steps() {
+        use std::collections::{BTreeMap, BTreeSet};
+        for f in Facing::ALL {
+            let forward = |k: Dir| f.slot_of(k).group() != Group::Rear;
+            let mut found: BTreeMap<(u8, u8), BTreeSet<u8>> = BTreeMap::new();
+            for (first, second) in Dir::ALL.into_iter().flat_map(|a| Dir::ALL.map(|b| (a, b))) {
+                let ((q1, r1), (q2, r2)) = (first.delta(), second.delta());
+                let two_away = Bearing::ALL.into_iter().find(|b| b.delta() == (q1 + q2, r1 + r2));
+                if let (true, true, Some(b)) = (forward(first), forward(second), two_away) {
+                    for g in second.step_facings() {
+                        found.entry((b.index(), g.index())).or_default().insert(first.index());
+                    }
+                }
+            }
+            let table: BTreeMap<(u8, u8), BTreeSet<u8>> = STRIDES[usize::from(f.index())]
+                .iter()
+                .map(|x| {
+                    let via = x.via.iter().flatten().map(|d| d.index()).collect();
+                    ((x.bearing.index(), x.facing.index()), via)
+                })
+                .collect();
+            assert_eq!(table, found, "{f:?}");
+            let order: Vec<(u8, u8)> = STRIDES[usize::from(f.index())]
+                .iter()
+                .map(|x| (x.bearing.index(), x.facing.index()))
+                .collect();
+            assert!(order.windows(2).all(|w| w[0] < w[1]), "{f:?}: in index order");
+        }
+    }
+
     #[test]
     fn every_facing_reaches_the_seven_tiles_ahead_and_may_keep_its_facing() {
         let rules = Ruleset::default();
