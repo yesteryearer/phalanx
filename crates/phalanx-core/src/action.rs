@@ -378,7 +378,9 @@ impl Ruleset {
         }
         let mut next = *state;
         let army = next.armies[side.index()].as_mut_slice();
-        army[i] = Piece { tile: to, facing: action.facing(), ..piece };
+        // A step uses up the piece's two-tile step; a turn in place does not (spec 3.6).
+        let stepped = piece.stepped || slot != 0;
+        army[i] = Piece { tile: to, facing: action.facing(), stepped, ..piece };
         army.sort_unstable_by_key(|p| p.tile);
         next.phase = Phase::Combat;
         Ok(next)
@@ -433,6 +435,23 @@ mod apply_tests {
                 "A C 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHf4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3"
             ),
             "stepping away from an adjacent enemy: there is no zone of control"
+        );
+    }
+
+    #[test]
+    fn a_step_marks_the_piece_as_stepped_and_a_turn_does_not() {
+        let fresh = "A M 1 0-0 AHa2N4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4*";
+        assert_eq!(
+            apply(fresh, "c2-c3:N").as_deref(),
+            Ok(
+                "A C 1 0-0 AHa2N4* AHb2N4* AHd2N4* AHe2N4* AHf2N4* AHc3N4 SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4*"
+            )
+        );
+        assert_eq!(
+            apply(fresh, "a2:NE").as_deref(),
+            Ok(
+                "A C 1 0-0 AHa2NE4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4*"
+            )
         );
     }
 

@@ -359,8 +359,13 @@ mod tests {
         let rules = rules();
         let b = rules.board();
         let t = |n: &str| b.parse_tile(n).unwrap();
-        let piece =
-            |tile, f| Piece { tile, facing: Facing::new(f), health: 4, kind: Kind::Hoplite };
+        let piece = |tile, f| Piece {
+            tile,
+            facing: Facing::new(f),
+            health: 4,
+            kind: Kind::Hoplite,
+            stepped: true,
+        };
         let mut both = 0;
         for (fp, f1, f2) in
             (0..6).flat_map(|a| (0..6).flat_map(move |b| (0..6).map(move |c| (a, b, c))))

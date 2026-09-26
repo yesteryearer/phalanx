@@ -12,8 +12,8 @@ fn a_game_starts_with_athens_to_move() {
     assert_eq!(s.stage(), &Stage::Move(Side::Athens));
     assert_eq!(
         rules.show(s.state()).to_string(),
-        "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
-         SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4"
+        "A M 1 0-0 AHa1N4* AHb1N4* AHc1N4* AHd1N4* AHe1N4* AHa2N4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* \
+         SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4* SHe9S4* SHf9S4* SHg9S4* SHh9S4* SHi9S4*"
     );
     let actions: Vec<String> =
         s.legal_actions().unwrap().map(|a| rules.show(&a).to_string()).collect();

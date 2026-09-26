@@ -149,8 +149,8 @@ mod tests {
         let (s, _) = r.resolve_combat(&s, &empty, &empty).unwrap();
         assert_eq!(
             r.show(&s).to_string(),
-            "S E 2 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2NE4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
-             SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8SW4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4 = D round-limit"
+            "S E 2 0-0 AHa1N4* AHb1N4* AHc1N4* AHd1N4* AHe1N4* AHa2NE4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* \
+             SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8SW4* SHe9S4* SHf9S4* SHg9S4* SHh9S4* SHi9S4* = D round-limit"
         );
         assert_eq!(r.legal_actions(&s).count(), 0, "a finished game is terminal");
         assert!(r.apply_action(&s, r.parse("a2:N").unwrap()).is_err());
