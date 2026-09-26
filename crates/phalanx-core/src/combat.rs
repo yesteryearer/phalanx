@@ -349,6 +349,26 @@ impl Ruleset {
     }
 }
 
+impl Ruleset {
+    /// Whether one side's assignment fits the pending combat (spec 3.7): a pick for each of `side`'s
+    /// strikers with two options and no others, each naming one of that striker's options. The session
+    /// checks each side's picks when they are submitted, before the other side's are known.
+    ///
+    /// # Errors
+    /// `WrongPhase` when no combat is pending, and otherwise why the picks do not fit.
+    pub fn validate_assignment(
+        &self,
+        s: &State,
+        side: Side,
+        assignment: &Assignment,
+    ) -> Result<(), AssignmentError> {
+        if s.phase() != Phase::Combat {
+            return Err(AssignmentError::WrongPhase);
+        }
+        check(&self.strikers(s), side, assignment)
+    }
+}
+
 /// Whether `side`'s picks name exactly its two-option strikers, each with one of its two options.
 fn check(strikers: &Strikers, side: Side, assignment: &Assignment) -> Result<(), AssignmentError> {
     use AssignmentError::{BadTarget, Missing, Unexpected};
@@ -633,6 +653,34 @@ mod resolve_tests {
         assert_eq!(strikes, "e5>e6:F0 e6>e5:F0 f6>e5:F0");
         assert_eq!(removed, "");
         assert_eq!(next, "A M 9 0-0 AHe5N4 SHe6S4 SHf6SW4");
+    }
+
+    #[test]
+    fn one_side_is_validated_on_its_own() {
+        use AssignmentError::{BadTarget, Missing, Unexpected, WrongPhase};
+        let rules = Ruleset::default();
+        let t = |n: &str| rules.board().parse_tile(n).unwrap();
+        let s: State = rules.parse(AFTER).unwrap();
+        let check = |side, text| rules.validate_assignment(&s, side, &assignment(&rules, text));
+        assert_eq!(check(Side::Athens, "A: g6>f6"), Ok(()));
+        assert_eq!(check(Side::Sparta, "S: e5>d4"), Ok(()));
+        assert_eq!(check(Side::Athens, ""), Err(Missing { side: Side::Athens, striker: t("g6") }));
+        assert_eq!(
+            check(Side::Athens, "A: g6>e5"),
+            Err(BadTarget { side: Side::Athens, striker: t("g6"), target: t("e5") })
+        );
+        assert_eq!(
+            check(Side::Sparta, "S: e5>e4 g7>g6"),
+            Err(Unexpected { side: Side::Sparta, striker: t("g7") }),
+            "g7 has only one option"
+        );
+        let before = rules
+            .parse::<State>(&AFTER.replacen("A C", "A M", 1).replace("AHg6NW4", "AHg5N4"))
+            .unwrap();
+        assert_eq!(
+            rules.validate_assignment(&before, Side::Athens, &Assignment::new()),
+            Err(WrongPhase)
+        );
     }
 
     #[test]
