@@ -1,6 +1,14 @@
 /* What the prototype does not have (design-m2-m3 section 4.3), in its idiom and tokens. The owner reviews
    each of these at the visual checkpoint. */
 
+/* The reset in the head of the prototype page. */
+body {
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+
 /* The last move's tiles stay outlined until the next action (spec 9.6). */
 .last {
   fill: none;
@@ -8,4 +16,168 @@
   stroke-width: 2.2;
   stroke-linejoin: round;
   pointer-events: none;
+}
+
+/* The turn and the score (spec 9.3): each side's centre points toward the win, and its hoplites left. */
+.turn {
+  margin: 0;
+  font: 600 0.74rem/1.2 var(--font-body);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.score {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.score-side {
+  display: grid;
+  grid-template-columns: 5.5em auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.score dt {
+  font-weight: 600;
+}
+.score dd {
+  margin: 0;
+}
+.score .athens dt {
+  color: var(--you);
+}
+.score .sparta dt {
+  color: var(--foe);
+}
+.pips {
+  display: inline-flex;
+  gap: 5px;
+}
+.pip {
+  width: 11px;
+  height: 11px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--rule-strong);
+  border-radius: 50%;
+}
+.athens .pip.on {
+  background: var(--you);
+  border-color: var(--you);
+}
+.sparta .pip.on {
+  background: var(--foe);
+  border-color: var(--foe);
+}
+.left {
+  justify-self: end;
+  font: 500 0.84rem/1 var(--font-mono);
+  color: var(--ink-2);
+}
+
+/* A request the authority refused. */
+.notice {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--foe);
+}
+
+/* The moves (spec 9.3). */
+.moves {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.move-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 14em;
+  overflow-y: auto;
+  font: 500 0.84rem/1.7 var(--font-mono);
+}
+.moves .empty {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+
+/* Copy game record, with the text box where there is no clipboard (spec 9.7). */
+.record {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.copied {
+  font-size: 0.84rem;
+  color: var(--ink-2);
+}
+.record-text {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  font: 400 0.8rem/1.5 var(--font-mono);
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  border-radius: 9px;
+  resize: vertical;
+}
+
+/* The legend under the board, with the v1 damage table (spec 9.1). */
+.key {
+  display: grid;
+  gap: 16px;
+}
+.damage {
+  justify-self: start;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.damage caption {
+  margin-bottom: 8px;
+  text-align: left;
+}
+.damage th,
+.damage td {
+  padding: 6px 16px 6px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--rule);
+}
+.damage thead th {
+  font: 600 0.7rem/1.3 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.damage tbody th {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.damage tbody td {
+  font: 600 0.9rem/1 var(--font-mono);
+  color: var(--strike);
+}
+.damage tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+/* Game over, and an engine that stopped, shown over the board (spec 9.2, 9.7). */
+.curtain {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+.curtain .verdict {
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.18);
+}
+
+/* Home (spec 9.2). */
+.home {
+  min-height: 100vh;
+  box-sizing: border-box;
+  align-content: center;
 }

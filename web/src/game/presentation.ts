@@ -37,6 +37,8 @@ export interface Clock {
 export interface Presenter {
   /** Queues the events, in order, and plays what it can. */
   push(events: readonly AuthorityEvent[]): void;
+  /** Forgets every event, step and view, as for a new game. */
+  reset(): void;
 }
 
 /** A step of the presentation: its phase, how long it lasts at Normal speed, and what it draws. */
@@ -224,6 +226,15 @@ export function presenter(
     push(events) {
       if (!running && steps.length === 0 && queue.length === 0) cursor = clock.now();
       queue.push(...events);
+      pump();
+    },
+    reset() {
+      queue.length = 0;
+      steps.length = 0;
+      running = null;
+      view = board = last = acknowledged = null;
+      skipped = new Set();
+      assigned = revealed = false;
       pump();
     },
   };

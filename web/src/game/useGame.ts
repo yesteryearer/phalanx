@@ -328,6 +328,8 @@ export function useGame(deps: GameDeps) {
     notice,
     /** Starts a local test game, from a position in PPN or from the start. */
     async start(position?: string): Promise<void> {
+      present.reset();
+      window = null;
       over.value = null;
       notice.value = null;
       const date = deps.today();

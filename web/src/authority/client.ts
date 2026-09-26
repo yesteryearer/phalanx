@@ -14,7 +14,7 @@ import type {
 export interface Port {
   postMessage(message: Request): void;
   onmessage: ((event: MessageEvent<FromAuthority>) => void) | null;
-  onerror: ((event: Event) => void) | null;
+  onerror: ((event: ErrorEvent) => void) | null;
 }
 
 /** A call the authority refused, with the protocol's code. */

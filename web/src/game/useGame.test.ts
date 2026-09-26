@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import q39Actions from '../../tests/fixtures/q39.actions';
 import q39Assign from '../../tests/fixtures/q39.assign';
 import q39Locked from '../../tests/fixtures/q39.locked';
 import q39Played from '../../tests/fixtures/q39.played';
@@ -9,94 +8,12 @@ import q39Reveal from '../../tests/fixtures/q39.reveal';
 import q39View from '../../tests/fixtures/q39.view';
 import startActions from '../../tests/fixtures/start.actions';
 import startView from '../../tests/fixtures/start.view';
-import { AuthorityRefusal } from '../authority/client';
-import type { AuthorityEvent, Call, View } from '../protocol/types';
-import { DEFAULTS, type Settings } from '../settings/settings';
-import { type GameDeps, useGame } from './useGame';
-
-const Q39 =
-  'A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3';
-const viewed = (view: View): AuthorityEvent => ({ type: 'view', view });
-
-/** A game against a scripted authority on a fake clock. */
-function harness(settings: Settings = DEFAULTS) {
-  const calls: Call[] = [];
-  const answers: Partial<Record<Call['type'], unknown>> = {
-    newGame: null,
-    legalActions: q39Actions,
-    preview: q39Preview,
-    submitAction: null,
-    submitAssignment: null,
-    presentationDone: null,
-    undo: null,
-    exportRecord: '[Game "Phalanx"]\n',
-  };
-  let now = 0;
-  let frames: (() => void)[] = [];
-  let emit: (event: AuthorityEvent) => void = () => undefined;
-  let fail: () => void = () => undefined;
-  let refuse: Call['type'] | null = null;
-  const held = new Map<Call['type'], (value: unknown) => void>();
-  let holding: Call['type'] | null = null;
-  const deps: GameDeps = {
-    connect: (onEvent, onFailure) => {
-      emit = onEvent;
-      fail = onFailure;
-      return {
-        call: (call) => {
-          calls.push(call);
-          if (call.type === refuse) {
-            return Promise.reject(new AuthorityRefusal('wrong-stage', 'not now'));
-          }
-          if (call.type === holding) {
-            holding = null;
-            return new Promise((resolve) => held.set(call.type, resolve)) as never;
-          }
-          return Promise.resolve(answers[call.type]) as never;
-        },
-      };
-    },
-    clock: { now: () => now, frame: (run) => frames.push(run) },
-    settings: () => settings,
-    reduced: () => false,
-    today: () => '2026-09-26',
-  };
-  const game = useGame(deps);
-  /** Lets the replies already sent arrive. */
-  const settle = async (): Promise<void> => {
-    for (let i = 0; i < 5; i++) await Promise.resolve();
-  };
-  const at = async (t: number): Promise<void> => {
-    now = t;
-    const run = frames;
-    frames = [];
-    for (const f of run) f();
-    await settle();
-  };
-  return {
-    game,
-    calls,
-    settle,
-    at,
-    send: async (...events: AuthorityEvent[]) => {
-      for (const e of events) emit(e);
-      await settle();
-    },
-    fail: () => {
-      fail();
-    },
-    refuse: (type: Call['type'] | null) => (refuse = type),
-    /** Holds the next reply to a call of `type` until the returned function sends it. */
-    hold: (type: Call['type']) => {
-      holding = type;
-      return (value: unknown) => held.get(type)?.(value);
-    },
-  };
-}
+import { Q39, fakeGame, viewed } from '../../tests/support/fake-game';
+import { DEFAULTS } from '../settings/settings';
 
 describe('the game controller (W12)', () => {
   it('starts a local test game, and asks for the legal actions when a move window opens', async () => {
-    const h = harness();
+    const h = fakeGame();
     await h.game.start(Q39);
     expect(h.calls).toEqual([{ type: 'newGame', config: { date: '2026-09-26', position: Q39 } }]);
     await h.send(viewed(q39View));
@@ -114,7 +31,7 @@ describe('the game controller (W12)', () => {
   });
 
   it('selects, previews and commits a move by taps and Enter (spec 9.4)', async () => {
-    const h = harness();
+    const h = fakeGame();
     await h.game.start(Q39);
     await h.send(viewed(q39View));
     h.game.tap({ kind: 'piece', piece: 5 });
@@ -144,7 +61,7 @@ describe('the game controller (W12)', () => {
   });
 
   it('plays the move, opens the assignment for each side in turn, and locks the picks in (spec 9.5)', async () => {
-    const h = harness();
+    const h = fakeGame();
     await h.game.start(Q39);
     await h.send(viewed(q39View));
     h.game.tap({ kind: 'piece', piece: 5 });
@@ -194,7 +111,7 @@ describe('the game controller (W12)', () => {
   });
 
   it('takes a move back, shows the end of the game, and copies the record', async () => {
-    const h = harness();
+    const h = fakeGame();
     await h.game.start();
     await h.send(viewed(startView));
     expect(h.calls[0]).toEqual({ type: 'newGame', config: { date: '2026-09-26' } });
@@ -213,7 +130,7 @@ describe('the game controller (W12)', () => {
   });
 
   it('says when a request is refused, and when the authority stops working', async () => {
-    const h = harness();
+    const h = fakeGame();
     await h.game.start(Q39);
     await h.send(viewed(q39View));
     h.refuse('submitAction');
@@ -228,7 +145,7 @@ describe('the game controller (W12)', () => {
   });
 
   it('drops a preview meant for a move window that has closed', async () => {
-    const h = harness();
+    const h = fakeGame();
     await h.game.start(Q39);
     await h.send(viewed(q39View));
     h.game.tap({ kind: 'piece', piece: 5 });
@@ -245,7 +162,7 @@ describe('the game controller (W12)', () => {
   });
 
   it('drops legal actions meant for a move window that has closed', async () => {
-    const h = harness();
+    const h = fakeGame();
     await h.game.start(Q39);
     const release = h.hold('legalActions');
     await h.send(viewed(q39View));
@@ -256,8 +173,20 @@ describe('the game controller (W12)', () => {
     expect(h.game.scene.value?.kites).toHaveLength(21);
   });
 
+  it('forgets the last game when a new one starts, even mid-animation', async () => {
+    const h = fakeGame();
+    await h.game.start(Q39);
+    await h.send(viewed(q39View), ...q39Played);
+    expect(h.game.status.value).toBe('Athens moves.');
+    await h.game.start();
+    expect([h.game.scene.value, h.game.status.value, h.game.over.value]).toEqual([null, '', null]);
+    await h.send(viewed(startView));
+    expect(h.game.status.value).toBe('Athens’ move. Tap one of your hoplites.');
+    expect(h.calls.at(-1)).toEqual({ type: 'legalActions' });
+  });
+
   it('commits at once with instant moves, and hides End turn', async () => {
-    const h = harness({ ...DEFAULTS, instant: true });
+    const h = fakeGame({ ...DEFAULTS, instant: true });
     await h.game.start(Q39);
     await h.send(viewed(q39View));
     expect(h.game.controls.value.endTurn.shown).toBe(false);

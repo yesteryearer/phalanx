@@ -7,6 +7,10 @@ export const sideName = (side: Side): string => (side === 'A' ? 'Athens' : 'Spar
 const other = (side: Side): Side => (side === 'A' ? 'S' : 'A');
 const possessive = (side: Side): string => (side === 'A' ? 'Athens’' : 'Sparta’s');
 
+/** A date as the record's Date tag writes it, YYYY-MM-DD, by the local calendar. */
+export const isoDate = (d: Date): string =>
+  [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+
 /** The round a turn falls in: Athens and Sparta each move once a round. */
 export const roundOf = (turn: number): number => Math.ceil(turn / 2);
 

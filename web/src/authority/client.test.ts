@@ -20,7 +20,8 @@ function fakePort(): Port & {
       port.onmessage?.({ data: message } as MessageEvent<FromAuthority>);
     },
     fail() {
-      port.onerror?.(new Event('error'));
+      // Node has no ErrorEvent; the client reads nothing from the event.
+      port.onerror?.(new Event('error') as ErrorEvent);
     },
   };
   return port;

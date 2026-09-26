@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { describeResult, moveStatus, phaseStatus, roundOf, sideName } from './format';
+import { describeResult, isoDate, moveStatus, phaseStatus, roundOf, sideName } from './format';
 
 describe('the words the game uses (W13, reviewed by the owner)', () => {
   it('names the sides and counts rounds of two turns', () => {
     expect([sideName('A'), sideName('S')]).toEqual(['Athens', 'Sparta']);
     expect([1, 2, 3, 119, 120].map(roundOf)).toEqual([1, 1, 2, 60, 60]);
+  });
+
+  it('dates the record by the local calendar', () => {
+    expect(isoDate(new Date(2026, 8, 6, 23, 59))).toBe('2026-09-06');
+    expect(isoDate(new Date(2027, 0, 1, 0, 0))).toBe('2027-01-01');
   });
 
   it('describes every result in words (spec 9.2)', () => {

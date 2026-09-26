@@ -181,6 +181,24 @@ describe('the presentation queue (W6, spec 9.6)', () => {
     expect(h.log).toEqual(['A by annihilation at 4250']);
   });
 
+  it('forgets everything on reset, so a new game shows at once', () => {
+    const h = harness();
+    h.p.push([viewed(q39View), played, revealed, presentingAfterReveal]);
+    expect(h.at(300).frame).not.toBeNull();
+    h.p.reset();
+    const after = h.at(300);
+    expect([after.view, after.frame, after.last, [...after.skipped]]).toEqual([
+      null,
+      null,
+      null,
+      [],
+    ]);
+    h.p.push([viewed(startView)]);
+    expect(h.at(300)).toMatchObject({ view: startView, frame: null, phase: 'move' });
+    h.at(5000);
+    expect(h.log).toEqual([]);
+  });
+
   it('says it is done once per view it has shown, and starts a new turn clean', () => {
     const h = harness();
     h.p.push([viewed(q39View), played, presentingAfterMove]);

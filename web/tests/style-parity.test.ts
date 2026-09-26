@@ -70,7 +70,7 @@ describe('the look is the prototype the owner chose', () => {
   it('styles the page and its controls with rules taken from the prototype', () => {
     const page = normal(between(prototype, '<style>\n:root {', '</style>'));
     const rules = blocks(base);
-    expect(rules).toHaveLength(35);
+    expect(rules).toHaveLength(44);
     for (const rule of rules) expect(page).toContain(normal(rule));
   });
 });
