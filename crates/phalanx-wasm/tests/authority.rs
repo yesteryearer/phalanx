@@ -13,7 +13,7 @@ const WRONG_STAGE: &str = "the game is not at a stage that accepts this request"
 /// A local test game from `position`, or from the start.
 fn game(position: Option<&str>) -> Authority {
     let mut a = Authority::default();
-    assert_eq!(a.new_game(DATE, position).reply, Ok("null".into()));
+    assert_eq!(a.new_game(DATE.into(), position.map(String::from)).reply, Ok("null".into()));
     a
 }
 
@@ -118,7 +118,7 @@ fn a_new_game_sends_its_view_and_opens_its_record() {
         &start(),
         r#""stage":{"kind":"move","side":"A"},"last":null,"moves":[],"undoable":false"#,
     );
-    assert_eq!(a.new_game(DATE, None), ok("null", vec![first]));
+    assert_eq!(a.new_game(DATE.into(), None), ok("null", vec![first]));
     let record = concat!(
         r#""[Game \"Phalanx\"]\n[Ruleset \"phalanx-v1\"]\n[Date \"2026-09-26\"]\n"#,
         r#"[Athens \"Human\"]\n[Sparta \"Human\"]\n[Clock \"off\"]\n[Result \"*\"]\n""#
@@ -132,15 +132,15 @@ fn a_game_that_cannot_start_leaves_the_current_one() {
     assert_eq!(a.submit_action("c2-c3:N").reply, Ok("null".into()));
     let record = a.export_record();
     assert_eq!(
-        a.new_game(DATE, Some("nonsense")),
+        a.new_game(DATE.into(), Some("nonsense".into())),
         refused("bad-config", "the start position is not valid notation (byte 0)")
     );
     assert_eq!(
-        a.new_game("2026\"09", None),
+        a.new_game("2026\"09".into(), None),
         refused("bad-config", "the Date label has a character a record cannot hold")
     );
     assert_eq!(
-        a.new_game(DATE, Some("A C 5 0-0 AHe4N4 SHe5N4 SHf5SE1")),
+        a.new_game(DATE.into(), Some("A C 5 0-0 AHe4N4 SHe5N4 SHf5SE1".into())),
         refused("bad-config", "the start position does not await an action")
     );
     assert_eq!(a.export_record(), record);

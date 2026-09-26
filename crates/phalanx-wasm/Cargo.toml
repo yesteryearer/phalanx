@@ -15,3 +15,5 @@ workspace = true
 [dependencies]
 phalanx-core = { path = "../phalanx-core" }
 phalanx-session = { path = "../phalanx-session" }
+# Pinned exactly: the wasm-bindgen CLI that tools/build-wasm.sh runs must be the same version.
+wasm-bindgen = "=0.2.129"

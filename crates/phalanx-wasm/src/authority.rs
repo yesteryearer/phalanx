@@ -61,19 +61,10 @@ impl Out {
 impl Authority {
     /// Starts a local test game on `date`, from `position` in PPN or from the ruleset's start. A game
     /// that cannot start leaves the current one as it was.
-    pub fn new_game(&mut self, date: &str, position: Option<&str>) -> Out {
-        let labels = Labels {
-            date: date.into(),
-            athens: "Human".into(),
-            sparta: "Human".into(),
-            clock: "off".into(),
-        };
-        let config = Config {
-            rules: Ruleset::default(),
-            labels,
-            position: position.map(String::from),
-            undo: true,
-        };
+    pub fn new_game(&mut self, date: String, position: Option<String>) -> Out {
+        let labels =
+            Labels { date, athens: "Human".into(), sparta: "Human".into(), clock: "off".into() };
+        let config = Config { rules: Ruleset::default(), labels, position, undo: true };
         match Session::new(config) {
             Ok(session) => done(vec![view(self.game.insert(session))]),
             Err(e) => refused(config_refusal(e)),
