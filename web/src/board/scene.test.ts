@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import q39Actions from '../../tests/fixtures/q39.actions';
 import q39Assign from '../../tests/fixtures/q39.assign';
+import q39Played from '../../tests/fixtures/q39.played';
 import q39Preview from '../../tests/fixtures/q39.preview';
 import q39Reveal from '../../tests/fixtures/q39.reveal';
 import q39View from '../../tests/fixtures/q39.view';
@@ -188,6 +189,53 @@ describe('the board as a drawing (W2)', () => {
     expect(s.glyphs.filter((g) => g.id === G5)).toEqual([]);
     expect([s.ghost?.tile, s.ghost?.aim, s.ghost?.cls]).toEqual(['g5', 'rotate(330)', 'ghost hot']);
     expect([s.path, s.strikes]).toEqual([null, []]);
+  });
+
+  it('glides the moved hoplite from where it stood, with its health beside it (spec 9.6)', () => {
+    const [played] = q39Played;
+    const glide = (k: number) =>
+      scene({
+        board: played.board,
+        radius: 4,
+        last: null,
+        hot: null,
+        overlay: { kind: 'glide', piece: G5, from: { tile: 'g5', facing: 0 }, k },
+      });
+    const half = glide(0.5);
+    expect(half.glyphs.find((g) => g.id === G5)).toMatchObject({
+      tile: 'g6',
+      x: 103.06,
+      y: -25.5,
+      aim: 'rotate(240)',
+    });
+    expect(half.health.find((h) => h.id === G5)).toMatchObject({ x: 92.06, y: -2.85, value: 4 });
+    expect(glide(1).glyphs.find((g) => g.id === G5)).toMatchObject({
+      x: 88.33,
+      y: -51,
+      aim: 'rotate(210)',
+    });
+    expect(half.glyphs.find((g) => g.id === 3)?.x).toBe(-29.44);
+  });
+
+  it("joins the mover's wall links only when it arrives", () => {
+    // c2 side-steps to b2, beside a2 and facing the same way.
+    const board = {
+      pieces: [
+        { id: 0, side: 'A', tile: 'a2', facing: 0, health: 4 },
+        { id: 1, side: 'A', tile: 'b2', facing: 0, health: 4 },
+      ],
+      walls: [[0, 1]],
+    } as const;
+    const links = (k: number) =>
+      scene({
+        board,
+        radius: 4,
+        last: null,
+        hot: null,
+        overlay: { kind: 'glide', piece: 1, from: { tile: 'c2', facing: 0 }, k },
+      }).links;
+    expect(links(0.99)).toEqual([]);
+    expect(links(1)).toEqual([{ ...link(center(-4, 3), center(-3, 3)), foe: false }]);
   });
 
   it('shows the assignment: ? until picked, rings on the selected striker, chosen strikes (spec 9.5)', () => {

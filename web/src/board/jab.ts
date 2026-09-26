@@ -15,7 +15,8 @@ const JAB = 9;
 const RECOIL = 3.5;
 
 const easeOut = (k: number): number => 1 - (1 - k) ** 3;
-const easeInOut = (k: number): number => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2);
+/** Ease-in-out cubic, the curve of every motion that starts and ends at rest. */
+export const easeInOut = (k: number): number => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2);
 
 /** How far out a spear is at time t: out by the hit, held, then drawn back by the end. */
 const jabK = (t: number): number =>
@@ -30,7 +31,8 @@ const recoilK = (t: number): number =>
   t > T_HIT && t < T_HIT + T_RECOIL ? Math.sin((Math.PI * (t - T_HIT)) / T_RECOIL) : 0;
 
 /** The signed angle from `phi` to `a`, in degrees within [-180, 180). */
-const rel = (a: number, phi: number): number => ((((a - phi + 180) % 360) + 360) % 360) - 180;
+export const rel = (a: number, phi: number): number =>
+  ((((a - phi + 180) % 360) + 360) % 360) - 180;
 
 /** A strike, from the striker's tile centre to its target's. */
 export interface Swing {

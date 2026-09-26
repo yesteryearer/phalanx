@@ -3,7 +3,7 @@
 // draws it. Nothing here decides a rule: legal moves, strikes, damage and walls all come from the
 // authority. Board.vue draws a scene as it is.
 
-import type { Board, LegalAction, Piece, Preview, Side, Strike } from '../protocol/types';
+import type { Board, Facing, LegalAction, Piece, Preview, Side, Strike } from '../protocol/types';
 import {
   type Arrow,
   type BadgeBox,
@@ -24,6 +24,7 @@ import {
   tiles,
   viewBox,
 } from './geometry';
+import { glidePose } from './glide';
 import { type Spark, type Swing, T_HIT, glyphMotion, sparkAt } from './jab';
 
 /** What is drawn over the pieces. */
@@ -42,6 +43,13 @@ export type Overlay =
       readonly preview: Preview | null;
       /** Whether the preview's combat is drawn (the Combat preview setting). */
       readonly showCombat: boolean;
+    }
+  /** The Move phase: the hoplite `piece` glides from `from` to where it stands, `k` of the way. */
+  | {
+      readonly kind: 'glide';
+      readonly piece: number;
+      readonly from: { readonly tile: string; readonly facing: Facing };
+      readonly k: number;
     }
   /** Assigning attacks (spec 9.5): `picks` maps strikers to their targets. */
   | {
@@ -168,8 +176,8 @@ export function scene(input: SceneInput): Scene {
       clang: false,
     };
   };
-  const health = (p: Piece, value = p.health, pop = false): SceneHealth => {
-    const [x, y] = healthAt(at(p.tile));
+  const health = (p: Piece, value = p.health, pop = false, c: Point = at(p.tile)): SceneHealth => {
+    const [x, y] = healthAt(c);
     return { id: p.id, x, y, value: Math.max(0, value), pop };
   };
   /** Where the piece `id` of the board `on` stands. */
@@ -267,6 +275,26 @@ export function scene(input: SceneInput): Scene {
       badges = preview.ranges.map((r) =>
         badge(after, r.defender, r.min === r.max ? `${r.min}` : `${r.min}–${r.max}`, r.max === 0),
       );
+      break;
+    }
+    case 'glide': {
+      const mover = pieces.get(overlay.piece);
+      if (!mover) break;
+      const from = { at: at(overlay.from.tile), facing: overlay.from.facing };
+      const pose = glidePose(overlay.k, from, { at: at(mover.tile), facing: mover.facing });
+      glyphs = board.pieces.map((p) =>
+        p === mover
+          ? { ...glyph(p, hot(p)), x: pose.x, y: pose.y, aim: `rotate(${pose.angle})` }
+          : glyph(p, hot(p)),
+      );
+      healths = board.pieces.map((p) =>
+        p === mover ? health(p, p.health, false, [pose.x, pose.y]) : health(p),
+      );
+      // A wall the mover joins forms when it arrives.
+      if (overlay.k < 1) {
+        const walls = board.walls.filter((pair) => !pair.includes(mover.id));
+        walled = { pieces: board.pieces, walls };
+      }
       break;
     }
     case 'assign': {
