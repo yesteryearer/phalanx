@@ -12,8 +12,10 @@
     clippy::unreachable
 )]
 
+mod eval;
 mod player;
 mod stand_in;
 
+pub use eval::{Terms, evaluate, score, terms};
 pub use player::Player;
 pub use stand_in::stand_in;
