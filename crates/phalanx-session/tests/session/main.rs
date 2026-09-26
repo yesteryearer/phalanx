@@ -4,6 +4,7 @@ mod actions;
 mod assign;
 mod over;
 mod start;
+mod undo;
 
 use phalanx_core::{Labels, Ruleset};
 use phalanx_session::Config;

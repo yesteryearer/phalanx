@@ -26,4 +26,8 @@ pub enum SessionError {
     Assignment(AssignmentError),
     /// The game is over.
     GameOver,
+    /// Moves cannot be taken back in this game.
+    UndoDisabled,
+    /// There is no action to take back.
+    NothingToUndo,
 }

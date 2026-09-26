@@ -79,6 +79,7 @@ pub struct Update {
 pub struct Session {
     record: Record,
     stage: Stage,
+    undo: bool,
 }
 
 impl Session {
@@ -94,7 +95,7 @@ impl Session {
         let record =
             Record::new(config.rules, config.labels, position).map_err(ConfigError::Record)?;
         let stage = Stage::Move(record.state().to_act());
-        Ok(Session { record, stage })
+        Ok(Session { record, stage, undo: config.undo })
     }
 
     /// Where the game stands.
@@ -199,6 +200,33 @@ impl Session {
             }
         };
         Ok(Update { windows: Some(windows), ..Update::default() })
+    }
+
+    /// Takes back the last action, with its combat and any picks locked in for it. The side that played
+    /// it owes an action again.
+    ///
+    /// # Errors
+    /// `UndoDisabled` unless the game allows undo, and `NothingToUndo` at the start.
+    pub fn undo(&mut self) -> Result<Update, SessionError> {
+        if !self.undo {
+            return Err(SessionError::UndoDisabled);
+        }
+        let Some((_, kept)) = self.record.turns().split_last() else {
+            return Err(SessionError::NothingToUndo);
+        };
+        // Replay every turn but the last: states are small, so rebuilding is simpler than keeping
+        // snapshots, and at most a few hundred turns take well under a millisecond.
+        let old = &self.record;
+        let mut record =
+            Record::new(old.rules().clone(), old.labels().clone(), old.position().copied())
+                .map_err(refused)?;
+        for turn in kept {
+            record.push(turn.action, turn.picks).map_err(refused)?;
+        }
+        let side = record.state().to_act();
+        self.record = record;
+        self.stage = Stage::Move(side);
+        Ok(Update { windows: Some(Side::BOTH.map(|s| s == side)), ..Update::default() })
     }
 
     /// The game record so far (spec 5.6).
