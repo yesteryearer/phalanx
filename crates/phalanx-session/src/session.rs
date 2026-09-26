@@ -124,6 +124,11 @@ impl Session {
         }
     }
 
+    /// Each piece's identifier.
+    pub const fn ids(&self) -> &Ids {
+        &self.ids
+    }
+
     /// The rules.
     pub const fn rules(&self) -> &Ruleset {
         self.record.rules()

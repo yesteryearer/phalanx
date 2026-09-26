@@ -24,6 +24,11 @@ impl Ids {
         Some(self.0[at].1)
     }
 
+    /// The tile of the piece with identifier `id`.
+    pub fn tile_of(&self, id: u8) -> Option<Tile> {
+        self.0.iter().find(|&&(_, i)| i == id).map(|&(tile, _)| tile)
+    }
+
     /// The identifiers on the board just after `action`, before any damage: the moving piece takes its
     /// identifier to its new tile.
     pub fn after(&self, action: Action, board: &Board) -> Ids {
