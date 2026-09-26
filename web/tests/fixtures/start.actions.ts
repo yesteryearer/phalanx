@@ -1,0 +1,474 @@
+// Written by tests/contract/authority.test.ts from the real authority; `npm run test:contract -- -u`
+// rewrites it after a deliberate change. The protocol type checks it at compile time.
+import type { LegalAction } from '../../src/protocol/types';
+
+export default [
+  {
+    "n": "a2:NE",
+    "piece": 0,
+    "to": "a2",
+    "facing": 1
+  },
+  {
+    "n": "a2:SE",
+    "piece": 0,
+    "to": "a2",
+    "facing": 2
+  },
+  {
+    "n": "a2:S",
+    "piece": 0,
+    "to": "a2",
+    "facing": 3
+  },
+  {
+    "n": "a2:SW",
+    "piece": 0,
+    "to": "a2",
+    "facing": 4
+  },
+  {
+    "n": "a2:NW",
+    "piece": 0,
+    "to": "a2",
+    "facing": 5
+  },
+  {
+    "n": "a2-a3:N",
+    "piece": 0,
+    "to": "a3",
+    "facing": 0
+  },
+  {
+    "n": "a2-a3:NE",
+    "piece": 0,
+    "to": "a3",
+    "facing": 1
+  },
+  {
+    "n": "a2-a3:SW",
+    "piece": 0,
+    "to": "a3",
+    "facing": 4
+  },
+  {
+    "n": "a2-a3:NW",
+    "piece": 0,
+    "to": "a3",
+    "facing": 5
+  },
+  {
+    "n": "a2-b3:N",
+    "piece": 0,
+    "to": "b3",
+    "facing": 0
+  },
+  {
+    "n": "a2-b3:NE",
+    "piece": 0,
+    "to": "b3",
+    "facing": 1
+  },
+  {
+    "n": "a2-b3:SE",
+    "piece": 0,
+    "to": "b3",
+    "facing": 2
+  },
+  {
+    "n": "a2-b3:NW",
+    "piece": 0,
+    "to": "b3",
+    "facing": 5
+  },
+  {
+    "n": "b2:NE",
+    "piece": 1,
+    "to": "b2",
+    "facing": 1
+  },
+  {
+    "n": "b2:SE",
+    "piece": 1,
+    "to": "b2",
+    "facing": 2
+  },
+  {
+    "n": "b2:S",
+    "piece": 1,
+    "to": "b2",
+    "facing": 3
+  },
+  {
+    "n": "b2:SW",
+    "piece": 1,
+    "to": "b2",
+    "facing": 4
+  },
+  {
+    "n": "b2:NW",
+    "piece": 1,
+    "to": "b2",
+    "facing": 5
+  },
+  {
+    "n": "b2-b3:N",
+    "piece": 1,
+    "to": "b3",
+    "facing": 0
+  },
+  {
+    "n": "b2-b3:NE",
+    "piece": 1,
+    "to": "b3",
+    "facing": 1
+  },
+  {
+    "n": "b2-b3:SW",
+    "piece": 1,
+    "to": "b3",
+    "facing": 4
+  },
+  {
+    "n": "b2-b3:NW",
+    "piece": 1,
+    "to": "b3",
+    "facing": 5
+  },
+  {
+    "n": "b2-c3:N",
+    "piece": 1,
+    "to": "c3",
+    "facing": 0
+  },
+  {
+    "n": "b2-c3:NE",
+    "piece": 1,
+    "to": "c3",
+    "facing": 1
+  },
+  {
+    "n": "b2-c3:SE",
+    "piece": 1,
+    "to": "c3",
+    "facing": 2
+  },
+  {
+    "n": "b2-c3:NW",
+    "piece": 1,
+    "to": "c3",
+    "facing": 5
+  },
+  {
+    "n": "c2:NE",
+    "piece": 2,
+    "to": "c2",
+    "facing": 1
+  },
+  {
+    "n": "c2:SE",
+    "piece": 2,
+    "to": "c2",
+    "facing": 2
+  },
+  {
+    "n": "c2:S",
+    "piece": 2,
+    "to": "c2",
+    "facing": 3
+  },
+  {
+    "n": "c2:SW",
+    "piece": 2,
+    "to": "c2",
+    "facing": 4
+  },
+  {
+    "n": "c2:NW",
+    "piece": 2,
+    "to": "c2",
+    "facing": 5
+  },
+  {
+    "n": "c2-c3:N",
+    "piece": 2,
+    "to": "c3",
+    "facing": 0
+  },
+  {
+    "n": "c2-c3:NE",
+    "piece": 2,
+    "to": "c3",
+    "facing": 1
+  },
+  {
+    "n": "c2-c3:SW",
+    "piece": 2,
+    "to": "c3",
+    "facing": 4
+  },
+  {
+    "n": "c2-c3:NW",
+    "piece": 2,
+    "to": "c3",
+    "facing": 5
+  },
+  {
+    "n": "c2-d3:N",
+    "piece": 2,
+    "to": "d3",
+    "facing": 0
+  },
+  {
+    "n": "c2-d3:NE",
+    "piece": 2,
+    "to": "d3",
+    "facing": 1
+  },
+  {
+    "n": "c2-d3:SE",
+    "piece": 2,
+    "to": "d3",
+    "facing": 2
+  },
+  {
+    "n": "c2-d3:NW",
+    "piece": 2,
+    "to": "d3",
+    "facing": 5
+  },
+  {
+    "n": "d2:NE",
+    "piece": 3,
+    "to": "d2",
+    "facing": 1
+  },
+  {
+    "n": "d2:SE",
+    "piece": 3,
+    "to": "d2",
+    "facing": 2
+  },
+  {
+    "n": "d2:S",
+    "piece": 3,
+    "to": "d2",
+    "facing": 3
+  },
+  {
+    "n": "d2:SW",
+    "piece": 3,
+    "to": "d2",
+    "facing": 4
+  },
+  {
+    "n": "d2:NW",
+    "piece": 3,
+    "to": "d2",
+    "facing": 5
+  },
+  {
+    "n": "d2-d3:N",
+    "piece": 3,
+    "to": "d3",
+    "facing": 0
+  },
+  {
+    "n": "d2-d3:NE",
+    "piece": 3,
+    "to": "d3",
+    "facing": 1
+  },
+  {
+    "n": "d2-d3:SW",
+    "piece": 3,
+    "to": "d3",
+    "facing": 4
+  },
+  {
+    "n": "d2-d3:NW",
+    "piece": 3,
+    "to": "d3",
+    "facing": 5
+  },
+  {
+    "n": "d2-e3:N",
+    "piece": 3,
+    "to": "e3",
+    "facing": 0
+  },
+  {
+    "n": "d2-e3:NE",
+    "piece": 3,
+    "to": "e3",
+    "facing": 1
+  },
+  {
+    "n": "d2-e3:SE",
+    "piece": 3,
+    "to": "e3",
+    "facing": 2
+  },
+  {
+    "n": "d2-e3:NW",
+    "piece": 3,
+    "to": "e3",
+    "facing": 5
+  },
+  {
+    "n": "e2:NE",
+    "piece": 4,
+    "to": "e2",
+    "facing": 1
+  },
+  {
+    "n": "e2:SE",
+    "piece": 4,
+    "to": "e2",
+    "facing": 2
+  },
+  {
+    "n": "e2:S",
+    "piece": 4,
+    "to": "e2",
+    "facing": 3
+  },
+  {
+    "n": "e2:SW",
+    "piece": 4,
+    "to": "e2",
+    "facing": 4
+  },
+  {
+    "n": "e2:NW",
+    "piece": 4,
+    "to": "e2",
+    "facing": 5
+  },
+  {
+    "n": "e2-e3:N",
+    "piece": 4,
+    "to": "e3",
+    "facing": 0
+  },
+  {
+    "n": "e2-e3:NE",
+    "piece": 4,
+    "to": "e3",
+    "facing": 1
+  },
+  {
+    "n": "e2-e3:SW",
+    "piece": 4,
+    "to": "e3",
+    "facing": 4
+  },
+  {
+    "n": "e2-e3:NW",
+    "piece": 4,
+    "to": "e3",
+    "facing": 5
+  },
+  {
+    "n": "e2-f3:N",
+    "piece": 4,
+    "to": "f3",
+    "facing": 0
+  },
+  {
+    "n": "e2-f3:NE",
+    "piece": 4,
+    "to": "f3",
+    "facing": 1
+  },
+  {
+    "n": "e2-f3:SE",
+    "piece": 4,
+    "to": "f3",
+    "facing": 2
+  },
+  {
+    "n": "e2-f3:NW",
+    "piece": 4,
+    "to": "f3",
+    "facing": 5
+  },
+  {
+    "n": "f2:NE",
+    "piece": 5,
+    "to": "f2",
+    "facing": 1
+  },
+  {
+    "n": "f2:SE",
+    "piece": 5,
+    "to": "f2",
+    "facing": 2
+  },
+  {
+    "n": "f2:S",
+    "piece": 5,
+    "to": "f2",
+    "facing": 3
+  },
+  {
+    "n": "f2:SW",
+    "piece": 5,
+    "to": "f2",
+    "facing": 4
+  },
+  {
+    "n": "f2:NW",
+    "piece": 5,
+    "to": "f2",
+    "facing": 5
+  },
+  {
+    "n": "f2-f3:N",
+    "piece": 5,
+    "to": "f3",
+    "facing": 0
+  },
+  {
+    "n": "f2-f3:NE",
+    "piece": 5,
+    "to": "f3",
+    "facing": 1
+  },
+  {
+    "n": "f2-f3:SW",
+    "piece": 5,
+    "to": "f3",
+    "facing": 4
+  },
+  {
+    "n": "f2-f3:NW",
+    "piece": 5,
+    "to": "f3",
+    "facing": 5
+  },
+  {
+    "n": "f2-g3:N",
+    "piece": 5,
+    "to": "g3",
+    "facing": 0
+  },
+  {
+    "n": "f2-g3:NE",
+    "piece": 5,
+    "to": "g3",
+    "facing": 1
+  },
+  {
+    "n": "f2-g3:SE",
+    "piece": 5,
+    "to": "g3",
+    "facing": 2
+  },
+  {
+    "n": "f2-g3:NW",
+    "piece": 5,
+    "to": "g3",
+    "facing": 5
+  }
+] as const satisfies readonly LegalAction[];

@@ -15,7 +15,7 @@ export default defineConfig(
       parserOptions: {
         // Type-aware rules in .ts files and in the TypeScript blocks of .vue files alike.
         parser: tseslint.parser,
-        project: ['./tsconfig.json', './tsconfig.node.json'],
+        project: ['./tsconfig.json', './tsconfig.worker.json', './tsconfig.node.json'],
         tsconfigRootDir: import.meta.dirname,
         extraFileExtensions: ['.vue'],
       },
