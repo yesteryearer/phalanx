@@ -403,6 +403,11 @@ From S4 onward, every slice that introduces a value type also adds its `Symmetri
 - Red errors, each with a line number: illegal move, missing assignment, Result that doesn't match the replay, turns after the game ended, tags out of order or unknown, non-consecutive turn numbers.
 - Laws: a random game written as a record, printed and parsed back is unchanged; a fuzz test never panics.
 - API: `Record::parse`, `Display`, and `Record::new` plus `push`. `push` validates by applying the turn, which is what the session needs in milestone 2.
+- **As built (2026-09-26).** Settled while implementing, within the notation design the owner delegated:
+  - Tag order: Game, Ruleset, Date, Athens, Sparta, Clock, Result, Reason (only when Result is not `*`), then Position (section 8). The text ends with a newline and has no blank lines.
+  - Date, Athens, Sparta and Clock are labels the core does not interpret; the session gives them meaning. A label may hold any text except a double quote, a backslash or a control character.
+  - A bare last turn (a choice owed, none recorded) is valid in two cases. With Result `*`, it is a record copied while the picks are still secret. With reason `time` or `resignation`, the game ended mid-turn.
+  - API: `Record::new(rules, labels, position)`; `push(action, picks)`, where a combat whose owed picks are all absent stays pending; `assign(picks)` to complete it; `finish(outcome)` for time and resignation; `Record::parse`; and `Display`. Parse errors carry their line: `RecordError { line, kind }`.
 
 **S20: Benchmarks** (section 6).
 

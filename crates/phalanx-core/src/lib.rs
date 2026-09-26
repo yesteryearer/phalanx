@@ -25,6 +25,7 @@ mod list;
 mod notation;
 mod ppn;
 mod preview;
+mod record;
 mod ruleset;
 mod state;
 mod symmetry;
@@ -39,6 +40,7 @@ pub use combat::{AssignmentError, CombatReport, Options, Strike, Striker, Strike
 pub use hex::{Dir, Facing, Group, Slot};
 pub use notation::{Notation, ParseError, ParseErrorKind, Shown};
 pub use preview::{Possible, Preview, Range};
+pub use record::{Labels, Record, RecordError, RecordErrorKind, Turn};
 pub use ruleset::{KindStats, Params, Ruleset, RulesetError};
 pub use state::{Kind, Outcome, Phase, Piece, Reason, Side, State};
 pub use symmetry::{Sym, Symmetric};

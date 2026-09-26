@@ -58,7 +58,7 @@ fn assignment(rules: &Ruleset, text: &str, side: Side, line: usize) -> Assignmen
 }
 
 /// Every recorded turn, played through the engine with the recorded picks: its line, and the ply.
-fn recorded(rules: &Ruleset) -> impl Iterator<Item = (usize, Ply)> + '_ {
+pub(crate) fn recorded(rules: &Ruleset) -> impl Iterator<Item = (usize, Ply)> + '_ {
     turns(rules).map(|(line, before, cols)| {
         let action: Action = rules.parse(cols[3]).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
         let combat =

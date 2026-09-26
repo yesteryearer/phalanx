@@ -2,5 +2,6 @@
 
 mod invariants;
 mod laws;
+mod records;
 mod reference;
 mod support;
