@@ -4,6 +4,7 @@ use core::fmt;
 use core::str::FromStr;
 
 use crate::board::{Board, MAX_RADIUS};
+use crate::state::MAX_PIECES;
 
 /// The numbers that define one kind of piece.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -21,7 +22,8 @@ pub struct KindStats {
 pub struct Params {
     /// Board radius: 4 in v1, validated to `2..=8`.
     pub radius: u8,
-    /// Pieces per side: 6 in v1, at most the length of the starting row.
+    /// Pieces per side: 6 in v1, at most 16 and at most what the rows from the starting row to the edge
+    /// hold.
     pub pieces_per_side: u8,
     /// Distance of each starting row from the centre: 3 in v1, validated to `1..=radius`.
     pub start_row: u8,
@@ -54,7 +56,7 @@ impl Default for Params {
 pub enum RulesetError {
     /// The radius is outside `2..=8`.
     Radius(u8),
-    /// More pieces than the starting row holds, or none.
+    /// None, more than 16, or more than the rows from the starting row to the edge hold.
     Pieces(u8),
     /// The starting row is outside `1..=radius`.
     StartRow(u8),
@@ -94,8 +96,9 @@ impl Ruleset {
         let check = |ok: bool, err: RulesetError| if ok { Ok(()) } else { Err(err) };
         check((2..=MAX_RADIUS).contains(&p.radius), E::Radius(p.radius))?;
         check((1..=p.radius).contains(&p.start_row), E::StartRow(p.start_row))?;
-        let row_len = 2 * p.radius - p.start_row + 1;
-        check((1..=row_len).contains(&p.pieces_per_side), E::Pieces(p.pieces_per_side))?;
+        let rows: usize = (p.start_row..=p.radius).map(|d| usize::from(2 * p.radius - d + 1)).sum();
+        let most = rows.min(MAX_PIECES);
+        check((1..=most).contains(&usize::from(p.pieces_per_side)), E::Pieces(p.pieces_per_side))?;
         check((1..=9).contains(&p.hoplite.attack), E::Attack(p.hoplite.attack))?;
         check(p.hoplite.armor <= 8, E::Armor(p.hoplite.armor))?;
         check((1..=20).contains(&p.hoplite.max_health), E::Health(p.hoplite.max_health))?;
@@ -222,9 +225,18 @@ mod tests {
         assert_eq!(with(|p| p.radius = 1), Err(E::Radius(1)));
         assert_eq!(with(|p| p.radius = 9), Err(E::Radius(9)));
         assert_eq!(
-            with(|p| p.pieces_per_side = 7),
-            Err(E::Pieces(7)),
-            "the row at distance 3 holds 6"
+            with(|p| p.pieces_per_side = 12),
+            Err(E::Pieces(12)),
+            "the rows at distances 3 and 4 hold 11"
+        );
+        assert_eq!(
+            with(|p| {
+                p.radius = 8;
+                p.start_row = 1;
+                p.pieces_per_side = 17;
+            }),
+            Err(E::Pieces(17)),
+            "the rows hold 100, but a side has at most 16"
         );
         assert_eq!(with(|p| p.pieces_per_side = 0), Err(E::Pieces(0)));
         assert_eq!(with(|p| p.start_row = 5), Err(E::StartRow(5)));
@@ -251,6 +263,12 @@ mod tests {
                 p.pieces_per_side = 3;
             },
             |p| p.pieces_per_side = 1,
+            |p| p.pieces_per_side = 11,
+            |p| {
+                p.radius = 8;
+                p.start_row = 1;
+                p.pieces_per_side = 16;
+            },
             |p| p.start_row = 1,
             |p| {
                 p.start_row = 4;
@@ -314,8 +332,9 @@ mod tests {
     fn ids_round_trip_across_the_parameter_space() {
         for radius in 2..=MAX_RADIUS {
             for start_row in 1..=radius {
-                let row_len = 2 * radius - start_row + 1;
-                for pieces_per_side in [1, row_len.div_ceil(2), row_len] {
+                let rows: u8 = (start_row..=radius).map(|d| 2 * radius - d + 1).sum();
+                let most = rows.min(16);
+                for pieces_per_side in [1, most.div_ceil(2), most] {
                     for (attack, armor, max_health, wall_bonus) in
                         [(1, 0, 1, 0), (3, 2, 4, 1), (9, 8, 20, 3)]
                     {

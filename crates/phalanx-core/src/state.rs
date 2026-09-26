@@ -6,7 +6,7 @@ use crate::list::List;
 use crate::ruleset::Ruleset;
 use crate::symmetry::{Sym, Symmetric};
 
-/// The most pieces a side can have within the validated ranges: radius 8, starting row at distance 1.
+/// The most pieces a side can have (spec 4).
 pub(crate) const MAX_PIECES: usize = 16;
 
 /// One of the two sides.
@@ -196,8 +196,9 @@ impl State {
 }
 
 impl Ruleset {
-    /// The starting position (spec 3.4): each side's pieces centred in the row at `start_row` from the
-    /// centre, Athens below facing N and Sparta its half-turn image facing S, all at full health.
+    /// The starting position (spec 3.4): each side's pieces fill the row at `start_row` from the centre,
+    /// then each row behind it, and the last row's remainder is centred in it. Athens stands below facing
+    /// N, and Sparta is its half-turn image facing S, all at full health.
     ///
     /// ```
     /// let rules = phalanx_core::Ruleset::default();
@@ -211,20 +212,30 @@ impl Ruleset {
     pub fn initial(&self) -> State {
         let p = self.params();
         let board = self.board();
-        let [r, row, n] =
+        let [r, first, n] =
             [p.radius, p.start_row, p.pieces_per_side].map(|x| i8::try_from(x).unwrap_or(0));
-        let start = (2 * r - row + 1 - n) / 2 - r;
         let mut armies = [List::new(), List::new()];
-        for q in start..start + n {
-            for (side, (tq, tr), facing) in
-                [(Side::Athens, (q, row), Facing::N), (Side::Sparta, (-q, -row), Facing::S)]
-            {
-                if let Some(tile) = board.tile(tq, tr) {
-                    let piece =
-                        Piece { tile, facing, health: p.hoplite.max_health, kind: Kind::Hoplite };
-                    let _ = armies[side.index()].push(piece);
+        let mut left = n;
+        for row in first..=r {
+            let len = 2 * r - row + 1;
+            let here = left.min(len);
+            let start = (len - here) / 2 - r;
+            for q in start..start + here {
+                for (side, (tq, tr), facing) in
+                    [(Side::Athens, (q, row), Facing::N), (Side::Sparta, (-q, -row), Facing::S)]
+                {
+                    if let Some(tile) = board.tile(tq, tr) {
+                        let piece = Piece {
+                            tile,
+                            facing,
+                            health: p.hoplite.max_health,
+                            kind: Kind::Hoplite,
+                        };
+                        let _ = armies[side.index()].push(piece);
+                    }
                 }
             }
+            left -= here;
         }
         for army in &mut armies {
             army.as_mut_slice().sort_unstable_by_key(|piece| piece.tile);
@@ -287,19 +298,51 @@ mod tests {
     }
 
     #[test]
+    fn rows_fill_outward() {
+        // Eleven fill the rows at distances 3 and 4: the v2 start.
+        assert_eq!(
+            start(Params { pieces_per_side: 11, ..Params::default() }),
+            "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
+             SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4"
+        );
+        // Eight fill the row at distance 3 and centre two in the next, whose odd gap leaves its extra
+        // tile at Athens' higher-file end.
+        assert_eq!(
+            start(Params { pieces_per_side: 8, ..Params::default() }),
+            "A M 1 0-0 AHb1N4 AHc1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
+             SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHg9S4 SHh9S4"
+        );
+        // Twelve on the radius-5 board: seven fill the row at distance 4, and five of six the last.
+        assert_eq!(
+            start(Params { radius: 5, pieces_per_side: 12, start_row: 4, ..Params::default() }),
+            "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
+             AHg2N4 SHe10S4 SHf10S4 SHg10S4 SHh10S4 SHi10S4 SHj10S4 SHk10S4 SHg11S4 SHh11S4 SHi11S4 \
+             SHj11S4 SHk11S4"
+        );
+    }
+
+    /// The half turn maps every start's Athens onto its Sparta. The mirror maps a start onto itself
+    /// unless a row's gap is odd: 5 pieces leave one tile of the row at distance 3, and 8 leave three
+    /// of the row behind it.
+    #[test]
     fn the_start_is_symmetric() {
-        let rules = Ruleset::default();
-        let (s, b) = (rules.initial(), rules.board());
-        assert_eq!(s.map(Sym::MIRROR, b), s, "the mirror maps the start onto itself");
-        let mut athens: Vec<(Tile, Facing)> = s
-            .pieces(Side::Athens)
-            .iter()
-            .map(|p| (p.tile.map(Sym::ROT180, b), Sym::ROT180.facing(p.facing)))
-            .collect();
-        athens.sort_unstable();
-        let sparta: Vec<(Tile, Facing)> =
-            s.pieces(Side::Sparta).iter().map(|p| (p.tile, p.facing)).collect();
-        assert_eq!(athens, sparta, "the half turn maps Athens onto Sparta");
+        for (pieces, mirrored) in
+            [(4, true), (5, false), (6, true), (8, false), (9, true), (11, true)]
+        {
+            let rules =
+                Ruleset::new(Params { pieces_per_side: pieces, ..Params::default() }).unwrap();
+            let (s, b) = (rules.initial(), rules.board());
+            assert_eq!(s.map(Sym::MIRROR, b) == s, mirrored, "{pieces} pieces: the mirror");
+            let mut athens: Vec<(Tile, Facing)> = s
+                .pieces(Side::Athens)
+                .iter()
+                .map(|p| (p.tile.map(Sym::ROT180, b), Sym::ROT180.facing(p.facing)))
+                .collect();
+            athens.sort_unstable();
+            let sparta: Vec<(Tile, Facing)> =
+                s.pieces(Side::Sparta).iter().map(|p| (p.tile, p.facing)).collect();
+            assert_eq!(athens, sparta, "{pieces} pieces: the half turn maps Athens onto Sparta");
+        }
     }
 
     #[test]
