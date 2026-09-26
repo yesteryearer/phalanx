@@ -12,3 +12,9 @@ workspace = true
 [dev-dependencies]
 # No fork or timeout features: property tests run in-process, within the two-thread limit.
 proptest = { version = "1.11", default-features = false, features = ["std"] }
+# Without rayon (it would add threads under the two-job limit) and without plotting.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "engine"
+harness = false
