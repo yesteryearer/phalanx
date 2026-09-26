@@ -33,6 +33,12 @@ describe('the move list (spec 9.3)', () => {
     expect(items[4]?.find('button').exists()).toBe(false);
   });
 
+  it('marks the pending turn as the position on the board while its targets are chosen', () => {
+    const list = mount(MoveList, { props: { rows: ROWS, current: null, pending: '3. d2-d3:N' } });
+    expect(list.findAll('.current').map((e) => e.text())).toEqual(['3. d2-d3:N']);
+    expect(list.find('li.pending').attributes('aria-current')).toBe('step');
+  });
+
   it('puts a chosen position on the board', async () => {
     const list = mount(MoveList, { props: { rows: ROWS, current: 2, pending: null } });
     await list.findAll('button')[0]?.trigger('click');

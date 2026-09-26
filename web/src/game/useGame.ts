@@ -116,6 +116,10 @@ const openWindow = (node: number | null, actions: readonly LegalAction[] = []): 
 const other = (side: Side): Side => (side === 'A' ? 'S' : 'A');
 const index = (side: Side): 0 | 1 => (side === 'A' ? 0 : 1);
 
+/** Whether the game has a turn whose targets are still being chosen: in the record, not yet in the tree.
+ * The game's position is then that turn, and the tree's last position is the one before it. */
+const pendingTurn = (view: View): boolean => view.moves.length >= view.tree.main.length;
+
 /** Whether `side` has still to lock in a variation's picks. */
 const chooses = (v: Variation, side: Side): boolean =>
   v.assigning.side === side || v.after.includes(side);
@@ -290,7 +294,7 @@ export function useGame(deps: GameDeps) {
     const view = idle();
     if (!view) return;
     looking++;
-    if (node === view.tree.main.at(-1)) {
+    if (node === view.tree.main.at(-1) && !pendingTurn(view)) {
       browse.value = null;
       return;
     }
@@ -316,8 +320,17 @@ export function useGame(deps: GameDeps) {
   function step(by: -1 | 1): void {
     const view = idle();
     if (!view) return;
-    const next = stepFrom(view.tree, browse.value?.node ?? view.tree.main.at(-1) ?? 0, by);
+    const tip = view.tree.main.at(-1) ?? 0;
+    const at = browse.value?.node;
+    if (at === undefined) {
+      // From the game's own position: back to the position before it, and no further forward.
+      const before = pendingTurn(view) ? tip : stepFrom(view.tree, tip, -1);
+      if (by < 0 && before !== null) void select(before);
+      return;
+    }
+    const next = stepFrom(view.tree, at, by);
     if (next !== null) void select(next);
+    else if (by > 0 && at === tip) back();
   }
 
   /** The move window's input for a tap: a tile a piece stands on counts as that piece. */
@@ -524,13 +537,13 @@ export function useGame(deps: GameDeps) {
     };
   });
 
-  const tree = computed((): { rows: Row[]; current: number; pending: string | null } => {
+  /** The move tree for the list: `current` is the position on the board, null for a pending turn. */
+  const tree = computed((): { rows: Row[]; current: number | null; pending: string | null } => {
     const view = shown.value.view;
     if (!view) return { rows: [], current: 0, pending: null };
-    const main = view.tree.main;
-    // A turn whose picks are still being chosen is in the record, but not yet in the tree.
-    const pending = view.moves.length >= main.length ? (view.moves.at(-1) ?? null) : null;
-    return { rows: rows(view.tree), current: browse.value?.node ?? main.at(-1) ?? 0, pending };
+    const pending = pendingTurn(view) ? (view.moves.at(-1) ?? null) : null;
+    const game = pending === null ? (view.tree.main.at(-1) ?? 0) : null;
+    return { rows: rows(view.tree), current: browse.value?.node ?? game, pending };
   });
 
   const browsing = computed((): string | null => {

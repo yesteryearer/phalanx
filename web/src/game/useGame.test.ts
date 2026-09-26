@@ -268,6 +268,29 @@ describe('the game controller (W12)', () => {
     expect(h.game.tree.value.current).toBe(2);
   });
 
+  it('treats a turn whose targets are being chosen as the game position, the one before as history', async () => {
+    const h = fakeGame();
+    await h.game.start(Q39);
+    await h.send(viewed(q39View), ...q39Played);
+    await h.at(250);
+    await h.send(viewed(q39Assign));
+    expect(h.game.tree.value).toEqual({ rows: [], current: null, pending: '23. g5-g6:NW' });
+    h.game.key('ArrowLeft');
+    await h.settle();
+    expect(h.calls.slice(-2)).toEqual([
+      { type: 'position', node: 0 },
+      { type: 'legalActions', node: 0 },
+    ]);
+    expect([h.game.browsing.value, h.game.tree.value.current]).toEqual([
+      'Looking at the start of the game.',
+      0,
+    ]);
+    h.game.key('ArrowRight');
+    expect([h.game.browsing.value, h.game.tree.value.current]).toEqual([null, null]);
+    await h.game.select(0);
+    expect(h.game.tree.value.current).toBe(0);
+  });
+
   it('drops a position that comes back after the board has moved on', async () => {
     const h = await afterTurn23();
     const release = h.hold('position');

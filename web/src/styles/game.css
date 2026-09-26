@@ -136,6 +136,10 @@ body {
 .move-list .pending {
   padding: 1px 8px;
   color: var(--ink-2);
+  border-radius: 6px;
+}
+.move-list .pending.current {
+  background: var(--sel);
 }
 
 /* Which position is on the board while looking back through the moves. */
