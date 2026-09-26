@@ -1,15 +1,16 @@
 //! Laws the players, the adapter and the leaf value obey on random positions (design-search A2, A4, B3,
-//! B4): picks always fit, both sides are treated alike, and the adapter's joint picks cover every
-//! combination of both sides' picks.
+//! B4, 4): picks always fit, both sides are treated alike, the adapter's joint picks cover every
+//! combination of both sides' picks, and the evaluation matches its plain computation.
 #![allow(clippy::float_cmp, reason = "negation is exact, so the values must be equal exactly")]
 
 use std::fmt::Write as _;
 
-use phalanx_ai::{Heuristic, OneMove, Phalanx, Player, stand_in};
+use phalanx_ai::{Heuristic, OneMove, Phalanx, Player, Terms, score, stand_in, terms};
 use phalanx_core::{
-    Assignment, Facing, Options, Phase, Pick, Piece, Ruleset, Side, State, Sym, Symmetric,
+    Assignment, Board, Dir, Facing, Options, Phase, Pick, Piece, Ruleset, Side, State, Sym,
+    Symmetric, Tile,
 };
-use phalanx_search::{Game, Node};
+use phalanx_search::{Game, Node, SplitMix64};
 use proptest::prelude::*;
 
 /// A position under the default rules, written as PPN: `tiles` in canonical order are split between the
@@ -190,8 +191,157 @@ fn every_combination_where_both_sides_choose_in_the_reference_games() {
     assert_eq!(both, 18);
 }
 
+/// Which side's piece stands on each tile, by tile index.
+type Owners = [Option<Side>; 256];
+
+/// Section 7's terms from `side`'s view, computed plainly, as the evaluation computed them before
+/// design-search 4's optimisation: each view on its own, every distance from the board's coordinates,
+/// and each tile's six neighbours searched for an enemy. The evaluation must match it exactly.
+fn plain_terms(rules: &Ruleset, s: &State, side: Side) -> Terms {
+    let board = rules.board();
+    let mut owners: Owners = [None; 256];
+    for who in Side::BOTH {
+        for p in s.pieces(who) {
+            owners[usize::from(p.tile.index())] = Some(who);
+        }
+    }
+    let centre = board.centre();
+    let owner = |t: Tile| owners[usize::from(t.index())];
+    let mut t = Terms::default();
+    for (i, who) in [side, side.other()].into_iter().enumerate() {
+        let army = s.pieces(who);
+        let count = |n: usize| u8::try_from(n).unwrap_or(u8::MAX);
+        t.pieces[i] = count(army.len());
+        t.health[i] = army.iter().map(|p| u16::from(p.health)).sum();
+        t.exposure[i] = army.iter().map(|&p| plain_exposure(board, &owners, who, p)).sum();
+        t.points[i] = s.points(who);
+        t.adjacent[i] =
+            count(army.iter().filter(|p| plain_distance(board, p.tile, centre) == 1).count());
+        t.centre_distance[i] =
+            army.iter().map(|p| plain_distance(board, p.tile, centre)).min().unwrap_or(0);
+    }
+    for wall in rules.walls(s) {
+        match owner(wall.left) {
+            Some(members) if members == side => t.walls[0] += 1,
+            Some(_) => t.walls[1] += 1,
+            None => {}
+        }
+    }
+    t.centre = match owner(centre) {
+        Some(on) if on == side => 1,
+        Some(_) => -1,
+        None => 0,
+    };
+    let theirs = s.pieces(side.other());
+    t.nearest = s
+        .pieces(side)
+        .iter()
+        .map(|p| {
+            theirs
+                .iter()
+                .map(|e| u16::from(plain_distance(board, p.tile, e.tile)))
+                .min()
+                .unwrap_or(0)
+        })
+        .sum();
+    t
+}
+
+/// The number of steps between two tiles of `board`.
+fn plain_distance(board: &Board, a: Tile, b: Tile) -> u8 {
+    let ((q1, r1), (q2, r2)) =
+        (board.coords(a).unwrap_or_default(), board.coords(b).unwrap_or_default());
+    let (dq, dr) = (i16::from(q2) - i16::from(q1), i16::from(r2) - i16::from(r1));
+    u8::try_from(dq.abs().max(dr.abs()).max((dq + dr).abs())).unwrap_or(u8::MAX)
+}
+
+/// The piece's exposure: its empty on-board tiles in slots 0 to 3, its sides and rear, that stand next
+/// to an enemy piece.
+fn plain_exposure(board: &Board, owners: &Owners, side: Side, p: Piece) -> u8 {
+    let owner = |t: Tile| owners[usize::from(t.index())];
+    let next_to_enemy = |t: Tile| {
+        Dir::ALL
+            .iter()
+            .any(|&d| board.neighbour(t, d).is_some_and(|n| owner(n) == Some(side.other())))
+    };
+    let mut exposed = 0;
+    for slot in 0..4 {
+        if let Some(t) = board.neighbour(p.tile, Dir::new(p.facing.index() + slot))
+            && owner(t).is_none()
+            && next_to_enemy(t)
+        {
+            exposed += 1;
+        }
+    }
+    exposed
+}
+
+/// Checks the evaluation at `s` against its plain computation: the terms from both sides' views, and a
+/// game not yet over's heuristic value, `softsign((score(A) − score(S)) / 2 / 24)`.
+fn matches_plain_computation(rules: &Ruleset, s: &State) -> Result<(), String> {
+    let [athens, sparta] = Side::BOTH.map(|side| plain_terms(rules, s, side));
+    for (side, plain) in Side::BOTH.into_iter().zip([athens, sparta]) {
+        let fast = terms(rules, s, side);
+        if fast != plain {
+            return Err(format!("{side:?}'s terms: {fast:?}, plainly {plain:?}"));
+        }
+    }
+    if s.outcome().is_none() {
+        let y = (score(&athens) - score(&sparta)) / 2.0 / 24.0;
+        #[expect(clippy::cast_possible_truncation, reason = "the value rounds to f32 as it does")]
+        let plain = (y / (1.0 + y.abs())) as f32;
+        let fast = Heuristic::default().value(rules, s);
+        if fast != plain {
+            return Err(format!("the value: {fast}, plainly {plain}"));
+        }
+    }
+    Ok(())
+}
+
+/// Along 100 uniformly random games, every position the search could meet, those with a combat pending
+/// included, is evaluated exactly as the plain computation does.
+#[test]
+fn the_evaluation_matches_its_plain_computation_along_random_games() {
+    let game = Phalanx::default();
+    let rules = game.rules();
+    let mut rng = SplitMix64::new(4);
+    let mut actions = Vec::new();
+    let draw = |rng: &mut SplitMix64, n: u32| {
+        u32::try_from(rng.below(u64::from(n))).expect("below a u32 count")
+    };
+    let mut checked = 0;
+    for _ in 0..100 {
+        let mut s = rules.initial();
+        loop {
+            matches_plain_computation(rules, &s)
+                .unwrap_or_else(|e| panic!("{}: {e}", rules.show(&s)));
+            checked += 1;
+            s = match game.node(&s) {
+                Node::Over(_) => break,
+                Node::Move(_) => {
+                    game.actions(&s, &mut actions);
+                    let count = u32::try_from(actions.len()).expect("a u32 count");
+                    let action = actions[usize::try_from(draw(&mut rng, count)).expect("an index")];
+                    game.play(&s, action).expect("a listed action")
+                }
+                Node::Joint([athens, sparta]) => game
+                    .play_joint(&s, [draw(&mut rng, athens), draw(&mut rng, sparta)])
+                    .expect("offered picks"),
+            };
+        }
+    }
+    assert!(checked > 5_000, "only {checked} positions");
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
+
+    #[test]
+    fn the_evaluation_matches_its_plain_computation(
+        s in any::<bool>().prop_flat_map(arb_position)
+    ) {
+        prop_assert_eq!(matches_plain_computation(&Ruleset::default(), &s), Ok(()));
+    }
 
     #[test]
     fn stand_in_picks_fit_and_treat_both_sides_alike(s in arb_position(true)) {
