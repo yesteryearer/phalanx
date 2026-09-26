@@ -37,7 +37,7 @@ mod turn;
 pub use action::{Action, ActionError, LegalActions};
 pub use assignment::{Assignment, Pick};
 pub use board::{Board, Tile};
-pub use combat::{AssignmentError, CombatReport, Options, Strike, Striker, Strikers};
+pub use combat::{AssignmentError, CombatReport, Hit, Options, Strike, Striker, Strikers};
 pub use formation::{Support, WallLink};
 pub use hex::{Dir, Facing, Group, Slot};
 pub use notation::{Notation, ParseError, ParseErrorKind, Shown};

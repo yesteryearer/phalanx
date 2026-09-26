@@ -20,6 +20,45 @@ pub(crate) fn damage(attack: u8, wall: u8, armor: u8, group: Group) -> u8 {
     u8::try_from(raw.max(floor)).unwrap_or(u8::MAX)
 }
 
+/// All the strikes on one defender in a combat, tallied (spec 3.3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Hit {
+    /// The piece struck.
+    pub defender: Tile,
+    /// The strikes' attacks summed, in half-points.
+    pub attack: u16,
+    /// The defender's armor in the weakest direction struck, in points.
+    pub armor: i8,
+    /// The damage: attack less twice the armor, halved and rounded down, never below 0.
+    pub damage: u8,
+}
+
+/// Tallies the strikes on `defender`, each a group struck and an attack in half-points (spec 3.3):
+/// `armor` is the defender's own and `breadth` its front armor from walls. `None` without strikes.
+#[cfg_attr(not(test), expect(dead_code, reason = "wired in by the combat switch"))]
+fn tally(
+    defender: Tile,
+    strikes: impl IntoIterator<Item = (Group, u8)>,
+    armor: u8,
+    breadth: u8,
+) -> Option<Hit> {
+    let (mut weakest, mut attack) = (None, 0u16);
+    for (group, halves) in strikes {
+        // Front armor is at least one more than a side's, which is one more than the rear's, so the
+        // weakest direction struck is the most exposed: Group orders Front < Side < Rear.
+        weakest = weakest.max(Some(group));
+        attack += u16::from(halves);
+    }
+    let armor = i8::try_from(armor).unwrap_or(i8::MAX)
+        + match weakest? {
+            Group::Front => 1 + i8::try_from(breadth).unwrap_or(i8::MAX),
+            Group::Side => 0,
+            Group::Rear => -1,
+        };
+    let damage = (i32::from(attack) - 2 * i32::from(armor)).max(0) / 2;
+    Some(Hit { defender, attack, armor, damage: u8::try_from(damage).unwrap_or(u8::MAX) })
+}
+
 /// A striker's targets: the one enemy in its front tiles, or both (front-left, then front-right).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Options {
@@ -708,6 +747,88 @@ mod laws {
                     "{:?}", g
                 );
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tally_tests {
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::hex::Group::{Front, Rear, Side};
+
+    fn t() -> Tile {
+        Ruleset::default().board().parse_tile("e5").unwrap()
+    }
+
+    /// The tally as (attack, armor, damage).
+    fn of(strikes: &[(Group, u8)], armor: u8, breadth: u8) -> Option<(u16, i8, u8)> {
+        tally(t(), strikes.iter().copied(), armor, breadth).map(|h| (h.attack, h.armor, h.damage))
+    }
+
+    #[test]
+    fn a_lone_strike() {
+        // Attack 1 is 2 half-points: 0 to the front (armor 1), 1 to a side (0), 2 to the rear (−1).
+        assert_eq!(
+            tally(t(), [(Front, 2)], 0, 0),
+            Some(Hit { defender: t(), attack: 2, armor: 1, damage: 0 })
+        );
+        assert_eq!(of(&[(Side, 2)], 0, 0), Some((2, 0, 1)));
+        assert_eq!(of(&[(Rear, 2)], 0, 0), Some((2, -1, 2)));
+        assert_eq!(of(&[], 0, 0), None, "no strikes, no hit");
+    }
+
+    #[test]
+    fn strikes_add_up_against_the_weakest_direction() {
+        assert_eq!(of(&[(Front, 2), (Front, 2)], 0, 0), Some((4, 1, 1)), "two beat one");
+        assert_eq!(of(&[(Front, 2), (Front, 2)], 0, 2), Some((4, 3, 0)), "a wall on both flanks");
+        assert_eq!(of(&[(Front, 2), (Side, 2)], 0, 2), Some((4, 0, 2)), "the side is weaker");
+        assert_eq!(
+            of(&[(Side, 2), (Rear, 2), (Front, 2)], 0, 1),
+            Some((6, -1, 4)),
+            "the rear is weakest"
+        );
+        assert_eq!(of(&[(Side, 2)], 0, 2), Some((2, 0, 1)), "breadth guards only the front");
+        assert_eq!(of(&[(Side, 2)], 2, 0), Some((2, 2, 0)), "the defender's own armor counts");
+    }
+
+    #[test]
+    fn half_points_round_down() {
+        // 1½ against front armor 1 is ½, so 0; 2½ is 1½, so 1.
+        assert_eq!(of(&[(Front, 3)], 0, 0), Some((3, 1, 0)));
+        assert_eq!(of(&[(Front, 5)], 0, 0), Some((5, 1, 1)));
+        assert_eq!(of(&[(Front, 3), (Front, 3)], 0, 0), Some((6, 1, 2)));
+    }
+
+    #[test]
+    fn the_largest_tally_the_ruleset_allows() {
+        // Six rear strikes, each of attack 9 with 6 supporters at 4 half-points: 18 + 24 = 42.
+        assert_eq!(of(&[(Rear, 42); 6], 0, 0), Some((252, -1, 127)));
+        // The strongest front: armor 8, + 1, + breadth 3 on each flank.
+        assert_eq!(of(&[(Front, 2)], 8, 6), Some((2, 15, 0)));
+    }
+
+    fn arb_strike() -> impl Strategy<Value = (Group, u8)> {
+        (prop_oneof![Just(Front), Just(Side), Just(Rear)], 2u8..=42)
+    }
+
+    proptest! {
+        /// Another strike never lowers the damage, and the order of the strikes never matters.
+        #[test]
+        fn more_strikes_never_do_less(
+            strikes in proptest::collection::vec(arb_strike(), 0..6),
+            extra in arb_strike(),
+            armor in 0u8..=8,
+            breadth in 0u8..=6,
+        ) {
+            let before = of(&strikes, armor, breadth).map_or(0, |(_, _, d)| d);
+            let mut more = strikes.clone();
+            more.push(extra);
+            let after = of(&more, armor, breadth).unwrap();
+            prop_assert!(after.2 >= before);
+            more.reverse();
+            prop_assert_eq!(of(&more, armor, breadth), Some(after));
         }
     }
 }
