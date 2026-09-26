@@ -187,6 +187,17 @@ pub enum RestoreError { Incompatible { found: u32, expected: u32 }, Malformed(&'
 | S23 | Snapshot and restore | Snapshot at 20 000 (S15 game) → `clocks 587655 596000`. `restore(.., 1 000 000)`: at 1 000 500 S reads 595 500; `next_deadline` = 1 596 000. Round-trip property holds. `phalanx-snapshot 2` → `Incompatible{found:2, expected:1}`. A damaged turn → `Replay{turn,..}`. Arbitrary strings never panic (proptest). |
 | S24 | Mid-turn endings | A timeout during an assignment → last line is the bare action; replaying that record gives the same final view. |
 
+### 1.6 Move tree (as built in M2, 2026-09-26)
+
+- **Owned by the session.** `Tree` (`tree.rs`) is an append-only list of `Node { parent, turn: Option<(Turn, CombatReport)>, state, ids, children }`, rooted at the start. Node numbers never change, so the interface can hold them.
+  - `follow(at, turn, report, state, ids)` adds a turn the session has already resolved. `play(rules, at, action, picks)` resolves one through the core's `apply_action` and `resolve_combat`.
+  - Both return the child already there when the same turn, action and picks, was played from `at` before, so a line played again is never duplicated.
+- **The game's line.** The session keeps `main`, the game's node numbers from `[0]`. A turn joins the tree when its combat resolves, so a turn whose targets are still being chosen is in the record but not yet in the tree.
+- **Undo keeps the move.** Undo truncates `main` to the record's turns plus the start, and the node taken back stays in the tree as a variation (for the owner's review, 7.1).
+- **Variations.** `explore(at, action, picks)` plays both sides' picks at once, openly, and leaves the game untouched. It is refused with `LiveGame` while a game without undo (against the computer, M3) is not over, as spec 9.3 requires; local test games and finished games allow it.
+- **Queries from any position.** `node_actions(at)` and `node_preview(at, action)`, so move input works the same while looking back. `NoNode` answers a number no node has.
+- **Tests.** Exact unit tests in `tree.rs` and five in `tests/session/tree.rs`.
+
 ## 2. phalanx-ai
 
 ### 2.1 Design
@@ -280,6 +291,12 @@ export interface GameConfig { mode: 'local' | 'computer'; human?: Side; seed?: n
   - The exports take the wire's own values: `newGame(date, position?)` (local test games, clock off), `legalActions()`, `preview(n)`, `submitAction(n)`, `submitAssignment(side, pairs)` with the pairs flattened to `[striker, target, …]`, `presentationDone()`, `undo()` and `exportRecord()`.
   - Each export returns one JSON text, `{"ok":…,"events":[…]}` or `{"err":{"code":…,"message":…},"events":[…]}`. The host adds `re`, posts the reply, then posts each event in order.
   - Rust itself answers `bad-request` for a side letter other than `A` or `S`, or for an odd number of identifiers, so the authority is safe even without the host's guard.
+  - **The move tree** (1.6). Every view carries `tree: { nodes: [{ parent, line }], main: [...] }`: each node's parent and the record line of the turn that reached it, and the game's line of node numbers.
+  - **Calls on the tree.**
+    - `legalActions(node?)` and `preview(action, node?)` answer at a node when one is given.
+    - `position(node)` gives `{ turn, toAct, points, pieces, walls, last, over }`.
+    - `explore(node, action, athens, sparta)` plays a variation, each side's picks flattened like `submitAssignment`'s. It replies with the number of the node reached, and sends a view, since the tree grew.
+  - **New error codes:** `no-node` and `live-game`.
 
 ### 3.3 Hosting the session and the AI
 
@@ -387,6 +404,24 @@ web/  index.html  vite.config.ts  playwright.config.ts  tsconfig.json  eslint.co
 | W13 | Screens and format (M2) | `describeResult` wording (for the owner's review); Rematch, Home and Copy (clipboard succeeds, or no clipboard → selected `<textarea>`); Undo is shown only in local games. |
 | M3 | Clocks and screens | `formatClock`: 600000 → `10:00`, 599999 → `9:59`, 10000 → `0:10`, 9999 → `9.9`, 99 → `0.0`, 10800000 → `180:00` (floor). Countdown from the receipt time with fake rAF (10 500 running → `9.9` at +600). New game validation (1..180 minutes; 1..10 800 s); Settings persisted and applied (preview off, instant, Fast); resign confirmation inside the page; resume offer and incompatible-save notice; failure → restore from the last snapshot (fake port). |
 
+### 4.5 As built in M2 (2026-09-26)
+
+- **Layout.** Leaner than 4.1:
+  - `board/HexBoard.vue` draws every layer itself in the prototype's order, with `HopliteGlyph.vue`; Vue wants multi-word component names.
+  - The turn, status, chips and controls sit in `GameScreen.vue`.
+  - Game over is `ui/GameOverPanel.vue`, a dialog over the game screen rather than a screen of its own.
+  - `game/tree.ts` lays the move tree out for the list and steps through it.
+- **Fixtures** are TypeScript modules (`export default … as const satisfies Type`), written from the real module by the contract tests with `toMatchFileSnapshot`. The compiler checks them against the protocol, and the interface's tests import them.
+- **Looking back and branching** (spec 9.3):
+  - Choosing a move in the list, or ← and →, puts that position on the board with its turn, score and last move. A banner names the position, and Back to the game (or → onto the game's position) returns.
+  - While a turn's targets are being chosen, that pending turn is the game's position in the list, and the one before it is history.
+  - A move made from a position looked back at is previewed as usual. Each side with a choice then picks openly, the mover first, and the board moves to the node reached **without animation** (for the owner's review, 7.1).
+  - A view that differs from the open decision window's only in its tree, as after a variation, keeps that window and whatever has been chosen in it.
+- **The result covers the game.** The Game over panel is a modal dialog: it takes the focus, the play area behind it is `inert`, and the game's keys do nothing until it closes; a stopped engine does the same. Besides Rematch, Home and Copy game record, it has **Look over the game** (for the owner's review, 7.1), which closes it so that a finished game can be looked back over and branched from, as spec 9.3 allows.
+- **Home** offers only Local test game until M3 brings the computer and Settings.
+- **Sparta's interaction colours.** When Sparta moves or picks, its selection, legal tiles and corner targets use the prototype's interaction colours (`--you`, `--sel`, `--legal`, `--kite-on`), the same as Athens'. The prototype's CSS is kept verbatim, and it only ever had Athens to move (for the owner's review, 7.1).
+- **The last move** is outlined in `--ink-2`, 2.2 wide, until the next action (spec 9.6; for the owner's review, 7.1).
+
 ## 5. Build and test pipeline
 
 - **Load limits (hard requirement).**
@@ -409,6 +444,11 @@ web/  index.html  vite.config.ts  playwright.config.ts  tsconfig.json  eslint.co
   - It uses URL parameters that the app always honours: `?ppn=` for a local test start position, `?seed=` for the AI seed (M3), and `?perf=1` to record `performance.measure('authority:<type>')` entries.
   - Records are compared after normalising the Date tag.
   - Full suite on Chromium; a smoke test on Firefox and WebKit, including an iPad-sized touch-tap run.
+  - **As built in M2:**
+    - The touch run is a fourth project: WebKit as an iPad Mini in portrait (768 × 1024), where every press is a tap.
+    - `?perf=1` has the client measure each call from its sending to its reply. `npm run perf` plays four reference games and a combat at Normal speed in all three engines, without Playwright's tracing, which stalls WebKit's frames. The results are in `BENCHMARKS.md`.
+    - Chromium holds replies to calls made from an input until it has painted the next frame: 10 to 17 ms, against a worker that answers within 1 ms (for the owner's review, 7.1).
+    - The visual baselines wait for the owner's approval of the visual checkpoint.
   - Visual baselines (≤ 8 per theme, `@visual` tag): generated and compared only in the pinned Playwright Linux container in CI. Local runs skip them, and a `workflow_dispatch` job regenerates them as an artifact.
 - **Size check.** `scripts/size.mjs` sums gzip sizes of the JS, CSS, HTML and wasm in `dist` (fonts excluded) and fails above 400 000 bytes.
 - **GitHub Actions.**
@@ -458,3 +498,16 @@ web/  index.html  vite.config.ts  playwright.config.ts  tsconfig.json  eslint.co
   - `clocks` carries no authority time.
   - The 2 ms 99th percentile in the browser and 60 fps are measured and recorded, not asserted.
   - Full end-to-end tests on Chromium, smoke tests elsewhere.
+
+### 7.1 Decisions taken while building M2, for the owner's review
+
+Each was taken to keep M2 moving and is easy to change.
+
+1. **Undo keeps the move taken back** in the move tree, as a variation. The alternative is to drop it.
+2. **Variations move without animation.** The board jumps to the position a variation reaches; animating it would reuse the game's presentation.
+3. **Look over the game** on the Game over panel. Spec 9.2 lists Rematch, Home and Copy game record. The fourth button is what lets a finished game be looked over and branched from (spec 9.3).
+4. **Sparta's selection and targets use the prototype's blue interaction colours**, like Athens'. The alternative is Sparta's red family, which would need new tokens.
+5. **The last-move outline:** `--ink-2`, 2.2 wide.
+6. **Home offers only Local test game** until M3.
+7. **Wording** (U17). Every line lives in `format.ts`, together with the Home blurb, which follows spec 1 on scoring: "Hold the centre long enough to score five points".
+8. **The authority-call target in Chromium.** Calls made from a tap or click measure 10 to 17 ms end to end, because Chromium holds the reply until it has painted the next frame. The worker answers within 1 ms, and calls made outside input come back at a 99th percentile of 1.1 to 1.3 ms. The target could be read as the authority and its messaging, which holds, or it stands unmet in Chromium for input-driven calls, which no authority can change.
