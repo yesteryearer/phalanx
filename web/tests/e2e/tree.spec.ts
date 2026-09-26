@@ -37,7 +37,9 @@ test('branches from the start of the game and comes back to it', async ({ page, 
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.looking')).toHaveCount(0);
   await waitForMove(page, 'Sparta');
-  await page.locator('.side').getByRole('button', { name: 'Copy game record' }).click();
+  const side = page.locator('.side');
+  await side.getByRole('button', { name: 'Copy game record' }).click();
+  await expect(side.getByRole('status')).toHaveText('Copied');
   const record = await page.evaluate(() => navigator.clipboard.readText());
   expect(record.trimEnd().split('\n').at(-1)).toBe(GAME);
 });
