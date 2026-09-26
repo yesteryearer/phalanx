@@ -10,7 +10,7 @@ const emit = defineEmits<{ local: [] }>();
       <h1>Phalanx</h1>
       <p class="lead">
         Each turn one hoplite moves, then every hoplite with an enemy in front strikes at once. Hold
-        the centre for five points, or leave the enemy no hoplite standing.
+        the centre long enough to score five points, or leave the enemy no hoplite standing.
       </p>
     </header>
     <div class="buttons">
