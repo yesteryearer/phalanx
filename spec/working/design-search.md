@@ -242,7 +242,7 @@ cargo run --release -p phalanx-ai --bin arena -- --x one-move --y uniform --pair
 one-move vs uniform: 100 pairs, seed 1, 2 threads
 one-move  196 wins, 1 draw, 3 losses; score 0.983 ± 0.018 (95%); Elo +700 (+576 to +inf)
   as Athens 99-0-1, as Sparta 97-1-2
-endings: centre 181, annihilation 3, round limit 16 (1 drawn); mean length 71.4 turns
+endings: centre 181, annihilation 3, round limit 16 (1 drawn); mean length 64.5 turns
 ```
 
 ### 3.4 Benchmarks (`benches/plumbing.rs`, criterion, recorded in BENCHMARKS.md)
@@ -263,7 +263,7 @@ endings: centre 181, annihilation 3, round limit 16 (1 drawn); mean length 71.4 
    - **Build settings:** fat LTO and one codegen unit for the arena and benchmarks, which carry the core across crates. Measure before adopting them.
 3. **Optimise** one candidate per slice. Behaviour stays identical, proven by:
    - the whole suite (equivariance, the reference legal-action sets, demo parity, the browser games, the allocation guard);
-   - and a digest of every state and report in 2,000 seeded uniform games, pinned before the first optimisation.
+   - and a digest of every ply of 1,000 seeded uniform games (action, strikes, hits, removals, points, picks and the position after, in notation), pinned before the first optimisation.
 4. **Record** each slice's before and after numbers in BENCHMARKS.md. A change that does not pay for itself is dropped.
 
 The search's own layout (the node arena, the edge arrays, keeping the tree between moves, parallel search) is ours to decide in the session.
@@ -338,7 +338,7 @@ Heavy jobs run under `nice -n 19`, at most two at a time, and only when the owne
 | B5 | The arena | See the fixtures below the table. |
 | B6 | The arena's CLI | Exact parses of each spec (`uniform`, `one-move`, `one-move:t=0.5`). Refusals for an unknown player, a bad temperature, a missing value, `--pairs 0` and `--threads 0`. The report prints exactly as in 3.3 for a synthetic report, including ±inf at scores 0 and 1. |
 | B7 | Benchmarks | 3.4, run once as a smoke test in CI and recorded in BENCHMARKS.md. |
-| B8… | Profiling and core optimisation | Section 4. Each slice brings its before and after numbers. The digest of 2,000 games stays pinned. |
+| B8… | Profiling and core optimisation | Section 4. Each slice brings its before and after numbers. The digest of 1,000 games stays pinned. |
 
 **B2 playouts,** each with its trace of draws:
 - `MINIMAX`: seed 0 → −0.25 (C, then −¼); seed 1 → 0.5; seed 3 → −1.0.
