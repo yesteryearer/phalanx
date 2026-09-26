@@ -473,6 +473,7 @@ The names are indicative; the behaviour is binding. Operations are methods on `R
 - `State::initial(&Ruleset) -> State`. A `State` is a small value that is cheap to copy. It holds the pieces, points, turn number, side to act, phase, and the result if the game has finished.
 - **Queries:**
   - `legal_actions(&State) -> iterator of Action`: turns in place, steps and two-tile steps, in increasing **absolute action index** (section 10.2);
+  - `random_action(&State, below) -> Option<Action>`: one legal action drawn uniformly without listing them all, where `below(n)` returns a uniform draw below n. It draws a candidate from the pieces' tables and draws again while the candidate is illegal. Every legal action is exactly one candidate, so each is equally likely;
   - `strikers(&State) -> for each striker, its target options`, a query on the current board in any phase; in phase C it is the pending combat;
   - `walls(&State)`: every wall pair, each once, named left member first;
   - `supports(&State)`: each supporter with the piece it supports;
@@ -1131,7 +1132,7 @@ The owner chose the reach (the seven tiles, over only the three ahead or only th
 1. **Order** (12, milestone 3): section 7's pieces first, then the search plumbing, then the search, then clocks and screens.
 2. **A generic game interface in its own crate** (6.1, 6.2, 6.7). `phalanx-search` has no dependencies. It holds the interface, SplitMix64, and toy games with answers worked out by hand, so the search is proven on them before it plays Phalanx.
 3. **The assignment step is a decision in the search** (6.7). A combat in which a striker has two targets is a joint pick, both sides blind, with every combination of both sides' picks reaching its own position. The owner stressed that which of two to kill, equal damage, and the other side's different assignments must all count.
-4. **Speed** (6.7, 11.5). The core is profiled and optimised where the profile points, with its behaviour unchanged and before and after numbers recorded.
+4. **Speed** (6.3, 6.7, 11.5). The core is profiled and optimised where the profile points, with its behaviour unchanged and before and after numbers recorded. For random playouts, it gains `random_action`, which draws a legal action uniformly without listing them all.
 5. **The player interface** (6.6) takes the core `State` as its public view and returns `Option<Action>`, as design-m2-m3 approved.
 6. **Coverage** (11.3) covers the two new crates, and 11.2 gains the search plumbing's suite.
 7. **Sign-off** (2026-09-27): the owner signed off every call in the design document's table. Two changed on a second look. A move or pick the position does not offer gives `None`, rather than the position unchanged (6.7). The stand-in counts each defender's damage only up to its remaining health (7). On the second, the owner added that a clever player should distribute its attacks intelligently, and that the search will determine that: it weighs every combination of both sides' picks.
