@@ -48,19 +48,20 @@ fn picks_are_revealed_together_when_both_sides_have_locked_in() {
         })
         .collect();
     let strike = |a: &str, d: &str, g, n| (a.to_string(), d.to_string(), g, n);
-    // Attack in half-points: e5 strikes at 2, supported by f6 and, behind it, g7.
+    // Attack in half-points: e5 strikes at 3, on the centre and supported by f6 and, behind it, g7.
     assert_eq!(
         strikes,
         [
             strike("d4", "e5", Group::Front, 2),
             strike("e4", "e5", Group::Front, 2),
-            strike("e5", "e4", Group::Front, 4),
+            strike("e5", "e4", Group::Front, 6),
             strike("g6", "f6", Group::Side, 2),
             strike("g7", "g6", Group::Front, 2),
         ]
     );
     assert!(report.removed().is_empty(), "e5 takes 1 and lives");
     assert_eq!(s.state().piece_at(t("e5")).map(|(_, p)| p.health), Some(1));
+    assert_eq!(s.state().piece_at(t("e4")).map(|(_, p)| p.health), Some(3));
     assert_eq!(s.state().piece_at(t("f6")).map(|(_, p)| p.health), Some(3));
     assert_eq!(s.stage(), &Stage::Presenting(Next::Move));
     assert!(s.record().ends_with("23. g5-g6:NW [A: g6>f6] [S: e5>e4]\n"));

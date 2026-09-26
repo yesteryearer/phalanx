@@ -92,8 +92,8 @@ fn every_ending_is_reached_well_formed() {
 }
 
 /// The largest ruleset spec 4 allows, with the hardest strikes and the longest games: radius 8, sixteen
-/// pieces a side, attack 9 and depth 4 per supporter against armor 0, breadth 3, health 20, 20 points and
-/// 200 rounds. The dev profile checks every addition for overflow.
+/// pieces a side, attack 9, depth 4 per supporter and 4 more on the centre against armor 0, breadth 3,
+/// health 20, 20 points and 200 rounds. The dev profile checks every addition for overflow.
 #[test]
 fn the_extreme_ruleset_plays_out() {
     let rules = Ruleset::new(Params {
@@ -103,6 +103,7 @@ fn the_extreme_ruleset_plays_out() {
         hoplite: KindStats { attack: 9, armor: 0, max_health: 20 },
         breadth: 3,
         depth: 4,
+        centre: 4,
         points_to_win: 20,
         round_limit: 200,
     })

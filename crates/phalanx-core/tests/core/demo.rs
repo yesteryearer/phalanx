@@ -7,9 +7,11 @@ use phalanx_core::{
 
 const DEMO: &str = include_str!("../../../../tests/reference/demo.tsv");
 
-/// The default rules, with room for the demo's largest army: "Three ranks against two" has 15 Athenians.
+/// The default rules without the centre's bonus, which came after the demo, and with room for the
+/// demo's largest army: "Three ranks against two" has 15 Athenians.
 fn rules() -> Ruleset {
-    Ruleset::new(Params { pieces_per_side: 16, start_row: 2, ..Params::default() }).unwrap()
+    Ruleset::new(Params { pieces_per_side: 16, start_row: 2, centre: 0, ..Params::default() })
+        .unwrap()
 }
 
 fn strike_text(rules: &Ruleset, s: Strike, possible: bool) -> String {
@@ -64,8 +66,8 @@ fn every_demo_board_is_as_the_demo_computes_it() {
             .flat_map(|side| s.pieces(side))
             .filter_map(|p| {
                 let bonus = rules.bonus(&s, p.tile).unwrap();
-                (bonus.breadth + bonus.depth > 0)
-                    .then(|| format!("{}:{}/{}", b.name(p.tile), bonus.breadth, bonus.depth))
+                (bonus.breadth + bonus.attack > 0)
+                    .then(|| format!("{}:{}/{}", b.name(p.tile), bonus.breadth, bonus.attack))
             })
             .collect();
         assert_eq!(ours.join(" "), bonuses, "{title}: bonuses");

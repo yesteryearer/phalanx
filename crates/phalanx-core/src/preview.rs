@@ -193,12 +193,13 @@ mod tests {
 
     #[test]
     fn the_worked_example_preview() {
-        // Attack in half-points: e5 strikes at 2, with f6 supporting it and g7 supporting f6.
+        // Attack in half-points: e5 strikes at 3, on the centre, with f6 supporting it and g7
+        // supporting f6.
         let (certain, possible, ranges) = show(Q39, "g5-g6:NW");
         assert_eq!(certain, "d4>e5:F2, e4>e5:F2, g7>g6:F2");
-        assert_eq!(possible, "e5 {e5>e4:F4 | e5>d4:F4}, g6 {g6>f6:S2 | g6>g7:F2}");
+        assert_eq!(possible, "e5 {e5>e4:F6 | e5>d4:F6}, g6 {g6>f6:S2 | g6>g7:F2}");
         assert_eq!(
-            ranges, "d4 0-0, e4 0-0, e5 1-1, f6 0-1, g6 0-0, g7 0-0",
+            ranges, "d4 0-0, e4 0-1, e5 1-1, f6 0-1, g6 0-0, g7 0-0",
             "the spec 11.2 badges"
         );
     }
@@ -207,8 +208,8 @@ mod tests {
     fn a_quiet_move() {
         let (certain, possible, ranges) = show(Q39, "f3:NE");
         assert_eq!(certain, "d4>e5:F2, e4>e5:F2");
-        assert_eq!(possible, "e5 {e5>e4:F4 | e5>d4:F4}");
-        assert_eq!(ranges, "d4 0-0, e4 0-0, e5 1-1");
+        assert_eq!(possible, "e5 {e5>e4:F6 | e5>d4:F6}");
+        assert_eq!(ranges, "d4 0-0, e4 0-1, e5 1-1");
     }
 
     #[test]

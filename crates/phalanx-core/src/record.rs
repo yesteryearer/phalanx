@@ -510,11 +510,11 @@ mod tests {
         let mut b = Record::new(rules.clone(), labels(), Some(rules.parse(Q39).unwrap())).unwrap();
         let report =
             b.push(act(&rules, "g5-g6:NW"), picks(&rules, "A: g6>f6", "S: e5>e4")).unwrap();
-        assert_eq!(report.map(|r| r.removed().to_vec()), Some(Vec::new()), "e5 takes 1 and lives");
+        assert_eq!(report.map(|r| r.removed().to_vec()), Some(Vec::new()), "nobody falls");
         assert_eq!(b.to_string(), worked_example());
         assert_eq!(
             rules.show(b.state()).to_string(),
-            "S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHe5S1 SHc6S4 SHd6S4 SHf6S3 SHg7S4 SHe8S3"
+            "S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N3 AHg6NW4 SHe5S1 SHc6S4 SHd6S4 SHf6S3 SHg7S4 SHe8S3"
         );
         assert_eq!((b.rules(), b.labels()), (&rules, &labels()));
         assert_eq!(b.position(), Some(&rules.parse::<State>(Q39).unwrap()));
@@ -547,8 +547,8 @@ mod tests {
         let mut revealed = r.clone();
         let report = revealed.assign(picks(&rules, "A: g6>f6", "S: e5>e4")).unwrap();
         assert_eq!(
-            report.hits().iter().map(|h| (h.defender, h.damage)).find(|h| h.1 > 0),
-            Some((tile(&rules, "e5"), 1)),
+            report.hits().iter().find(|h| h.defender == tile(&rules, "e5")).map(|h| h.damage),
+            Some(1),
             "e5 takes 1"
         );
         assert_eq!(revealed.to_string(), worked_example());

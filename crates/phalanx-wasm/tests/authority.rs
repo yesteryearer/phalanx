@@ -228,16 +228,16 @@ fn a_preview_shows_the_board_after_the_action_and_its_combat() {
         r#"{"attacker":4,"defender":6,"group":"front","attack":2},"#,
         r#"{"attacker":10,"defender":5,"group":"front","attack":2}"#
     );
-    // e5 chooses between e4 (front-left, facing S) and d4, striking at 2 with f6 and g7 behind it; g6
-    // chooses between f6 and g7.
+    // e5 chooses between e4 (front-left, facing S) and d4, striking at 3 from the centre with f6 and g7
+    // behind it; g6 chooses between f6 and g7.
     let options = concat!(
-        r#"{"striker":6,"targets":[{"attacker":6,"defender":4,"group":"front","attack":4},"#,
-        r#"{"attacker":6,"defender":3,"group":"front","attack":4}]},"#,
+        r#"{"striker":6,"targets":[{"attacker":6,"defender":4,"group":"front","attack":6},"#,
+        r#"{"attacker":6,"defender":3,"group":"front","attack":6}]},"#,
         r#"{"striker":5,"targets":[{"attacker":5,"defender":9,"group":"side","attack":2},"#,
         r#"{"attacker":5,"defender":10,"group":"front","attack":2}]}"#
     );
     let ranges = concat!(
-        r#"{"defender":3,"min":0,"max":0},{"defender":4,"min":0,"max":0},"#,
+        r#"{"defender":3,"min":0,"max":0},{"defender":4,"min":0,"max":1},"#,
         r#"{"defender":6,"min":1,"max":1},{"defender":9,"min":0,"max":1},"#,
         r#"{"defender":5,"min":0,"max":0},{"defender":10,"min":0,"max":0}"#
     );
@@ -282,12 +282,14 @@ fn a_combat_waits_for_the_picks_then_reveals_them_together() {
     );
 
     let out = a.submit_assignment("S", &[6, 4]);
-    let after = fields(&[&q39_athens()[..], &q39_sparta_after()].concat(), "[[2,3],[3,4],[8,7]]");
-    // Strikes are named as the pieces stood. e5 (6) takes 1 and lives; f6 (9) takes 1.
+    let after =
+        fields(&[&q39_athens_after()[..], &q39_sparta_after()].concat(), "[[2,3],[3,4],[8,7]]");
+    // Strikes are named as the pieces stood. e5 (6) takes 1 and lives; e4 (4) takes 1 from e5, on the
+    // centre; f6 (9) takes 1.
     let strikes = concat!(
         r#"{"attacker":3,"defender":6,"group":"front","attack":2},"#,
         r#"{"attacker":4,"defender":6,"group":"front","attack":2},"#,
-        r#"{"attacker":6,"defender":4,"group":"front","attack":4},"#,
+        r#"{"attacker":6,"defender":4,"group":"front","attack":6},"#,
         r#"{"attacker":5,"defender":9,"group":"side","attack":2},"#,
         r#"{"attacker":10,"defender":5,"group":"front","attack":2}"#
     );
@@ -482,6 +484,14 @@ fn undo_takes_back_the_last_action() {
     assert_eq!(a.undo(), ok("null", vec![view(1, "A", "[0,0]", &start(), &rest)]));
 }
 
+/// Athens after the worked example's combat with the picks `A: g6>f6` and `S: e5>e4`: e4 has taken 1
+/// from e5, on the centre.
+fn q39_athens_after() -> [String; 6] {
+    let mut athens = q39_athens();
+    athens[4] = piece(4, "A", "e4", 0, 3);
+    athens
+}
+
 /// Sparta after the worked example's combat with the picks `A: g6>f6` and `S: e5>e4`: e5 and f6 have
 /// each taken 1.
 fn q39_sparta_after() -> [String; 6] {
@@ -528,7 +538,8 @@ fn every_position_of_the_game_can_be_looked_at() {
         q39_start()
     );
     assert_eq!(a.position(0), ok(&start, Vec::new()));
-    let after = fields(&[&q39_athens()[..], &q39_sparta_after()].concat(), "[[2,3],[3,4],[8,7]]");
+    let after =
+        fields(&[&q39_athens_after()[..], &q39_sparta_after()].concat(), "[[2,3],[3,4],[8,7]]");
     let reached = format!(
         r#"{{"turn":24,"toAct":"S","points":[1,2],{after},"last":{{"from":"g5","to":"g6"}},"over":null}}"#
     );

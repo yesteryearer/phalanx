@@ -106,8 +106,9 @@ mod tests {
     #[test]
     fn annihilation() {
         let r = Ruleset::default();
-        // A cycle of strikes: e5 hits f5's side, f5 hits e4's side, e4 hits d4's side, each for 1, and
-        // d4 hits e5's rear for 2. With 3 health e5 lives on 1; with 1, every piece falls.
+        // A cycle of strikes: e5 hits f5's side for 2 from the centre, f5 hits e4's side and e4 hits
+        // d4's side for 1 each, and d4 hits e5's rear for 2. With 3 health e5 lives on 1; with 1, every
+        // piece falls.
         let board = "A C 7 0-0 AHe4NW1 AHe5NE3 SHd4N1 SHf5S1";
         assert_eq!(after(&r, board, "", "").0, "A E 7 0-0 AHe5NE1 = A annihilation");
         let board = "A C 7 0-0 AHe4NW1 AHe5NE1 SHd4N1 SHf5S1";

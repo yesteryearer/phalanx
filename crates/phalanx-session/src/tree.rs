@@ -180,7 +180,8 @@ mod tests {
     fn a_turn_adds_a_child_once_and_a_different_turn_branches() {
         let rules = Ruleset::default();
         let t = |n: &str| rules.board().parse_tile(n).unwrap();
-        // With e5 on its last health, so the 1 it takes from d4 and e4 fells it.
+        // With e5 on its last health, so the 1 it takes from d4 and e4 fells it. Its own strike, from
+        // the centre, still takes 1 from e4.
         let start: State = rules.parse(&Q39.replace("SHe5S2", "SHe5S1")).unwrap();
         let mut tree = Tree::new(start);
         let action: Action = rules.parse("g5-g6:NW").unwrap();
@@ -194,7 +195,7 @@ mod tests {
         );
         assert_eq!(
             rules.show(&node.state).to_string(),
-            "S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHc6S4 SHd6S4 SHf6S3 SHg7S4 SHe8S3"
+            "S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N3 AHg6NW4 SHc6S4 SHd6S4 SHf6S3 SHg7S4 SHe8S3"
         );
         assert_eq!(
             (node.ids.of(t("g6")), node.ids.of(t("e5")), node.ids.tile_of(6)),

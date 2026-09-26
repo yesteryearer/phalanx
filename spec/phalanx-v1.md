@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved for implementation (v2.0). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). v1.1 adds the amendments from implementation planning, v1.2 the owner's changes during the build (side steps and the move-history tree), v1.3 the owner's calls at the milestone 2 visual checkpoint, and v2.0 the owner's rules v2: walls, breadth, depth, damage tallied per defender, and eleven hoplites a side (ruleset `phalanx-v2`). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
+| **Status** | Approved for implementation (v2.1). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). v1.1 adds the amendments from implementation planning, v1.2 the owner's changes during the build (side steps and the move-history tree), v1.3 the owner's calls at the milestone 2 visual checkpoint, v2.0 the owner's rules v2: walls, breadth, depth, damage tallied per defender, and eleven hoplites a side (ruleset `phalanx-v2`), and v2.1 the centre tile's +1 attack. "v1" in the title names the first release, whose scope is unchanged. See section 14. |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
@@ -17,7 +17,7 @@ The key words **must**, **must not**, **should** and **may** are used as in RFC 
 
 ### 1.1 The game
 
-Phalanx is a chess-inspired, turn-based strategy game for two sides, Athens and Sparta, on a hexagonal board. Every piece is a Greek hoplite with a facing, health, attack and armor. On your turn you move one hoplite. Then every hoplite on the board that has an enemy in front of it strikes, all at the same moment. Hoplites shoulder to shoulder form walls that armor their fronts, and ranks behind a hoplite add weight to its strike. Where a hoplite has two enemies in front, its owner secretly picks one, and both sides reveal their picks together. Nothing is random: the whole board is visible to both players, and the only hidden information is the target choices in each combat. You win by holding the centre tile long enough to score 5 points, or by destroying every enemy hoplite.
+Phalanx is a chess-inspired, turn-based strategy game for two sides, Athens and Sparta, on a hexagonal board. Every piece is a Greek hoplite with a facing, health, attack and armor. On your turn you move one hoplite. Then every hoplite on the board that has an enemy in front of it strikes, all at the same moment. Hoplites shoulder to shoulder form walls that armor their fronts, ranks behind a hoplite add weight to its strike, and a hoplite on the centre tile strikes harder. Where a hoplite has two enemies in front, its owner secretly picks one, and both sides reveal their picks together. Nothing is random: the whole board is visible to both players, and the only hidden information is the target choices in each combat. You win by holding the centre tile long enough to score 5 points, or by destroying every enemy hoplite.
 
 ### 1.2 Guiding principles
 
@@ -87,7 +87,7 @@ These are explicitly not v1, and the architecture must not preclude them:
 | **Combat** | After every action, every piece with an enemy in a front tile makes one **strike**. |
 | **Assignment** | Choosing the target of each striker that has enemies in both front tiles. Both sides choose simultaneously and in secret, then **lock in**. |
 | **Reveal** | Both sides' assignments made public together, just before damage. |
-| **Centre** | Tile e5, the axial origin. **Holding the centre** means having a piece on it while no enemy piece is on any of its six neighbours. |
+| **Centre** | Tile e5, the axial origin. **Holding the centre** means having a piece on it while no enemy piece is on any of its six neighbours. A piece standing on it strikes with +1 attack (3.3). |
 | **Point** | Scored by the side about to move if it holds the centre at the start of its turn. |
 | **Authority** | The component that owns the game state and applies actions: the Web Worker in v1, a server later. |
 | **Decision window** | A period when a side owes a decision (an action, or an assignment not yet locked in). Clocks run only inside decision windows. |
@@ -155,13 +155,14 @@ So a piece's front tiles are in directions `f+4` and `f+5`, its side tiles in `f
 - **Depth.** A friend in one of a piece's two rear tiles **supports** it when the piece stands in one of that friend's front tiles.
   - A piece's **depth** is **+½ attack**, the ruleset's depth, for each of its supporters, plus +½ for each distinct friend that supports one of those supporters, one rank further back.
   - Neither the piece itself nor its other supporter can support one of its supporters: a supporter's own supporters stand in its rear, while those two stand in its front or on its side. The only tile the two supporters' supporters can share is the one directly behind the piece, two back. So depth is at most 3: 2 supporters, then 4 behind them.
-- **A strike's attack** is the striker's attack plus its depth.
+- **The centre.** A piece standing on the centre tile gains **+1 attack**, the ruleset's centre bonus, whether or not its side holds the centre (3.8).
+- **A strike's attack** is the striker's attack plus its depth, plus the centre bonus if it stands on the centre.
 - **Damage is tallied per defender.** In each combat, all the strikes that land on one defender count together:
   - the **attack** is the sum of their attacks;
   - the **armor** is D's armor in the weakest direction struck: D's armor + 1 + breadth against the front, D's armor against a side, D's armor − 1 against the rear. These are always ordered front > side > rear, so the weakest direction is simply the most exposed one struck;
   - the **damage** is attack minus armor, rounded down, never below 0.
 - **In integers.** The engine counts attack in **half-points**, so it needs no fractions: damage = `max(0, attack − 2 × armor) / 2`, rounded down, with attack in half-points and armor and damage in whole points.
-- **The damage table.** With the default numbers and no supporters, the rule gives this table. It is what the interface teaches; the engine uses the rule. Where strikes land in different directions, the weakest direction's armor applies to all of them.
+- **The damage table.** With the default numbers, no supporters and no striker on the centre, the rule gives this table. It is what the interface teaches; the engine uses the rule. Where strikes land in different directions, the weakest direction's armor applies to all of them.
 
 | Where the strikes land | Armor | One strike | Two strikes |
 |---|---|---|---|
@@ -170,7 +171,7 @@ So a piece's front tiles are in directions `f+4` and `f+5`, its side tiles in `f
 | side | 0 | 1 | 2 |
 | rear | −1 | 2 | 3 |
 
-- **Strikes combine.** Two strikes on one defender can do what neither does alone, and each supporter adds ½ to a strike. v1's "no two-strikes rule" is gone (3.11).
+- **Strikes combine.** Two strikes on one defender can do what neither does alone. Each supporter adds ½ to a strike, and standing on the centre adds 1. v1's "no two-strikes rule" is gone (3.11).
 
 ### 3.4 Starting position
 
@@ -239,7 +240,7 @@ Two facts useful for testing:
    - A side with no such strikers has nothing to choose, and counts as locked in straight away.
 4. **Reveal.** Both assignments become public together.
 5. **Resolve.**
-   - Each defender's damage is tallied from every strike that lands on it (section 3.3), on the **pre-damage** board: walls, breadth and depth are all judged on that same board.
+   - Each defender's damage is tallied from every strike that lands on it (section 3.3), on the **pre-damage** board: walls, breadth, depth and the centre bonus are all judged on that same board.
    - All damage is applied **simultaneously**, and every piece with health ≤ 0 is then removed.
    - A piece removed in this combat still makes its own strike in this combat.
 6. There is no friendly fire. Only adjacent enemies in front tiles are struck, and each striker makes exactly one strike per combat.
@@ -267,17 +268,17 @@ These use the prototype position from `spec/explorations/q28-move-input.html`, w
 A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3
 ```
 
-The turn number and points are illustrative. Every line below was computed with the rules code of `spec/explorations/v2-breadth-depth.html`, independently of the engine.
+The turn number and points are illustrative. Every line below was computed with the rules code of `spec/explorations/v2-breadth-depth.html`, independently of the engine; `spec/explorations/v2-check/worked-example.js` adds the centre bonus, which the page predates.
 
 | Case | Expected |
 |---|---|
 | Actions for the hoplite on g5 | 21: 5 turns, then steps to h5 (facings N, NE, SE, S), f5 (N, S, SW, NW), g6 (N, NE, SW, NW) and h6 (N, NE, SE, NW). Athens has 98 actions in all. |
-| Bonuses | c4: breadth 1 (d4), depth ½ (b3 behind it). d4: breadth 2 (c4 and e4). e4: breadth 1 (d4). e5: depth 1 (f6 supports it, and g7 supports f6). c6 and d6: breadth 1 each (a wall). f6: depth ½ (g7). |
-| Combat if Athens makes a quiet move | d4→e5 and e4→e5, front strikes of attack 1: e5 takes 1, against its front armor of 1. e5 chooses e4 or d4: a front strike of attack 2, against front armor 2 on e4 or 3 on d4, for 0. |
+| Bonuses | c4: breadth 1 (d4), depth ½ (b3 behind it). d4: breadth 2 (c4 and e4). e4: breadth 1 (d4). e5: depth 1 (f6 supports it, and g7 supports f6), and +1 on the centre. c6 and d6: breadth 1 each (a wall). f6: depth ½ (g7). |
+| Combat if Athens makes a quiet move | d4→e5 and e4→e5, front strikes of attack 1: e5 takes 1, against its front armor of 1. e5 chooses e4 or d4: a front strike of attack 3 (1, depth 1 and the centre's 1), against front armor 2 on e4, for 1, or 3 on d4, for 0. |
 | After `g5-g6:NW` | g6 chooses f6 (side, attack 1: 1) or g7 (front, attack 1 against armor 1: 0); g7→g6 front, attack 1 against armor 1: 0; the e5 strikes as above |
 | After `g5-g6:SW` instead | g6→f6 side for 1, and g7→g6 hits its **side** for 1: the facing matters |
-| After `g5-g6:NW` with choices A `g6>f6`, S `e5>e4` | e5 goes from 2 to 1 and f6 from 4 to 3; nobody falls |
-| After `c4-c5:N` (the trap) | c5 is struck by c6 and d6, front strikes of attack 1: together they do 1, against its front armor of 1. c5 can only hit their fronts, armor 2 from their wall, for 0. |
+| After `g5-g6:NW` with choices A `g6>f6`, S `e5>e4` | e5 goes from 2 to 1, and e4 and f6 from 4 to 3; nobody falls |
+| After `c4-c5:N` (the trap) | c5 is struck by c6 and d6, front strikes of attack 1: together they do 1, against its front armor of 1. c5 can only hit their fronts, armor 2 from their wall, for 0. With c4 gone, d4 has one wall partner left, so e5's strike would do 1 to d4 as well as to e4. |
 
 ### 3.10 Properties the rules must satisfy
 
@@ -315,6 +316,7 @@ Every number above lives in one immutable, validated `Ruleset`. The game ships t
 | Hoplite attack / armor / maximum health | 1 / 0 / 4 | attack 1..=9, armor 0..=8, health 1..=20 |
 | Breadth: front armor for each flank with a wall partner | 1 | 0..=3 |
 | Depth: attack for each supporter, in half-points | 1 (that is, ½) | 0..=4 |
+| Centre bonus: attack for a piece on the centre tile, in half-points | 2 (that is, 1) | 0..=4 |
 | Points to win | 5 | 1..=20 |
 | Round limit | 60 | 1..=200 |
 | Tiebreak order at the round limit | points, then pieces, then draw | fixed |
@@ -453,7 +455,7 @@ The names are indicative; the behaviour is binding. Operations are methods on `R
   - `strikers(&State) -> for each striker, its target options`, a query on the current board in any phase; in phase C it is the pending combat;
   - `walls(&State)`: every wall pair, each once, named left member first;
   - `supports(&State)`: each supporter with the piece it supports;
-  - `bonus(&State, tile)`: the piece's breadth (front armor) and depth (attack, in half-points);
+  - `bonus(&State, tile)`: the piece's breadth (front armor) and its attack bonus, depth plus the centre bonus (in half-points);
   - `pending(&State)`: the combat the board holds, as a preview, in any phase.
 - **Transitions** (pure functions returning new values):
   - `apply_action(&State, Action) -> Result<State /* phase C */, ActionError>`;
@@ -507,7 +509,7 @@ The interface talks to an **authority** only through messages. In v1 the authori
 
 Protocol rules:
 
-- The interface **never computes rules itself**. Legal actions, previews, combat outcomes and the formation marks (wall pairs, supports, and each piece's breadth and depth) all come from the authority, so the engine stays the only source of truth.
+- The interface **never computes rules itself**. Legal actions, previews, combat outcomes and the formation marks (wall pairs, supports, and each piece's breadth and attack bonus) all come from the authority, so the engine stays the only source of truth.
 - Messages are plain serialisable data: actions in notation or index form, and states as views.
 
 ### 6.6 Player interface
@@ -605,7 +607,7 @@ A clock mode is chosen for each game in the New game screen. It applies to games
 - **Pieces.** A round shield with a wedge pointing at the faced corner, carrying α (Athens) or Λ (Sparta). A thick line links every wall pair. A dashed arrow runs from each supporter to the piece it supports.
 - **Chips.** A piece with a bonus shows it in small chips, at places fixed by the piece's centre. They are the same whatever it faces and for both sides (the owner's layout, 2026-09-26):
   - breadth, `●` and a number, below right, hanging from its inner top corner at (7, 14.5) and growing right;
-  - depth, `▲` and a number, below left, hanging from its inner top corner at (−7, 14.5) and growing left.
+  - the attack bonus, `▲` and a number, below left, hanging from its inner top corner at (−7, 14.5) and growing left. It is depth plus the centre bonus, so a lone hoplite on the centre shows `▲1`.
   - Chips are 11 units tall with corner radius 3.5, and 13 + 5.2 units wide per character of text. The text is 8.5px monospace, and a half is written `½`.
 - **Health.** Each piece's health number sits at the **back of the piece**, 17 units out opposite its spear, in the open space behind it (the owner's call, 2026-09-26).
   - The number draws **above** strike arrows, with a thin outline in the background colour.
@@ -817,15 +819,15 @@ This follows the owner's global instructions. The owner's standing rule is that 
 
 | Suite | Content |
 |---|---|
-| Core rules | One exact-output test per rule clause in section 3. This includes every slot and group, both step directions, every legal facing, walls in all 216 cases, breadth, depth up to its maximum of 3, the tally in every group with and without breadth, and simultaneous removal. It also covers the scoring moment, the contest, the 5-point win, annihilation, the double annihilation, round-limit adjudication with no scoring after turn 120, and the worked examples in 3.9. |
+| Core rules | One exact-output test per rule clause in section 3. This includes every slot and group, both step directions, every legal facing, walls in all 216 cases, breadth, depth up to its maximum of 3, the centre bonus, the tally in every group with and without breadth, and simultaneous removal. It also covers the scoring moment, the contest, the 5-point win, annihilation, the double annihilation, round-limit adjudication with no scoring after turn 120, and the worked examples in 3.9. |
 | Core properties (`proptest`) | Symmetry equivariance for all 12 transforms: legal actions, `apply_action`, `resolve_combat`, the preview, and the formation queries (walls, supports and bonuses). Invariants: no two pieces share a tile, every piece is on the board, 0 < health ≤ maximum, points never decrease, every game ends by turn 120. Random-play fuzzing: no panic on any sequence of calls. |
 | Reference data | See the note below this table. |
-| Demo parity | Every board of `spec/explorations/v2-breadth-depth.html`, exactly as the page's rules code computes it: its strikes, damage ranges, bonuses and supports, and each defender's least and most tally. |
+| Demo parity | Every board of `spec/explorations/v2-breadth-depth.html`, exactly as the page's rules code computes it: its strikes, damage ranges, bonuses and supports, and each defender's least and most tally. The page predates the centre bonus, so this suite sets it to 0. |
 | Notation | Round-trip properties; strict parsing with typed errors; parser fuzzing that must not panic; golden strings for the starting position and 3.9. |
 | Session | With a fake clock and exact milliseconds: window opening and closing, both clocks running in an assignment, timeouts in every mode, simultaneous timeout, pausing between windows. Also secrecy (the other side's view never contains a pending assignment), resignation, undo snapshots, and record contents. |
 | AI | Always returns a legal action or assignment. Identical choices for the same seed, natively and under WebAssembly. Evaluation terms on hand-built positions with exact values. Wins ≥ **195 of 200** against a uniformly random mover (measured baseline: 200 of 200). |
 | WebAssembly contract | The TypeScript side, against the real WebAssembly package in Vitest. Every protocol message round-trips, and hidden choices never appear in the viewing side's messages. |
-| Interface components (Vitest) | The board renders 61 tiles at the specified geometry. For the 3.9 position with `g5-g6:NW` pending, the preview shows exactly the badges `1` on e5, `0–1` on f6, and `0` on g7, e4, d4 and g6, plus `?` on g6 and e5. The input state machine covers selecting, the corner-target sets, pending, cancelling and instant mode. |
+| Interface components (Vitest) | The board renders 61 tiles at the specified geometry. For the 3.9 position with `g5-g6:NW` pending, the preview shows exactly the badges `1` on e5, `0–1` on f6 and e4, and `0` on g7, d4 and g6, plus `?` on g6 and e5. The input state machine covers selecting, the corner-target sets, pending, cancelling and instant mode. |
 | Animation | With injected time and a stubbed `requestAnimationFrame`, as proven in the prototype. At 140 ms each striker's offset is 9 units along its target direction and its spear angle equals the target direction. Health numbers have changed. Blocked strikes add the clang class. |
 | End to end (Playwright) | A game the engine played from a fixed seed (`tests/reference/browser-games.tsv`), replayed through the real interface and worker, reaches the expected game-over screen. The copied record equals the expected record. The full suite runs on Chromium, with smoke tests on Firefox and WebKit. Screenshots of key states in light and dark are compared with approved baselines, which exist only in the pinned Linux CI container. |
 | Python (milestone 4) | Observation planes for hand-built positions, masks, symmetry tables, the parity test, and throughput. |
@@ -1038,6 +1040,8 @@ The owner decided the rules above, the chip layout (armor below right, attack be
 
 Still open for discussion: whether the weakest direction struck should apply (3.3).
 
+**v2.1 (2026-09-26): the centre tile gives +1 attack.** The owner added it while v2 was being built. A hoplite standing on the centre tile strikes with +1 attack, whether or not its side holds the centre (3.3). It ends the deadlock between two lone hoplites, and gives claiming the tile a reason beyond its points. The owner chose +1 attack, which armor still counts against, over +1 damage through armor. The worked examples change with it: e5 now strikes at 3, so e4 takes 1 (3.9). The ruleset gains the centre bonus parameter (4) and keeps the id `phalanx-v2`, since no game was saved under v2.0's numbers. The attack chip shows depth plus the centre bonus (9.1).
+
 ---
 
 ## Appendix A: decision provenance
@@ -1066,3 +1070,4 @@ Still open for discussion: whether the weakest direction struck should apply (3.
 | Side steps; move-history tree | owner, during the build (2026-09-26) |
 | Rules v2: walls, breadth, depth, damage tallied per defender, eleven a side | owner, after playing milestone 2 (2026-09-26); `explorations/v2-breadth-depth.html` |
 | Chips in fixed places, the same for both sides; health at each piece's back | owner (2026-09-26) |
+| The centre tile gives +1 attack, chosen over +1 damage through armor | owner, while v2 was being built (2026-09-26) |

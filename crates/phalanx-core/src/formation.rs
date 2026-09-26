@@ -1,4 +1,5 @@
-//! Formations (spec 3.3): the walls friends form side by side, and the support of the ranks behind.
+//! Formations (spec 3.3): the walls friends form side by side, the support of the ranks behind, and the
+//! bonuses a piece draws from them and from the centre tile.
 
 use crate::board::{Board, Tile};
 use crate::hex::{Group, Slot};
@@ -34,13 +35,13 @@ pub struct Support {
     pub supported: Tile,
 }
 
-/// A piece's bonuses from its formation (spec 3.3): what its chips show.
+/// A piece's bonuses (spec 3.3): what its chips show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Bonus {
     /// Front armor from breadth, in points.
     pub breadth: u8,
-    /// Attack from depth, in half-points.
-    pub depth: u8,
+    /// Attack from depth and the centre tile, in half-points.
+    pub attack: u8,
 }
 
 impl Symmetric for WallLink {
@@ -89,11 +90,18 @@ impl Ruleset {
     /// The bonuses of the piece on `tile` (spec 3.3), or `None` for an empty tile.
     pub fn bonus(&self, s: &State, tile: Tile) -> Option<Bonus> {
         let (side, p) = s.piece_at(tile)?;
-        let params = self.params();
         Some(Bonus {
-            breadth: self.partnered_flanks(s, side, p) * params.breadth,
-            depth: self.supporter_count(s, side, p) * params.depth,
+            breadth: self.partnered_flanks(s, side, p) * self.params().breadth,
+            attack: self.attack_bonus(s, side, p),
         })
+    }
+
+    /// The attack the piece adds to each strike (spec 3.3), in half-points: its depth, and the centre's
+    /// bonus while it stands on the centre.
+    pub(crate) fn attack_bonus(&self, s: &State, side: Side, p: Piece) -> u8 {
+        let params = self.params();
+        let centre = if p.tile == self.board().centre() { params.centre } else { 0 };
+        self.supporter_count(s, side, p) * params.depth + centre
     }
 
     /// How many of the piece's flanks hold a wall partner (spec 3.3): 0, 1 or 2.
@@ -389,10 +397,29 @@ mod tests {
             .unwrap();
         let b = rules.board();
         let t = |n: &str| b.parse_tile(n).unwrap();
-        // e5 has the 6 supporters at 4 half-points each; e4 one partnered flank at 3.
-        assert_eq!(rules.bonus(&s, t("e5")), Some(Bonus { breadth: 0, depth: 24 }));
-        assert_eq!(rules.bonus(&s, t("e4")), Some(Bonus { breadth: 3, depth: 8 }));
+        // e5 has the 6 supporters at 4 half-points each, and the centre's 2; e4 one partnered flank
+        // at 3, and 2 supporters.
+        assert_eq!(rules.bonus(&s, t("e5")), Some(Bonus { breadth: 0, attack: 26 }));
+        assert_eq!(rules.bonus(&s, t("e4")), Some(Bonus { breadth: 3, attack: 8 }));
         assert_eq!(rules.bonus(&s, t("a1")), None, "an empty tile");
+    }
+
+    #[test]
+    fn the_centre_adds_attack() {
+        let bonus = |rules: &Ruleset, ppn: &str, tile: &str| {
+            let s: State = rules.parse(ppn).expect("position");
+            rules.bonus(&s, rules.board().parse_tile(tile).unwrap())
+        };
+        let rules = rules();
+        let lone = |attack| Some(Bonus { breadth: 0, attack });
+        // On the centre, a hoplite of either side strikes with 1 more: 2 half-points.
+        assert_eq!(bonus(&rules, "A M 1 0-0 AHe5N4 SHe9S4", "e5"), lone(2));
+        assert_eq!(bonus(&rules, "A M 1 0-0 AHa1N4 SHe5S4", "e5"), lone(2));
+        assert_eq!(bonus(&rules, "A M 1 0-0 AHe4N4 SHe9S4", "e4"), lone(0), "next to it, nothing");
+        // It adds to depth: d4 and e4 support e5, ½ each.
+        assert_eq!(bonus(&rules, "A M 1 0-0 AHd4N4 AHe4N4 AHe5N4 SHe9S4", "e5"), lone(4));
+        let off = Ruleset::new(Params { centre: 0, ..Params::default() }).unwrap();
+        assert_eq!(bonus(&off, "A M 1 0-0 AHd4N4 AHe4N4 AHe5N4 SHe9S4", "e5"), lone(2));
     }
 
     #[test]

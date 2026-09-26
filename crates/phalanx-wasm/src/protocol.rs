@@ -488,7 +488,7 @@ mod tests {
         // Ids: d4 3, e4 4, g6 5 (g5 stepped there), e5 6, f6 9, g7 10.
         assert!(
             text.ends_with(concat!(
-                r#""ranges":[{"defender":3,"min":0,"max":0},{"defender":4,"min":0,"max":0},"#,
+                r#""ranges":[{"defender":3,"min":0,"max":0},{"defender":4,"min":0,"max":1},"#,
                 r#"{"defender":6,"min":1,"max":1},{"defender":9,"min":0,"max":1},"#,
                 r#"{"defender":5,"min":0,"max":0},{"defender":10,"min":0,"max":0}]}"#
             )),
