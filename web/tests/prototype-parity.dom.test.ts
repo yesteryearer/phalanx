@@ -1,6 +1,9 @@
 // The board draws what the prototype the owner chose draws (design-m2-m3 section 4.3). jsdom runs the
 // prototype's own scripts; both boards are compared layer by layer, as sets of shapes: tag, classes,
-// geometry and text, with data-* attributes ignored, since the two tag their shapes differently.
+// geometry and text, with data-* attributes ignored, since the two tag their shapes differently. The
+// prototype computes v1's combat itself, so only the layers rules v2 left alone are compared: the
+// tiles, the pieces, the move and its corner targets, and the choosers' marks and target rings. The
+// scene's and the board's own tests pin the rest.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -57,12 +60,26 @@ function shape(el: Element): Shape {
   };
 }
 
-/** Each layer of a board's SVG, named by its shapes' first class, as a sorted list of shapes. */
+/** The layers rules v2 did not change. */
+const SAME = new Set([
+  'tile',
+  'centre-ring',
+  'last',
+  'glyph',
+  'path',
+  'qmark',
+  'target-ring',
+  'kite',
+  'chev',
+]);
+
+/** Each layer of a board's SVG that rules v2 left alone, named by its shapes' first class, as a sorted
+ * list of shapes. */
 function layers(svg: Element): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const el of svg.children) {
     const layer = el.classList.item(0) ?? el.tagName.toLowerCase();
-    (out[layer] ??= []).push(JSON.stringify(shape(el)));
+    if (SAME.has(layer)) (out[layer] ??= []).push(JSON.stringify(shape(el)));
   }
   for (const list of Object.values(out)) list.sort();
   return out;
@@ -144,7 +161,8 @@ describe('the board draws what the prototype draws (design-m2-m3 section 4.3)', 
     expect(layers(ours(assign([[5, 9]], null), combat, 'all'))).toEqual(layers(p.board()));
   });
 
-  it('when the strikes are revealed, and when the fallen fall', () => {
+  it('when the strikes are revealed', () => {
+    // Under v1 the prototype then fells e5; under v2 it takes 1 and lives, so the Fallen differs.
     const p = prototype();
     p.click('.glyph[data-id="a5"] .shield');
     p.click('.kite[data-q="2"][data-r="-1"][data-f="5"]');
@@ -153,12 +171,7 @@ describe('the board draws what the prototype draws (design-m2-m3 section 4.3)', 
     p.click('#btn-lock');
     const [revealed] = q39Reveal;
     const before = q39Assign.stage.combat;
-    expect(layers(ours({ kind: 'reveal', strikes: revealed.strikes }, before, null))).toEqual(
-      layers(p.board()),
-    );
-    p.click('#btn-next');
-    p.click('#btn-next');
-    const fallen: Overlay = { kind: 'fallen', removed: revealed.removed, after: revealed.board };
-    expect(layers(ours(fallen, before, null))).toEqual(layers(p.board()));
+    const reveal: Overlay = { kind: 'reveal', strikes: revealed.strikes, hits: revealed.hits };
+    expect(layers(ours(reveal, before, null))).toEqual(layers(p.board()));
   });
 });

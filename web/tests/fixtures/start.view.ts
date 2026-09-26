@@ -17,86 +17,200 @@ export default {
     {
       "id": 0,
       "side": "A",
-      "tile": "a2",
+      "tile": "a1",
       "facing": 0,
-      "health": 4
+      "health": 4,
+      "breadth": 1,
+      "attack": 0
     },
     {
       "id": 1,
       "side": "A",
-      "tile": "b2",
+      "tile": "b1",
       "facing": 0,
-      "health": 4
+      "health": 4,
+      "breadth": 2,
+      "attack": 0
     },
     {
       "id": 2,
       "side": "A",
-      "tile": "c2",
+      "tile": "c1",
       "facing": 0,
-      "health": 4
+      "health": 4,
+      "breadth": 2,
+      "attack": 0
     },
     {
       "id": 3,
       "side": "A",
-      "tile": "d2",
+      "tile": "d1",
       "facing": 0,
-      "health": 4
+      "health": 4,
+      "breadth": 2,
+      "attack": 0
     },
     {
       "id": 4,
       "side": "A",
-      "tile": "e2",
+      "tile": "e1",
       "facing": 0,
-      "health": 4
+      "health": 4,
+      "breadth": 1,
+      "attack": 0
     },
     {
       "id": 5,
       "side": "A",
-      "tile": "f2",
+      "tile": "a2",
       "facing": 0,
-      "health": 4
+      "health": 4,
+      "breadth": 1,
+      "attack": 1
     },
     {
       "id": 6,
-      "side": "S",
-      "tile": "d8",
-      "facing": 3,
-      "health": 4
+      "side": "A",
+      "tile": "b2",
+      "facing": 0,
+      "health": 4,
+      "breadth": 2,
+      "attack": 2
     },
     {
       "id": 7,
-      "side": "S",
-      "tile": "e8",
-      "facing": 3,
-      "health": 4
+      "side": "A",
+      "tile": "c2",
+      "facing": 0,
+      "health": 4,
+      "breadth": 2,
+      "attack": 2
     },
     {
       "id": 8,
-      "side": "S",
-      "tile": "f8",
-      "facing": 3,
-      "health": 4
+      "side": "A",
+      "tile": "d2",
+      "facing": 0,
+      "health": 4,
+      "breadth": 2,
+      "attack": 2
     },
     {
       "id": 9,
-      "side": "S",
-      "tile": "g8",
-      "facing": 3,
-      "health": 4
+      "side": "A",
+      "tile": "e2",
+      "facing": 0,
+      "health": 4,
+      "breadth": 2,
+      "attack": 2
     },
     {
       "id": 10,
-      "side": "S",
-      "tile": "h8",
-      "facing": 3,
-      "health": 4
+      "side": "A",
+      "tile": "f2",
+      "facing": 0,
+      "health": 4,
+      "breadth": 1,
+      "attack": 1
     },
     {
       "id": 11,
       "side": "S",
+      "tile": "d8",
+      "facing": 3,
+      "health": 4,
+      "breadth": 1,
+      "attack": 1
+    },
+    {
+      "id": 12,
+      "side": "S",
+      "tile": "e8",
+      "facing": 3,
+      "health": 4,
+      "breadth": 2,
+      "attack": 2
+    },
+    {
+      "id": 13,
+      "side": "S",
+      "tile": "f8",
+      "facing": 3,
+      "health": 4,
+      "breadth": 2,
+      "attack": 2
+    },
+    {
+      "id": 14,
+      "side": "S",
+      "tile": "g8",
+      "facing": 3,
+      "health": 4,
+      "breadth": 2,
+      "attack": 2
+    },
+    {
+      "id": 15,
+      "side": "S",
+      "tile": "h8",
+      "facing": 3,
+      "health": 4,
+      "breadth": 2,
+      "attack": 2
+    },
+    {
+      "id": 16,
+      "side": "S",
       "tile": "i8",
       "facing": 3,
-      "health": 4
+      "health": 4,
+      "breadth": 1,
+      "attack": 1
+    },
+    {
+      "id": 17,
+      "side": "S",
+      "tile": "e9",
+      "facing": 3,
+      "health": 4,
+      "breadth": 1,
+      "attack": 0
+    },
+    {
+      "id": 18,
+      "side": "S",
+      "tile": "f9",
+      "facing": 3,
+      "health": 4,
+      "breadth": 2,
+      "attack": 0
+    },
+    {
+      "id": 19,
+      "side": "S",
+      "tile": "g9",
+      "facing": 3,
+      "health": 4,
+      "breadth": 2,
+      "attack": 0
+    },
+    {
+      "id": 20,
+      "side": "S",
+      "tile": "h9",
+      "facing": 3,
+      "health": 4,
+      "breadth": 2,
+      "attack": 0
+    },
+    {
+      "id": 21,
+      "side": "S",
+      "tile": "i9",
+      "facing": 3,
+      "health": 4,
+      "breadth": 1,
+      "attack": 0
     }
   ],
   "walls": [
@@ -117,28 +231,142 @@ export default {
       4
     ],
     [
-      4,
-      5
-    ],
-    [
-      7,
+      5,
       6
     ],
     [
-      8,
+      6,
       7
     ],
     [
-      9,
+      7,
       8
     ],
     [
-      10,
+      8,
       9
     ],
     [
-      11,
+      9,
       10
+    ],
+    [
+      12,
+      11
+    ],
+    [
+      13,
+      12
+    ],
+    [
+      14,
+      13
+    ],
+    [
+      15,
+      14
+    ],
+    [
+      16,
+      15
+    ],
+    [
+      18,
+      17
+    ],
+    [
+      19,
+      18
+    ],
+    [
+      20,
+      19
+    ],
+    [
+      21,
+      20
+    ]
+  ],
+  "supports": [
+    [
+      0,
+      5
+    ],
+    [
+      1,
+      6
+    ],
+    [
+      0,
+      6
+    ],
+    [
+      2,
+      7
+    ],
+    [
+      1,
+      7
+    ],
+    [
+      3,
+      8
+    ],
+    [
+      2,
+      8
+    ],
+    [
+      4,
+      9
+    ],
+    [
+      3,
+      9
+    ],
+    [
+      4,
+      10
+    ],
+    [
+      17,
+      11
+    ],
+    [
+      17,
+      12
+    ],
+    [
+      18,
+      12
+    ],
+    [
+      18,
+      13
+    ],
+    [
+      19,
+      13
+    ],
+    [
+      19,
+      14
+    ],
+    [
+      20,
+      14
+    ],
+    [
+      20,
+      15
+    ],
+    [
+      21,
+      15
+    ],
+    [
+      21,
+      16
     ]
   ],
   "stage": {

@@ -12,18 +12,31 @@ export interface Piece {
   readonly tile: string;
   readonly facing: Facing;
   readonly health: number;
+  /** Front armor from its walls, in points (spec 3.3). */
+  readonly breadth: number;
+  /** Attack from its supporters and the centre tile, in half-points (spec 3.3). */
+  readonly attack: number;
 }
 
 export interface Board {
   readonly pieces: readonly Piece[];
-  /** Pairs of piece ids standing in a wall, left member first, from the core. */
+  /** Pairs of piece ids forming a wall, left member first, from the core. */
   readonly walls: readonly (readonly [number, number])[];
+  /** Pairs of piece ids: a supporter, then the piece it supports, from the core. */
+  readonly supports: readonly (readonly [number, number])[];
 }
 
 export interface Strike {
   readonly attacker: number;
   readonly defender: number;
   readonly group: 'front' | 'side' | 'rear';
+  /** The striker's attack with its depth and, on the centre, the centre's bonus, in half-points. */
+  readonly attack: number;
+}
+
+/** All the strikes on one piece in a combat, tallied: the damage it takes (spec 3.3). */
+export interface Hit {
+  readonly defender: number;
   readonly damage: number;
 }
 
@@ -126,6 +139,8 @@ export type AuthorityEvent =
       readonly type: 'reveal';
       /** Every strike, naming pieces as they stood when it landed. */
       readonly strikes: readonly Strike[];
+      /** What each struck piece takes, named the same way. */
+      readonly hits: readonly Hit[];
       readonly removed: readonly number[];
       readonly scored: Side | null;
       /** The board after the damage. */

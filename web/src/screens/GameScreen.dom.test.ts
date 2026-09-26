@@ -75,7 +75,8 @@ describe('the game screen (W12, spec 9.3)', () => {
       ['Cancel', true],
       ['Undo', true],
     ]);
-    expect(screen.find('table.damage').text()).toContain('Striker in a wall');
+    expect(screen.find('.key .rule').text()).toContain('less its armor where it is weakest struck');
+    expect(screen.findAll('.key .bonus').map((c) => c.classes()[1])).toEqual(['armor', 'attack']);
     screen.unmount();
   });
 
@@ -89,8 +90,8 @@ describe('the game screen (W12, spec 9.3)', () => {
     expect(h.calls.at(-1)).toEqual({ type: 'preview', action: 'g5-g6:NW' });
     expect(screen.findAll('.board g.badge').map((b) => b.text())).toEqual([
       '0',
-      '0',
-      '2',
+      '0–1',
+      '1',
       '0–1',
       '0',
       '0',

@@ -54,13 +54,13 @@ function fixture(type: string, value: unknown): string {
 const file = (name: string): string => `../fixtures/${name}.ts`;
 
 describe('the real authority, through the worker host (X4)', () => {
-  it('starts a local test game with the start position and its 78 actions', async () => {
+  it('starts a local test game with the start position and its 103 actions', async () => {
     const send = authority();
     const started = send({ type: 'newGame', config: { date: DATE } });
     expect(started.value).toBeNull();
     await expect(fixture('View', viewIn(started.events))).toMatchFileSnapshot(file('start.view'));
     const actions = send({ type: 'legalActions' }).value as unknown[];
-    expect(actions.length).toBe(78);
+    expect(actions.length).toBe(103);
     await expect(fixture('readonly LegalAction[]', actions)).toMatchFileSnapshot(
       file('start.actions'),
     );

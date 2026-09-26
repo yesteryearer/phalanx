@@ -34,6 +34,13 @@ export interface BadgeBox {
   readonly textY: number;
 }
 
+/** A bonus chip: its box, where its text starts, and its icon, a dot at `icon` for armor or the
+ * `triangle` for attack. */
+export interface ChipBox extends BadgeBox {
+  readonly icon: Point;
+  readonly triangle: string;
+}
+
 /** Rounds to two decimals, as every coordinate is written. */
 export const n2 = (v: number): number => Math.round(v * 100) / 100;
 
@@ -104,10 +111,11 @@ export const WEDGE = ((): string => {
   return `M 23 0 L ${bx} ${by} L ${bx} ${-by} Z`;
 })();
 
-/** Where a hoplite's health is written: below-left of its shield whatever its facing, so the spear never
- * covers it. */
-export function healthAt(c: Point): Point {
-  const [x, y] = polar(c, 120, 22);
+/** Where a hoplite's health is written: at its back, 17 out opposite its spear at screen angle `aim`, in
+ * the open space behind it (the owner's call, spec 9.1). The text's baseline sits 3.6 below the point, so
+ * the number is centred on it. */
+export function healthAt(c: Point, aim: number): Point {
+  const [x, y] = polar(c, aim + 180, 17);
   return [n2(x), n2(y + 3.6)];
 }
 
@@ -128,17 +136,46 @@ export function chevronPoints(c: Point, f: number): string {
   ]);
 }
 
-/** A damage badge's box and text anchor, above-right of the hoplite on `c`, wider for a range. */
+/** A damage badge's box and text anchor, centred above-right of the hoplite on `c`, resting on its shield
+ * (spec 9.1). A range's text is smaller, so its box stays clear of the spear. */
 export function badgeBox(c: Point, text: string): BadgeBox {
-  const [x, y] = [c[0] + 15, c[1] - 16];
-  const width = 10 + 6.6 * text.length;
+  const [x, y] = [c[0] + 18.5, c[1] - 16];
+  const range = text.length > 1;
+  const width = range ? Math.max(16.6, 2.9 + 5.1 * text.length) : 16.6;
   return {
     x: n2(x - width / 2),
     y: n2(y - 7.5),
     width: n2(width),
     height: 15,
     textX: n2(x),
-    textY: n2(y + 3.8),
+    textY: n2(y + (range ? 3 : 3.8)),
+  };
+}
+
+/** A bonus chip beside the hoplite on `c` (spec 9.1), the same place whatever it faces: breadth's armor
+ * below right, hanging from its inner top corner at (7, 14.5) and growing right; the attack from depth
+ * and the centre below left, from (−7, 14.5), growing left. */
+export function chipBox(c: Point, kind: 'armor' | 'attack', text: string): ChipBox {
+  const width = 13 + 5.2 * text.length;
+  const top = c[1] + 14.5;
+  const x = kind === 'armor' ? c[0] + 7 : c[0] - 7 - width;
+  const [ix, iy] = [x + 5.5, top + 5.5];
+  return {
+    x: n2(x),
+    y: n2(top),
+    width: n2(width),
+    height: 11,
+    textX: n2(x + 10),
+    textY: n2(iy + 3.1),
+    icon: [n2(ix), n2(iy)],
+    triangle:
+      kind === 'attack'
+        ? points([
+            [ix, iy - 3.2],
+            [ix + 2.8, iy + 3.1],
+            [ix - 2.8, iy + 3.1],
+          ])
+        : '',
   };
 }
 

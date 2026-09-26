@@ -55,7 +55,7 @@ interface Step {
 const LENGTH = { move: 250, reveal: 1300, damage: 1500, fallen: 1200 } as const;
 const SCALE: Record<Speed, number> = { normal: 1, fast: 0.5, off: 0 };
 
-const boardOf = ({ pieces, walls }: Board): Board => ({ pieces, walls });
+const boardOf = ({ pieces, walls, supports }: Board): Board => ({ pieces, walls, supports });
 
 /** A queue that plays events on `clock` at the speed `settings` gives when each step starts. */
 export function presenter(
@@ -125,7 +125,7 @@ export function presenter(
         const after = boardOf(event.board);
         revealed = true;
         if (!assigned) skipped.add('assign');
-        const { strikes, removed } = event;
+        const { strikes, hits, removed } = event;
         if (strikes.length === 0) {
           skipped.add('reveal');
           skipped.add('damage');
@@ -135,7 +135,7 @@ export function presenter(
               phase: 'reveal',
               length: LENGTH.reveal,
               then: before,
-              draw: () => ({ board: before, overlay: { kind: 'reveal', strikes } }),
+              draw: () => ({ board: before, overlay: { kind: 'reveal', strikes, hits } }),
             },
             {
               phase: 'damage',
@@ -143,7 +143,7 @@ export function presenter(
               then: before,
               draw: (t, reduced) => ({
                 board: before,
-                overlay: { kind: 'damage', strikes, t, after, reduced },
+                overlay: { kind: 'damage', strikes, hits, t, after, reduced },
               }),
             },
           );
