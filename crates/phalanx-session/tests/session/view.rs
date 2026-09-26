@@ -37,6 +37,21 @@ fn a_view_names_every_piece_and_follows_it() {
 }
 
 #[test]
+fn a_two_tile_step_takes_its_id_two_tiles() {
+    let rules = Ruleset::default();
+    let b = rules.board();
+    let t = |n: &str| b.parse_tile(n).unwrap();
+    let mut s = Session::new(local()).unwrap();
+    s.submit_action(act("c2-d4:N")).unwrap();
+    s.presentation_done().unwrap();
+    s.submit_action(act("g8-f6:S")).unwrap();
+    let v = s.view(Viewer::Both);
+    assert_eq!((v.ids.of(t("d4")), v.ids.of(t("c2"))), (Some(7), None), "Athens' c2");
+    assert_eq!((v.ids.of(t("f6")), v.ids.of(t("g8"))), (Some(14), None), "Sparta's g8");
+    assert_eq!(v.moves, ["1. c2-d4:N", "2. g8-f6:S"]);
+}
+
+#[test]
 fn a_view_forgets_the_fallen_and_keeps_ids_through_undo() {
     let rules = Ruleset::default();
     let t = |n: &str| rules.board().parse_tile(n).unwrap();

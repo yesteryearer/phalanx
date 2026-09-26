@@ -213,6 +213,20 @@ fn a_game_that_cannot_start_leaves_the_current_one() {
 }
 
 #[test]
+fn a_two_tile_step_is_played_and_outlined_by_its_two_tiles() {
+    let mut a = game(None);
+    let out = a.submit_action("c2-d4:N");
+    assert!(
+        out.events[0].starts_with(r#"{"type":"played","side":"A","action":"c2-d4:N","piece":7,"#),
+        "{}",
+        out.events[0]
+    );
+    let view = kinds(&out).iter().position(|&k| k == "view").map(|at| &out.events[at]);
+    let view = view.expect("a view");
+    assert!(view.contains(r#""last":{"from":"c2","to":"d4"}"#), "{view}");
+}
+
+#[test]
 fn a_quiet_action_is_played_revealed_and_viewed() {
     let mut a = game(None);
     // c2 (7) has left its row: b2 and d2 no longer stand side by side, and each lost a flank. On c3, it
