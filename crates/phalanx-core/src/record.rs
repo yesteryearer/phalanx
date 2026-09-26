@@ -5,7 +5,7 @@ use core::fmt;
 
 use crate::action::{Action, ActionError};
 use crate::assignment::Assignment;
-use crate::combat::AssignmentError;
+use crate::combat::{AssignmentError, CombatReport};
 use crate::cursor::Cursor;
 use crate::notation::{ParseError, ParseErrorKind};
 use crate::ruleset::{Ruleset, RulesetError};
@@ -145,13 +145,18 @@ impl Record {
         Ok(Record { rules, labels, position, turns: Vec::new(), state, ended: None })
     }
 
-    /// Plays a turn: `action`, then its combat with each side's `picks`. When a side has a choice to
-    /// make but neither side has picks, the combat stays pending until [`Record::assign`].
+    /// Plays a turn: `action`, then its combat with each side's `picks`, and returns what the combat
+    /// did. When a side has a choice to make but neither side has picks, the combat stays pending until
+    /// [`Record::assign`], and there is no report yet.
     ///
     /// # Errors
     /// `Over` once the game has ended, `Pending` while the last combat waits for its picks, `Action`
     /// for an illegal action and `Assignment` for picks that do not fit. The record is then unchanged.
-    pub fn push(&mut self, action: Action, picks: [Assignment; 2]) -> Result<(), RecordErrorKind> {
+    pub fn push(
+        &mut self,
+        action: Action,
+        picks: [Assignment; 2],
+    ) -> Result<Option<CombatReport>, RecordErrorKind> {
         use RecordErrorKind as K;
         if self.result().is_some() {
             return Err(K::Over);
@@ -163,25 +168,28 @@ impl Record {
         let strikers = self.rules.strikers(&combat);
         let pending = picks.iter().all(|a| a.picks().is_empty())
             && Side::BOTH.into_iter().any(|side| strikers.choosers(side).next().is_some());
-        self.state = if pending {
-            combat
+        let (state, report) = if pending {
+            (combat, None)
         } else {
-            self.rules.resolve_combat(&combat, &picks[0], &picks[1]).map_err(K::Assignment)?.0
+            let (next, report) =
+                self.rules.resolve_combat(&combat, &picks[0], &picks[1]).map_err(K::Assignment)?;
+            (next, Some(report))
         };
+        self.state = state;
         self.turns.push(Turn { action, picks });
-        Ok(())
+        Ok(report)
     }
 
-    /// Completes the pending combat with each side's picks.
+    /// Completes the pending combat with each side's picks, and returns what it did.
     ///
     /// # Errors
     /// `Over` once the game has ended, and `Assignment` for picks that do not fit or when no combat is
     /// pending. The record is then unchanged.
-    pub fn assign(&mut self, picks: [Assignment; 2]) -> Result<(), RecordErrorKind> {
+    pub fn assign(&mut self, picks: [Assignment; 2]) -> Result<CombatReport, RecordErrorKind> {
         if self.result().is_some() {
             return Err(RecordErrorKind::Over);
         }
-        let (state, _) = self
+        let (state, report) = self
             .rules
             .resolve_combat(&self.state, &picks[0], &picks[1])
             .map_err(RecordErrorKind::Assignment)?;
@@ -189,7 +197,7 @@ impl Record {
             turn.picks = picks;
         }
         self.state = state;
-        Ok(())
+        Ok(report)
     }
 
     /// Ends the game by time or resignation (spec 8): results the session decides, not the rules.
@@ -499,7 +507,13 @@ mod tests {
         assert_eq!(Record::parse(&opening()), Ok(a));
 
         let mut b = Record::new(rules.clone(), labels(), Some(rules.parse(Q39).unwrap())).unwrap();
-        b.push(act(&rules, "g5-g6:NW"), picks(&rules, "A: g6>f6", "S: e5>e4")).unwrap();
+        let report =
+            b.push(act(&rules, "g5-g6:NW"), picks(&rules, "A: g6>f6", "S: e5>e4")).unwrap();
+        assert_eq!(
+            report.map(|r| r.removed().to_vec()),
+            Some(vec![tile(&rules, "e5")]),
+            "e5 falls"
+        );
         assert_eq!(b.to_string(), worked_example());
         assert_eq!(
             rules.show(b.state()).to_string(),
@@ -525,7 +539,7 @@ mod tests {
     fn a_game_can_stop_mid_turn() {
         let rules = Ruleset::default();
         let mut r = Record::new(rules.clone(), labels(), Some(rules.parse(Q39).unwrap())).unwrap();
-        r.push(act(&rules, "g5-g6:NW"), no_picks()).unwrap();
+        assert_eq!(r.push(act(&rules, "g5-g6:NW"), no_picks()), Ok(None), "the combat waits");
         assert_eq!(r.state().phase(), Phase::Combat, "both sides owe a choice");
         assert_eq!(r.push(act(&rules, "e8:SW"), no_picks()), Err(RecordErrorKind::Pending));
         // Copied while the picks are secret, the record ends with the bare action.
@@ -534,7 +548,8 @@ mod tests {
         assert_eq!(Record::parse(&pending), Ok(r.clone()));
         // Revealing the picks completes the turn.
         let mut revealed = r.clone();
-        revealed.assign(picks(&rules, "A: g6>f6", "S: e5>e4")).unwrap();
+        let report = revealed.assign(picks(&rules, "A: g6>f6", "S: e5>e4")).unwrap();
+        assert_eq!(report.removed(), [tile(&rules, "e5")]);
         assert_eq!(revealed.to_string(), worked_example());
         // Or Sparta's clock runs out first, and the bare action stays.
         r.finish(Outcome { winner: Some(Side::Athens), reason: Reason::Time }).unwrap();

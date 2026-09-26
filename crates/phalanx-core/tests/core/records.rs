@@ -90,7 +90,9 @@ fn every_reference_game_round_trips_as_a_record() {
     let (mut games, mut pending) = (0, 0);
     let mut plies = recorded(&rules).peekable();
     while let Some((line, ply)) = plies.next() {
-        whole.push(ply.action, ply.picks).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
+        let report =
+            whole.push(ply.action, ply.picks).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
+        assert_eq!(report, Some(ply.report), "line {line}: the record reports the engine's combat");
         if stopped.state().phase() != Phase::Combat && stopped.result().is_none() {
             let owed = ply.picks.iter().any(|a| !a.picks().is_empty());
             stopped
