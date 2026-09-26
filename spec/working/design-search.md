@@ -20,16 +20,16 @@ START A M 1 0-0 AHa1N4* AHb1N4* AHc1N4* AHd1N4* AHe1N4* AHa2N4* AHb2N4* AHc2N4* 
 3. **Profile, then optimise inside `phalanx-core`,** keeping its behaviour identical. Each change is gated by the full suite and benchmarked before and after.
 4. **Draft as text while the owner games:** compile, test and measure only when the owner says.
 
-**Calls I made within those, for the owner to change:**
+**Calls I made within those.** The owner signed off all ten on 2026-09-27. Two changed on a second look, C1 and C6, as written below.
 
 | # | Call | Why |
 |---|---|---|
-| C1 | Every trait call is total: an action or pick a position does not offer leaves the state unchanged. | The approved signatures return a state, not a `Result`, and no public function may panic (spec 11.4). The laws check the legal cases. |
+| C1 | An action or pick a position does not offer gives `None`: `play` and `play_joint` return `Option`. | A search bug, such as applying one node's action to another node's position, cannot then pass unnoticed and quietly corrupt the values, and still no call panics (spec 11.4). It costs nothing at run time. The draft first left the state unchanged; the owner chose `Option` at sign-off. |
 | C2 | The assignment step stays in the tree. Every combat where some striker has two targets is a decision node of its own, a `Joint`: both sides pick blind, each from all its assignments, and every combination of the two sides' picks (2^kA × 2^kS) leads to its own child. A side with no choice there has one option. Only a combat where no striker has two targets resolves inside `play`, because it has nothing to decide. | The owner asked for this (2026-09-26): which of two to kill, or which to wound when the damage is equal, must count, and so must the other side's different possible assignments. Here each counts by its consequences further down the tree, and each side's picks are weighed against every possible pick of the other side. No fixed rule decides it, and no single reply is assumed. The stand-in rule serves only the one-move and uniform players, never the search. The spec skips a combat without choices too (3.7, 9.5). A one-sided pick stays a `Joint` whose other count is 1, so the search can treat it as a plain decision. |
 | C3 | Option bit j picks the target of the side's j-th chooser in tile order: 0 for front-left, 1 for front-right. | These are spec 10.2's assignment bits, packed into a number. Tile order is the core's own. |
 | C4 | Phalanx payoffs are +1, 0 and −1 from Athens' view. | Standard, and what the research recommended. The result scale is still open for the search session, so the adapter keeps it in one place. |
 | C5 | The heuristic leaf value is the antisymmetric part of section 7's score, squashed by softsign: `y / (1 + |y|)` with `y = (score(s, A) − score(s, S)) / 2 / 24`. A finished game gives exactly its payoff. | Section 7's nearest-enemy term is not zero-sum, and a leaf value must be. Softsign needs no transcendental function, so it is exact on every platform. The scale 24 puts a whole piece (20 + 4 health) at ±0.5. Both are ours to tune in the session. |
-| C6 | The stand-in sums each enemy defender's tallied damage, uncapped by its health. | That is the literal "damage tallied as in 3.3", and it matches the simulator's `total`. |
+| C6 | The stand-in counts each enemy defender's tallied damage only up to its remaining health, so overkill counts for nothing. | The stand-in then prefers finishing one piece and wounding another over wasting a hit. The draft first counted overkill, as the simulator did; the owner chose the cap at sign-off: "hopefully a clever one will distribute the attacks intelligently, I guess the search will determine that". The search does: it weighs every combination of both sides' picks. |
 | C7 | If rounding leaves the softmax draw past the last weight, the pick falls back to the last of the top 8, not the first. | That is where the draw lies. The simulator fell back to the first. |
 | C8 | The uniform player draws its moves uniformly and picks its targets by the stand-in rule. A random playout draws both uniformly. | design-m2-m3 A8 gives the uniform player the stand-in picks. A playout's job is to be uniform. |
 | C9 | The arena plays pairs: both games of a pair use the same seeds, with the sides swapped. Its report is the same whatever the number of threads. | That cancels the first-move advantage and makes runs reproducible. |
@@ -57,14 +57,14 @@ pub trait Game {
     type Action: Copy + Eq;
     fn node(&self, s: &Self::State) -> Node;
     fn actions(&self, s: &Self::State, out: &mut Vec<Self::Action>);
-    fn play(&self, s: &Self::State, a: Self::Action) -> Self::State;
-    fn play_joint(&self, s: &Self::State, picks: [u32; 2]) -> Self::State;
+    fn play(&self, s: &Self::State, a: Self::Action) -> Option<Self::State>;
+    fn play_joint(&self, s: &Self::State, picks: [u32; 2]) -> Option<Self::State>;
 }
 ```
 
 **The contract** is documented on the trait and checked for every game:
 - `actions` clears `out` and fills it with the position's actions, distinct and in a fixed order. It lists at least one at a `Move` and none anywhere else.
-- `play` gives the position after one of those actions. `play_joint` gives it after a pick below each count at a `Joint`. Anything else leaves the state unchanged (C1).
+- `play` gives the position after one of those actions. `play_joint` gives it after a pick below each count at a `Joint`. Anything else gives `None` (C1).
 - Every sequence of plays reaches `Over`. The toys end by construction, and Phalanx within its round limit (spec 3.10).
 - A game is a value the search borrows, so the search can run on several threads. `Game` needs nothing more than `&self`.
 
@@ -79,14 +79,14 @@ pub trait Game {
 ### 1.3 The uniform playout (`playout.rs`)
 
 ```rust
-pub fn playout<G: Game>(game: &G, s: &G::State, rng: &mut SplitMix64, actions: &mut Vec<G::Action>) -> f32
+pub fn playout<G: Game>(game: &G, s: &G::State, rng: &mut SplitMix64, actions: &mut Vec<G::Action>) -> Option<f32>
 ```
 
 It plays until `Over` and returns the first player's payoff:
 - at a `Move`, `actions`, then `below(len)`;
 - at a `Joint([n0, n1])`, `below(n0)` for the first player, then `below(n1)` for the second.
 
-Every choice draws one number, even with a single option, so the stream never depends on how many choices were forced. The caller keeps `actions`, so once it has grown, a playout allocates nothing.
+Every choice draws one number, even with a single option, so the stream never depends on how many choices were forced. The caller keeps `actions`, so once it has grown, a playout allocates nothing. It gives `None` only for a game that breaks the contract: no actions at a move, or a refused play.
 
 ### 1.4 Toy games (`toys/`)
 
@@ -107,7 +107,7 @@ pub enum Spot {
 ```
 
 - The state is a spot index and the action a child index.
-- An index outside the table is `Over(0.0)`, which keeps the calls total.
+- An index outside the table is `Over(0.0)`, so `node` answers for every state. `play` and `play_joint` give `None` for anything the spot does not offer.
 
 Each named toy follows, with its value and best play. Every payoff is an exact binary fraction, so every check is exact.
 
@@ -138,7 +138,7 @@ The public view is the core `State` (design-m2-m3 U5). Pending picks live in the
 `stand_in(rules, s, side) -> Assignment` works on a position with its combat pending. It returns no picks in any other phase, or when the side has no choosers.
 1. Put the side's choosers in its own order: tile order for Athens, and for Sparta the tile order after the half turn, which is descending tile index.
 2. Try every mask of k bits. Bit `k − 1 − i` sends the i-th chooser in own order front-left (0) or front-right (1). So mask 0 sends every chooser front-left, and the first chooser is the most significant bit.
-3. Score each mask by resolving the combat with the other side's choosers all sent front-left. The other side's picks cannot change the damage this side deals: only this side strikes its enemies. The score is (enemy pieces removed, the sum of the hits on enemy pieces), compared lexicographically (C6).
+3. Score each mask by resolving the combat with the other side's choosers all sent front-left. The other side's picks cannot change the damage this side deals: only this side strikes its enemies. The score is (enemy pieces removed, the sum of the hits on enemy pieces, each capped at that piece's health), compared lexicographically (C6).
 4. Keep the first mask with the highest score, which is the smallest mask among equals.
 
 Its cost is 2^k resolves, where k is usually 0 to 2.
@@ -187,8 +187,8 @@ v += 8·centre;  v += 4·Δadjacent;  v += 1·(theirs' centre distance − mine'
 
 | Phase | `node` | Calls |
 |---|---|---|
-| M | `Move(side to act)` | `actions` lists `legal_actions` in index order. `play` applies the action. Unless some striker then has two options, it also resolves the combat with no picks, so the position reached awaits the next action or is over. |
-| C | `Joint([2^kA, 2^kS])` | The assignment step, as a decision in the tree (C2). Here kX is side X's chooser count. `play_joint` turns each side's option into picks (C3) and resolves, so each of the 2^kA × 2^kS combinations of both sides' picks reaches its own position. |
+| M | `Move(side to act)` | `actions` lists `legal_actions` in index order. `play` applies the action, or gives `None` for an illegal one. Unless some striker then has two options, it also resolves the combat with no picks, so the position reached awaits the next action or is over. |
+| C | `Joint([2^kA, 2^kS])` | The assignment step, as a decision in the tree (C2). Here kX is side X's chooser count. `play_joint` turns each side's option into picks (C3) and resolves, so each of the 2^kA × 2^kS combinations of both sides' picks reaches its own position. An option of 2^k or more, or any phase but C, gives `None`. |
 | E | `Over(+1 / −1 / 0)` | The payoff is from Athens' view (C4). |
 
 A phase-C position whose strikers all have one option is `Joint([1, 1])`, and `play_joint([0, 0])` resolves it. `play` never produces one, but a caller may pass one in.
@@ -284,7 +284,7 @@ Heavy jobs run under `nice -n 19`, at most two at a time, and only when the owne
 |---|---|---|
 | A0 | The two crates exist | Workspace members, lints, crate docs, `libm` in `phalanx-ai`, CI and the gate (section 6). A doc-test per crate. |
 | A1 | SplitMix64 | Seed 0 → 16294208416658607535, 7960286522194355700, 487617019471545679. Seed 1234567 → 6457827717110365317, 3203168211198807973, 9817491932198370423. Seed 12345 `next_f64` → 0.1330796686614273. Seed 0 `below(6)` ×3 → 5, 2, 0, and `below(221)` ×3 → 195, 95, 5. `below(1)` is always 0, and `below(0)` is 0. `from_state(r.state())` continues r's stream exactly. |
-| A2 | Stand-in picks | See the four fixtures below the table. Properties on random phase-C states: the picks always pass `validate_assignment`, and the half turn with the sides swapped maps each side's picks onto the other's. |
+| A2 | Stand-in picks | See the five fixtures below the table. Properties on random phase-C states: the picks always pass `validate_assignment`, and the half turn with the sides swapped maps each side's picks onto the other's. |
 | A3 | Evaluation | See the fixtures below the table. |
 | A4 | Ordering | The comparator sorts by score, highest first, then by perspective index. Property: at T = 0, `choose(flip(s)) == flip(choose(s))`, where flip is the half turn with the sides swapped. Flip moves the turn on by one to swap the side to act, so it is tested on turns up to 118, where both turns end their games alike. At 119 the flipped game would meet the round limit a turn early. |
 | A5 | Softmax over the top 8 | Scores [3, 1.5, 0] at T = 1.5, with weights 1, 0.36787944117144233 and 0.1353352832366127: u = 0.5 → 0, 0.7 → 1, 0.95 → 2. Ten equal scores with u = 0.999 → 7. T = 0 → 0, with no draw. |
@@ -304,6 +304,11 @@ Heavy jobs run under `nice -n 19`, at most two at a time, and only when the owne
    - So "both spread" (e7>e6, d7>c6) and "both on d6" tie at 2 damage, and each mixed choice does 1.
    - In Sparta's own order, e7 (the higher tile) is most significant. The smaller mask sends e7 front-left and d7 front-right. Tile order would have chosen "both on d6".
    - Athens' d6 does 0 to either wall member, d7 or e7 (front armor 2), so it takes front-left.
+5. **Overkill counts for nothing (C6).** `A C 9 0-0 AHc2N4 AHc3N4 AHd3N4 SHc4S4 SHd4N1 SHe4SE4` gives `A: c3>d4 d3>e4`.
+   - c2 supports both c3 and d3, so each strikes at 3 half-points.
+   - c3 can take c4's front for 0 (armor 1) or d4's rear for 2. d3 can take d4's rear for 2 or e4's side for 1.
+   - d4 has 1 health left: either rear strike kills it, and both together tally 4.
+   - Capped, "c3 at d4, d3 at e4" scores 1 kill and 2 damage (1 + 1), against 1 kill and 1 damage for "both at d4". Uncapped, "both at d4" would have won, 4 against 3.
 
 **A3 fixtures** (integers as (mine, theirs), then the f64 score):
 1. **`START`, Athens:**
@@ -331,7 +336,7 @@ Heavy jobs run under `nice -n 19`, at most two at a time, and only when the owne
 
 | # | Behaviour | Red test (exact) |
 |---|---|---|
-| B1 | The trait and the toys | For every toy, each spot's node, actions and children follow the tables in 1.4. Every out-of-range action, pick and state leaves the state unchanged, or is `Over(0.0)`. An exact negamax over `Move` spots gives `MINIMAX` 0.25 by B, and Nim with `take = 3` −1 exactly when `stones % 4 == 0` (stones 0 to 12, either player to move), winning by taking `stones % 4`. The documented mixes are equilibria: each pure reply pays exactly the value. `MOVE_THEN_JOINT`'s value is 0 by R, from the joint values −½, −¼ and 0. |
+| B1 | The trait and the toys | For every toy, each spot's node, actions and children follow the tables in 1.4. Every action or pick a spot does not offer gives `None`, and a state outside the table is `Over(0.0)`. An exact negamax over `Move` spots gives `MINIMAX` 0.25 by B, and Nim with `take = 3` −1 exactly when `stones % 4 == 0` (stones 0 to 12, either player to move), winning by taking `stones % 4`. The documented mixes are equilibria: each pure reply pays exactly the value. `MOVE_THEN_JOINT`'s value is 0 by R, from the joint values −½, −¼ and 0. |
 | B2 | The uniform playout | See the list below the table. |
 | B3 | Phalanx as a game | See the fixtures below the table. Properties on random positions: the adapter's calls equal the core's own; `actions` are strictly increasing in index; each `Joint` count is 2^k; and at every joint position, each of the 2^kA × 2^kS combinations of both sides' picks, tried exhaustively, equals `resolve_combat` with the matching assignments. |
 | B4 | The heuristic value | `START` → **0.0** exactly. `Q39` → **−0.50155765** as f32: (−25.4 − 22.9)/2 = −24.15, over 24 is −1.00625, then softsign. The concave pair → **0.6287703**. The three finished games of A3 → 1.0, 1.0 and 0.0. Property: flipping a position negates its value exactly. |
@@ -340,7 +345,7 @@ Heavy jobs run under `nice -n 19`, at most two at a time, and only when the owne
 | B7 | Benchmarks | 3.4, run once as a smoke test in CI and recorded in BENCHMARKS.md. |
 | B8… | Profiling and core optimisation | Section 4. Each slice brings its before and after numbers. The digest of 1,000 games stays pinned. |
 
-**B2 playouts,** each with its trace of draws:
+**B2 playouts,** each `Some` of the payoff, with its trace of draws:
 - `MINIMAX`: seed 0 → −0.25 (C, then −¼); seed 1 → 0.5; seed 3 → −1.0.
 - `PENNIES`: seed 0 → −1.0 (picks 1, 0); seed 1 → 1.0 (1, 1); seed 3 → −1.0 (0, 1).
 - `BIASED_RPS`: seed 0 → 0.5 (S against P); seed 1 → −0.5 (P against S); seed 3 → 1.0 (R against S).
@@ -363,7 +368,7 @@ Heavy jobs run under `nice -n 19`, at most two at a time, and only when the owne
   - `[1, 0]` is A: g6>g7 with S: e5>e4, giving `S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N3 AHg6NW4 SHe5S1 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3`: only e4 takes 1, since g7's front stops g6.
   - `[1, 1]` is A: g6>g7 with S: e5>d4, giving `S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHe5S1 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3`: neither takes damage.
   - In every combination, e5 takes 1 from d4 and e4.
-  - `[2, 0]` leaves the state unchanged.
+  - `[2, 0]` gives `None`.
 - **`Q39` + `g5-g6:SW`** → `Joint([1, 2])`, a pick for Sparta alone.
 - **`S C 8 0-0 AHc6NW4 AHd6N4 AHe6NE4 SHd7S4 SHe7S4 SHe8S4`** → `Joint([2, 4])`. Sparta's bit 0 is d7 and bit 1 is e7.
   - `[0, 1]` is S: d7>c6 e7>e6, giving `A M 9 0-0 AHc6NW3 AHd6N4 AHe6NE3 SHd7S4 SHe7S4 SHe8S4`.

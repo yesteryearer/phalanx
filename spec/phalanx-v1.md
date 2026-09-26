@@ -560,15 +560,15 @@ The owner writes the search itself with Claude: selection, expansion, backup, an
       type Action: Copy + Eq;
       fn node(&self, s: &Self::State) -> Node;
       fn actions(&self, s: &Self::State, out: &mut Vec<Self::Action>);
-      fn play(&self, s: &Self::State, a: Self::Action) -> Self::State;
-      fn play_joint(&self, s: &Self::State, picks: [u32; 2]) -> Self::State;
+      fn play(&self, s: &Self::State, a: Self::Action) -> Option<Self::State>;
+      fn play_joint(&self, s: &Self::State, picks: [u32; 2]) -> Option<Self::State>;
   }
   ```
 
   - `Move(p)`: player p picks one of the position's actions.
   - `Joint(counts)`: both players pick at the same moment, neither seeing the other's pick, each an option below its count. A player with nothing to choose has one option.
   - `Over(payoff)`: the game is over. The payoff is the first player's, and the second's is its negation.
-  - Every call is total: an action or pick the position does not offer leaves the state unchanged.
+  - An action or pick the position does not offer gives `None`. No call can crash, and a search that passes the wrong position's action cannot go on unnoticed (the owner's call, 2026-09-27).
 - **Phalanx as a game** (`phalanx-ai`), with Athens as the first player:
   - A position awaiting an action is a `Move`. Its actions are the legal actions in index order (6.3).
   - **The assignment step is a decision in the search.** When some striker of either side has two targets after an action, that position is a `Joint`. Each side's option is a number whose bit j picks the target of its j-th two-option striker in tile order: 0 for front-left and 1 for front-right, as the assignment bits of 10.2. A side with k such strikers has 2^k options, and a side with none has one. Every combination of both sides' picks, 2^kA × 2^kS in all, reaches its own position. Since neither side sees the other's picks, the search weighs each side's picks against every possible pick of the other side, rather than assuming one reply.
@@ -614,7 +614,7 @@ The owner writes the search itself with Claude: selection, expansion, backup, an
 
   The simulator's "aggressive" profile uses 0.6 as that last weight. The measured alternative is 0, "cautious". Both beat a random mover in 200 of 200 games. These terms and weights were tuned under v1.3's rules; milestone 3's 195-of-200 criterion re-checks them under v2.
 - **Assignment (stand-in rule):**
-  - choose the targets that kill the most enemy pieces, then deal the most total damage, each defender's damage tallied as in 3.3;
+  - choose the targets that kill the most enemy pieces, then deal the most total damage, each defender's damage tallied as in 3.3 and counted only up to its remaining health, so that overkill counts for nothing (the owner's call, 2026-09-27);
   - on a tie, prefer front-left targets, comparing strikers in the acting side's own canonical order: the perspective of 10.1, rotated 180° for Sparta. This keeps the computer's behaviour mirror-symmetric between the sides.
 - **Determinism:**
   - the same seed gives the same choices on every platform;
@@ -1134,6 +1134,7 @@ The owner chose the reach (the seven tiles, over only the three ahead or only th
 4. **Speed** (6.7, 11.5). The core is profiled and optimised where the profile points, with its behaviour unchanged and before and after numbers recorded.
 5. **The player interface** (6.6) takes the core `State` as its public view and returns `Option<Action>`, as design-m2-m3 approved.
 6. **Coverage** (11.3) covers the two new crates, and 11.2 gains the search plumbing's suite.
+7. **Sign-off** (2026-09-27): the owner signed off every call in the design document's table. Two changed on a second look. A move or pick the position does not offer gives `None`, rather than the position unchanged (6.7). The stand-in counts each defender's damage only up to its remaining health (7). On the second, the owner added that a clever player should distribute its attacks intelligently, and that the search will determine that: it weighs every combination of both sides' picks.
 
 The owner decided the order, the crate and interface, the optimisation of the core, and that both sides' assignments count in the search. I made the calls listed in the design document's table, such as total calls, the option bits and the arena's pairs.
 
