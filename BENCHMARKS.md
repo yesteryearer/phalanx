@@ -2,7 +2,22 @@
 
 The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`.
 
-## 2026-09-26, commit 2068957
+## Rules v2: 2026-09-26, commit 7e0c93c
+
+- **Machine, build and command:** as for rules v1, below. Other applications were open (a load average of 3 when the run began). The random games start from v2's start, eleven a side.
+
+| Benchmark | Median | 95% interval |
+|---|---|---|
+| Random play, 10,000 plies | 20.36 ms, **491,200 plies per second** | 20.05–20.83 ms |
+| Legal actions at the start (103 actions) | 456 ns | 454–459 ns |
+| Apply `g5-g6:NW` | 19.4 ns | 19.4–19.5 ns |
+| Preview `g5-g6:NW` | 832 ns | 822–851 ns |
+| Resolve the worked example | 562 ns | 558–566 ns |
+| Print and parse a position | 874 ns | 873–876 ns |
+
+Throughput is twice the target; a random ply takes about 2.0 µs. The commit before, e89da54, measured straight before under the same load, gave 283,900 plies per second (35.22 ms) and 1.20 µs for the start's legal actions: legal actions then checked a step's destination once for each of its four facings, by searching both armies. Commit 7e0c93c checks each direction once, against a bitset of occupied tiles. Preview and resolve do more work than under v1: each strike counts its striker's supporters, and each struck hoplite is tallied.
+
+## Rules v1: 2026-09-26, commit 2068957
 
 - **Machine:** Apple M2, macOS 26.5.2.
 - **Build:** Rust 1.98.1, release profile. Criterion 0.8 ran without rayon, on one thread.
