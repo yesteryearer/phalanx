@@ -2,6 +2,21 @@
 
 The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`.
 
+## The two-tile first step: 2026-09-26, commit f9e9949
+
+- **Machine, build and command:** as for rules v1, below. The machine was busy, with load averages of 5.6 to 7.0 when the run began, so these numbers are a floor. The random games start from the standard start, where every hoplite may take a two-tile step until it first steps.
+
+| Benchmark | Median | 95% interval |
+|---|---|---|
+| Random play, 10,000 plies | 26.68 ms, **374,800 plies per second** | 26.59–26.79 ms |
+| Legal actions at the start (221 actions) | 1.38 µs | 1.37–1.38 µs |
+| Apply `g5-g6:NW` | 19.8 ns | 19.8–19.9 ns |
+| Preview `g5-g6:NW` | 817 ns | 809–825 ns |
+| Resolve the worked example | 525 ns | 520–532 ns |
+| Print and parse a position | 895 ns | 891–900 ns |
+
+Throughput is 1.5 times the target; a random ply takes about 2.7 µs. The start's legal actions take three times as long as under rules v2, for a little over twice the actions: each hoplite that has not stepped also looks through its 31 two-tile steps, checking the tile two away and the tile between. Random play is 24% slower than under rules v2, with twice the load on the machine. Both the longer action lists early in a game, while most hoplites have not stepped, and the load contribute, and this run cannot separate them. The other calls are within the noise of a loaded machine.
+
 ## Rules v2: 2026-09-26, commit 7e0c93c
 
 - **Machine, build and command:** as for rules v1, below. Other applications were open (a load average of 3 when the run began). The random games start from v2's start, eleven a side.

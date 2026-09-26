@@ -2,6 +2,8 @@
 
 This is the rules-engine design review, adopted with the implementation plan the owner approved on 2026-09-25. The spec (`spec/phalanx-v1.md`) remains the source of truth. This document holds the detailed layout, the test-first slices, and the exact fixtures.
 
+**Update for spec v2.2 (2026-09-26):** a piece that has not yet stepped may take a two-tile step (spec 3.6), and PPN marks it with a star. Action indices are now `tile × 114 + slot × 6 + facing`, with slots 7 to 18 for the two-tile steps' bearings, so the index fixtures below, at 42 per tile, are v1's; the engine's own tests hold the current values.
+
 Every fixture was checked against the simulator's rules code (`spec/explorations/q20-sim`) under v1 rules. The reference-data numbers come from a real dry run of the generator.
 
 ## 0. Facts checked before planning
