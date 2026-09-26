@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // The app (design-m2-m3 section 4.1): Home, or the game, switched by one ref with no router. A `?ppn=`
-// address starts a local test game from that position at once (spec 9.2).
+// address starts a local test game from that position at once (spec 9.2), and `?perf=1` puts each call to
+// the authority on the performance timeline as `authority:<type>`, for `npm run perf` (spec 11.5).
 import { ref } from 'vue';
 
-import { connect } from './authority/client';
+import { type Timer, connect } from './authority/client';
 import { isoDate } from './game/format';
 import { useGame } from './game/useGame';
 import GameScreen from './screens/GameScreen.vue';
@@ -18,13 +19,23 @@ document.documentElement.style.setProperty(
   String({ normal: 1, fast: 0.5, off: 0 }[settings.speed]),
 );
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const address = new URLSearchParams(location.search);
+const timer: Timer | undefined =
+  address.get('perf') === '1'
+    ? {
+        now: () => performance.now(),
+        measure: (name, start, end) => {
+          performance.measure(name, { start, end });
+        },
+      }
+    : undefined;
 
 const game = useGame({
   connect: (onEvent, onFailure) => {
     const worker = new Worker(new URL('./authority/worker.ts', import.meta.url), {
       type: 'module',
     });
-    return connect(worker, onEvent, onFailure);
+    return connect(worker, onEvent, onFailure, timer);
   },
   clock: {
     now: () => performance.now(),
@@ -39,7 +50,7 @@ const game = useGame({
   today: () => isoDate(new Date()),
 });
 
-const position = new URLSearchParams(location.search).get('ppn') ?? undefined;
+const position = address.get('ppn') ?? undefined;
 const screen = ref<'home' | 'game'>('home');
 
 function play(): void {

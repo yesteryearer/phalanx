@@ -28,6 +28,13 @@ export class AuthorityRefusal extends Error {
   }
 }
 
+/** A clock, and where to record how long each call took from its sending to its reply: the browser's
+ * performance timeline under `?perf=1` (spec 11.5). */
+export interface Timer {
+  now(): number;
+  measure(name: string, start: number, end: number): void;
+}
+
 export interface Client {
   /** Sends a call. It resolves with the reply's value, or rejects with the authority's refusal. */
   call<C extends Call>(call: C): Promise<Replies[C['type']]>;
@@ -35,15 +42,22 @@ export interface Client {
   readonly failed: boolean;
 }
 
-/** A client talking through `port`, which gives each event to `onEvent` and says once if it fails. */
+/** A client talking through `port`, which gives each event to `onEvent` and says once if it fails. With
+ * a `timer`, each call's round trip is measured as `authority:<type>`. */
 export function connect(
   port: Port,
   onEvent: (event: AuthorityEvent) => void,
   onFailure: () => void,
+  timer?: Timer,
 ): Client {
   const waiting = new Map<
     number,
-    { settle: (value: unknown) => void; refuse: (e: Error) => void }
+    {
+      type: Call['type'];
+      start: number;
+      settle: (value: unknown) => void;
+      refuse: (e: Error) => void;
+    }
   >();
   let next = 0;
   let failed = false;
@@ -54,9 +68,11 @@ export function connect(
       return;
     }
     const call = waiting.get(data.re);
+    if (!call) return;
     waiting.delete(data.re);
-    if ('err' in data) call?.refuse(new AuthorityRefusal(data.err.code, data.err.message));
-    else call?.settle(data.ok);
+    timer?.measure(`authority:${call.type}`, call.start, timer.now());
+    if ('err' in data) call.refuse(new AuthorityRefusal(data.err.code, data.err.message));
+    else call.settle(data.ok);
   };
   port.onerror = () => {
     if (failed) return;
@@ -73,7 +89,13 @@ export function connect(
       if (failed) return Promise.reject(stopped());
       const id = next++;
       return new Promise<Replies[C['type']]>((settle, refuse) => {
-        waiting.set(id, { settle: settle as (value: unknown) => void, refuse });
+        const start = timer?.now() ?? 0;
+        waiting.set(id, {
+          type: call.type,
+          start,
+          settle: settle as (value: unknown) => void,
+          refuse,
+        });
         port.postMessage({ ...call, id });
       });
     },

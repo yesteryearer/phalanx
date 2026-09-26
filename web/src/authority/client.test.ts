@@ -83,6 +83,30 @@ describe('the authority client (W8)', () => {
     expect(events).toEqual([played, OVER]);
   });
 
+  it('times each round trip, when asked, from the call to its reply (spec 11.5)', async () => {
+    const port = fakePort();
+    let now = 10;
+    const measured: [string, number, number][] = [];
+    const timer = {
+      now: () => now,
+      measure: (name: string, start: number, end: number) => measured.push([name, start, end]),
+    };
+    const client = connect(port, ignore, ignore, timer);
+    const actions = client.call({ type: 'legalActions' });
+    now = 12;
+    const undo = client.call({ type: 'undo' });
+    now = 15;
+    port.deliver({ re: 1, err: { code: 'nothing-to-undo', message: 'there is none' } });
+    now = 16.5;
+    port.deliver({ re: 0, ok: [] });
+    port.deliver({ re: 7, ok: null });
+    await Promise.allSettled([actions, undo]);
+    expect(measured).toEqual([
+      ['authority:undo', 12, 15],
+      ['authority:legalActions', 10, 16.5],
+    ]);
+  });
+
   it('fails every waiting call when the worker fails, and every call after', async () => {
     const port = fakePort();
     let failures = 0;
