@@ -1,24 +1,13 @@
-//! Combat (spec 3.3, 3.7): who strikes whom, where each strike lands, and how hard.
+//! Combat (spec 3.3, 3.7): who strikes whom, where each strike lands and how hard, and what each
+//! defender takes.
 
 use crate::assignment::Assignment;
 use crate::board::{Board, Tile};
-use crate::hex::{Group, Slot};
+use crate::hex::Group;
 use crate::list::List;
 use crate::ruleset::Ruleset;
-use crate::state::{MAX_PIECES, Outcome, Phase, Piece, Side, State};
+use crate::state::{MAX_PIECES, Outcome, Phase, Side, State};
 use crate::symmetry::{Sym, Symmetric};
-
-/// The damage of one strike (spec 3.3): attack plus any wall bonus, minus the armor that counts for
-/// the group struck. Only the front can stop a strike completely; sides and rear always take 1.
-pub(crate) fn damage(attack: u8, wall: u8, armor: u8, group: Group) -> u8 {
-    let (armor, floor) = match group {
-        Group::Front => (i16::from(armor) + 1, 0),
-        Group::Side => (i16::from(armor), 1),
-        Group::Rear => (i16::from(armor.saturating_sub(1)), 1),
-    };
-    let raw = i16::from(attack) + i16::from(wall) - armor;
-    u8::try_from(raw.max(floor)).unwrap_or(u8::MAX)
-}
 
 /// All the strikes on one defender in a combat, tallied (spec 3.3).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -35,7 +24,6 @@ pub struct Hit {
 
 /// Tallies the strikes on `defender`, each a group struck and an attack in half-points (spec 3.3):
 /// `armor` is the defender's own and `breadth` its front armor from walls. `None` without strikes.
-#[cfg_attr(not(test), expect(dead_code, reason = "wired in by the combat switch"))]
 fn tally(
     defender: Tile,
     strikes: impl IntoIterator<Item = (Group, u8)>,
@@ -108,7 +96,7 @@ impl Strikers {
     }
 }
 
-/// One strike: who hits whom, where it lands, and the damage.
+/// One strike: who hits whom, where it lands, and how hard.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Strike {
     /// The striker's tile.
@@ -117,8 +105,8 @@ pub struct Strike {
     pub defender: Tile,
     /// Where it lands on the target.
     pub group: Group,
-    /// The damage it does.
-    pub damage: u8,
+    /// The striker's attack, in half-points: its attack plus its depth (spec 3.3).
+    pub attack: u8,
 }
 
 impl Symmetric for Options {
@@ -161,12 +149,18 @@ impl Symmetric for Strikers {
 
 impl Symmetric for Strike {
     fn map(&self, g: Sym, board: &Board) -> Strike {
-        // Where a strike lands and how hard depend only on how the two pieces stand to each other.
+        // Where a strike lands and how hard depend only on how the pieces stand to each other.
         Strike {
             attacker: self.attacker.map(g, board),
             defender: self.defender.map(g, board),
             ..*self
         }
+    }
+}
+
+impl Symmetric for Hit {
+    fn map(&self, g: Sym, board: &Board) -> Hit {
+        Hit { defender: self.defender.map(g, board), ..*self }
     }
 }
 
@@ -194,8 +188,8 @@ impl Ruleset {
     }
 
     /// The strike from the piece on `attacker` at the piece on `defender`, judged on `s`'s board:
-    /// where it lands on the defender, and its damage with any wall bonus. `None` unless they are
-    /// enemies and the defender stands in one of the attacker's front tiles.
+    /// where it lands on the defender, and the attacker's attack with its depth. `None` unless they
+    /// are enemies and the defender stands in one of the attacker's front tiles.
     pub fn strike(&self, s: &State, attacker: Tile, defender: Tile) -> Option<Strike> {
         let board = self.board();
         let (side, a) = s.piece_at(attacker)?;
@@ -209,26 +203,23 @@ impl Ruleset {
             .into_iter()
             .find(|&k| board.neighbour(attacker, k) == Some(defender))?;
         let group = d.facing.slot_of(dir.opposite()).group();
-        let stats = self.params().hoplite;
-        let wall = if self.in_wall(s, side, a) { self.params().wall_bonus } else { 0 };
-        Some(Strike {
-            attacker,
-            defender,
-            group,
-            damage: damage(stats.attack, wall, stats.armor, group),
-        })
+        let p = self.params();
+        let attack = 2 * p.hoplite.attack + self.supporter_count(s, side, a) * p.depth;
+        Some(Strike { attacker, defender, group, attack })
     }
 
-    /// Whether the piece stands in a wall: a friend on a side tile with the same facing.
-    fn in_wall(&self, s: &State, side: Side, p: Piece) -> bool {
-        [Slot::Left, Slot::Right].into_iter().any(|slot| self.partner(s, side, p, slot).is_some())
-    }
-
-    /// The tile on the piece's `slot` side, if a friend facing the same way stands there.
-    fn partner(&self, s: &State, side: Side, p: Piece, slot: Slot) -> Option<Tile> {
-        let tile = self.board().neighbour(p.tile, p.facing.dir_of(slot))?;
-        let (other_side, other) = s.piece_at(tile)?;
-        (other_side == side && other.facing == p.facing).then_some(tile)
+    /// The hit that `strikes`, all on the piece on `defender`, make on `s`'s board (spec 3.3), with
+    /// the defender's armor and its breadth there. `None` without strikes or a defender.
+    pub(crate) fn hit(
+        &self,
+        s: &State,
+        defender: Tile,
+        strikes: impl IntoIterator<Item = Strike>,
+    ) -> Option<Hit> {
+        let (side, d) = s.piece_at(defender)?;
+        let p = self.params();
+        let breadth = self.partnered_flanks(s, side, d) * p.breadth;
+        tally(defender, strikes.into_iter().map(|x| (x.group, x.attack)), p.hoplite.armor, breadth)
     }
 }
 
@@ -266,10 +257,12 @@ pub enum AssignmentError {
     },
 }
 
-/// What a combat did: every strike, the pieces removed, and what happened at the end of the turn.
+/// What a combat did: every strike, every hit, the pieces removed, and what happened at the end of
+/// the turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CombatReport {
     strikes: List<Strike, { 2 * MAX_PIECES }>,
+    hits: List<Hit, { 2 * MAX_PIECES }>,
     removed: List<Tile, { 2 * MAX_PIECES }>,
     scored: Option<Side>,
     outcome: Option<Outcome>,
@@ -279,6 +272,11 @@ impl CombatReport {
     /// Every strike, in attacker tile order.
     pub fn strikes(&self) -> &[Strike] {
         self.strikes.as_slice()
+    }
+
+    /// Every struck piece's hit, in defender tile order.
+    pub fn hits(&self) -> &[Hit] {
+        self.hits.as_slice()
     }
 
     /// The tiles of the pieces removed, in tile order.
@@ -304,6 +302,10 @@ impl Symmetric for CombatReport {
             *st = st.map(g, board);
         }
         report.strikes.as_mut_slice().sort_unstable_by_key(|st: &Strike| st.attacker);
+        for h in report.hits.as_mut_slice() {
+            *h = h.map(g, board);
+        }
+        report.hits.as_mut_slice().sort_unstable_by_key(|h: &Hit| h.defender);
         for t in report.removed.as_mut_slice() {
             *t = t.map(g, board);
         }
@@ -314,8 +316,8 @@ impl Symmetric for CombatReport {
 
 impl Ruleset {
     /// Resolves the pending combat (spec 3.7, 3.5 steps 3–6): each side's picks for its two-option
-    /// strikers, then every strike judged on the board before any damage, all damage at once, the
-    /// removal of pieces left at 0, and the end of the turn.
+    /// strikers, then every strike and every defender's hit judged on the board before any damage,
+    /// all damage at once, the removal of pieces left at 0, and the end of the turn.
     ///
     /// # Errors
     /// Why an assignment does not fit this combat, Athens' checked first.
@@ -333,7 +335,6 @@ impl Ruleset {
         for (side, assignment) in Side::BOTH.into_iter().zip(picks) {
             check(&attackers, side, assignment)?;
         }
-        let mut next = *s;
         let mut strikes = List::new();
         for st in attackers.as_slice() {
             let target = match st.options {
@@ -341,11 +342,25 @@ impl Ruleset {
                 Options::Two { .. } => picks[st.side.index()].target_of(st.tile),
             };
             // Judged on `s`, so every strike sees the board as it was before any damage.
-            let Some(strike) = target.and_then(|t| self.strike(s, st.tile, t)) else { continue };
-            let _ = strikes.push(strike);
-            let army = next.armies[st.side.other().index()].as_mut_slice();
-            if let Ok(i) = army.binary_search_by_key(&strike.defender, |p| p.tile) {
-                army[i].health = army[i].health.saturating_sub(strike.damage);
+            if let Some(strike) = target.and_then(|t| self.strike(s, st.tile, t)) {
+                let _ = strikes.push(strike);
+            }
+        }
+        let mut by_defender = strikes;
+        by_defender.as_mut_slice().sort_unstable_by_key(|x: &Strike| x.defender);
+        let mut next = *s;
+        let mut hits = List::new();
+        for run in by_defender.as_slice().chunk_by(|a, b| a.defender == b.defender) {
+            let Some(hit) = run.first().and_then(|x| self.hit(s, x.defender, run.iter().copied()))
+            else {
+                continue;
+            };
+            let _ = hits.push(hit);
+            for army in &mut next.armies {
+                if let Ok(i) = army.as_slice().binary_search_by_key(&hit.defender, |p| p.tile) {
+                    let piece = &mut army.as_mut_slice()[i];
+                    piece.health = piece.health.saturating_sub(hit.damage);
+                }
             }
         }
         let mut removed = List::new();
@@ -357,7 +372,7 @@ impl Ruleset {
         }
         removed.as_mut_slice().sort_unstable();
         let (next, scored) = crate::turn::finish(self, next);
-        Ok((next, CombatReport { strikes, removed, scored, outcome: next.outcome() }))
+        Ok((next, CombatReport { strikes, hits, removed, scored, outcome: next.outcome() }))
     }
 }
 
@@ -419,40 +434,30 @@ mod strike_tests {
         s.pieces(Side::Sparta)
             .iter()
             .filter_map(|p| rules.strike(&s, p.tile, e5))
-            .map(|st| (b.name(st.attacker).to_string(), st.group, st.damage))
+            .map(|st| (b.name(st.attacker).to_string(), st.group, st.attack))
             .collect()
     }
 
     #[test]
-    fn where_strikes_land_and_what_they_do() {
+    fn where_strikes_land() {
         use Group::{Front, Rear, Side as S};
-        assert_eq!(on_e5("SHf5NW4"), [("f5".into(), S, 1)]);
+        // Attack 1, in half-points.
+        assert_eq!(on_e5("SHf5NW4"), [("f5".into(), S, 2)]);
         assert_eq!(on_e5("SHe4N4"), [("e4".into(), Rear, 2)]);
         assert_eq!(on_e5("SHd4NE4"), [("d4".into(), Rear, 2)]);
-        assert_eq!(on_e5("SHd5SE4"), [("d5".into(), S, 1)]);
-        assert_eq!(on_e5("SHe6S4"), [("e6".into(), Front, 0)]);
-        assert_eq!(on_e5("SHf6SW4"), [("f6".into(), Front, 0)]);
-        assert_eq!(on_e5("SHe4N4 SHf4N4"), [("e4".into(), Rear, 3)], "a wall adds 1");
-        assert_eq!(on_e5("SHf5NW4 SHg6NW4"), [("f5".into(), S, 2)]);
-        assert_eq!(on_e5("SHe6S4 SHf6S4"), [("e6".into(), Front, 1), ("f6".into(), Front, 1)]);
-        assert_eq!(
-            on_e5("SHd4N4 SHe4N4 SHf4N4"),
-            [("d4".into(), Rear, 3), ("e4".into(), Rear, 3)],
-            "the wall bonus counts once"
-        );
+        assert_eq!(on_e5("SHd5SE4"), [("d5".into(), S, 2)]);
+        assert_eq!(on_e5("SHe6S4"), [("e6".into(), Front, 2)]);
+        assert_eq!(on_e5("SHf6SW4"), [("f6".into(), Front, 2)]);
+        assert_eq!(on_e5("SHe4N4 SHf4N4"), [("e4".into(), Rear, 2)], "a wall adds no attack");
     }
 
     #[test]
-    fn no_bonus_without_a_true_wall() {
-        use Group::Rear;
-        // A different facing, a partner on a front tile, or a same-facing enemy is not a wall.
-        assert_eq!(on_e5("SHe4N4 SHf4NE4"), [("e4".into(), Rear, 2)]);
-        assert_eq!(on_e5("SHe4N4 SHf5N4"), [("e4".into(), Rear, 2)]);
-        let rules = rules();
-        let s: State = rules.parse("S C 8 0-0 AHf4N4 AHe5N4 SHe4N4").unwrap();
-        let b = rules.board();
-        let st = rules.strike(&s, b.parse_tile("e4").unwrap(), b.parse_tile("e5").unwrap());
-        assert_eq!(st.map(|x| (x.group, x.damage)), Some((Rear, 2)));
+    fn depth_adds_to_a_strike() {
+        use Group::Front;
+        // e6 is supported by e7 and by f7, turned in toward it, and e8 supports e7: ½ each.
+        assert_eq!(on_e5("SHe6S4 SHe7S4 SHf7SW4 SHe8S4"), [("e6".into(), Front, 5)]);
+        // Turned away, f7 no longer supports e6.
+        assert_eq!(on_e5("SHe6S4 SHe7S4 SHf7SE4 SHe8S4"), [("e6".into(), Front, 4)]);
     }
 
     /// The worked example (spec 3.9) after `g5-g6:NW`, with its combat pending.
@@ -497,34 +502,34 @@ mod strike_tests {
         let s: State = rules.parse(AFTER).unwrap();
         let b = rules.board();
         let t = |n: &str| b.parse_tile(n).unwrap();
-        let st = |a, d| rules.strike(&s, t(a), t(d)).map(|x| (x.group, x.damage));
-        assert_eq!(st("g6", "f6"), Some((Group::Side, 1)));
-        assert_eq!(st("g6", "g7"), Some((Group::Front, 0)));
-        assert_eq!(st("g7", "g6"), Some((Group::Front, 0)));
-        assert_eq!(st("d4", "e5"), Some((Group::Front, 1)));
-        assert_eq!(st("e5", "d4"), Some((Group::Front, 0)));
+        let st = |a, d| rules.strike(&s, t(a), t(d)).map(|x| (x.group, x.attack));
+        assert_eq!(st("g6", "f6"), Some((Group::Side, 2)));
+        assert_eq!(st("g6", "g7"), Some((Group::Front, 2)));
+        assert_eq!(st("g7", "g6"), Some((Group::Front, 2)));
+        assert_eq!(st("d4", "e5"), Some((Group::Front, 2)));
+        assert_eq!(st("e5", "d4"), Some((Group::Front, 4)), "f6 supports e5, and g7 supports f6");
         assert_eq!(st("d4", "e4"), None, "friends never strike each other");
         let sw = "A C 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6SW4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
         let s: State = rules.parse(sw).unwrap();
         assert_eq!(
-            rules.strike(&s, t("g7"), t("g6")).map(|x| (x.group, x.damage)),
-            Some((Group::Side, 1))
+            rules.strike(&s, t("g7"), t("g6")).map(|x| (x.group, x.attack)),
+            Some((Group::Side, 2))
         );
         assert_eq!(
-            rules.strike(&s, t("g6"), t("f6")).map(|x| (x.group, x.damage)),
-            Some((Group::Side, 1))
+            rules.strike(&s, t("g6"), t("f6")).map(|x| (x.group, x.attack)),
+            Some((Group::Side, 2))
         );
         let trap = "A C 23 1-2 AHb3N4 AHf3N4 AHd4N3 AHe4N4 AHc5N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
         let s: State = rules.parse(trap).unwrap();
         let hits: Vec<(Group, u8)> = ["c6", "d6"]
             .iter()
             .filter_map(|a| rules.strike(&s, t(a), t("c5")))
-            .map(|x| (x.group, x.damage))
+            .map(|x| (x.group, x.attack))
             .collect();
-        assert_eq!(hits, [(Group::Front, 1), (Group::Front, 1)]);
+        assert_eq!(hits, [(Group::Front, 2), (Group::Front, 2)]);
         let back =
-            ["c6", "d6"].map(|d| rules.strike(&s, t("c5"), t(d)).map(|x| (x.group, x.damage)));
-        assert_eq!(back, [Some((Group::Front, 0)); 2], "c5 can only hit fronts for 0");
+            ["c6", "d6"].map(|d| rules.strike(&s, t("c5"), t(d)).map(|x| (x.group, x.attack)));
+        assert_eq!(back, [Some((Group::Front, 2)); 2], "c5 has no one behind it");
         assert!(strikers_of(trap).contains(&"A c5>c6|d6".to_string()));
     }
 
@@ -546,7 +551,7 @@ mod strike_tests {
             striker.map(Sym::MIRROR, b),
             Striker { side: Side::Athens, tile: t("d6"), options: two.map(Sym::MIRROR, b) }
         );
-        let strike = Strike { attacker: t("g6"), defender: t("f6"), group: Group::Side, damage: 1 };
+        let strike = Strike { attacker: t("g6"), defender: t("f6"), group: Group::Side, attack: 2 };
         assert_eq!(
             strike.map(Sym::MIRROR, b),
             Strike { attacker: t("d6"), defender: t("e6"), ..strike }
@@ -580,13 +585,13 @@ mod resolve_tests {
         a
     }
 
-    /// Resolves and reports: the next position, the strikes as `att>def:<F|S|R><damage>`, the removed
-    /// tiles.
+    /// Resolves and reports: the next position, the strikes as `att>def:<F|S|R><attack>`, the hits as
+    /// `def:<damage>`, and the removed tiles.
     fn resolve(
         ppn: &str,
         athens: &str,
         sparta: &str,
-    ) -> Result<(String, String, String), AssignmentError> {
+    ) -> Result<(String, String, String, String), AssignmentError> {
         let rules = Ruleset::default();
         let s: State = rules.parse(ppn).expect("position");
         let (next, report) =
@@ -606,44 +611,52 @@ mod resolve_tests {
                     b.name(st.attacker),
                     b.name(st.defender),
                     group(st.group),
-                    st.damage
+                    st.attack
                 )
             })
             .collect();
+        let hits: Vec<String> =
+            report.hits().iter().map(|h| format!("{}:{}", b.name(h.defender), h.damage)).collect();
         let removed: Vec<String> =
             report.removed().iter().map(|t| b.name(*t).to_string()).collect();
-        Ok((rules.show(&next).to_string(), strikes.join(" "), removed.join(" ")))
+        Ok((rules.show(&next).to_string(), strikes.join(" "), hits.join(" "), removed.join(" ")))
     }
 
     #[test]
     fn the_worked_example_combat() {
-        let (next, strikes, removed) = resolve(AFTER, "A: g6>f6", "S: e5>e4").unwrap();
+        // Spec 3.9: e5 takes 1 against front armor 1 and lives; f6 takes 1 in its side.
+        let (next, strikes, hits, removed) = resolve(AFTER, "A: g6>f6", "S: e5>e4").unwrap();
         assert_eq!(
             next,
-            "S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHc6S4 SHd6S4 SHf6S3 SHg7S4 SHe8S3"
+            "S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHe5S1 SHc6S4 SHd6S4 SHf6S3 SHg7S4 SHe8S3"
         );
-        assert_eq!(strikes, "d4>e5:F1 e4>e5:F1 e5>e4:F0 g6>f6:S1 g7>g6:F0");
-        assert_eq!(removed, "e5");
+        assert_eq!(strikes, "d4>e5:F2 e4>e5:F2 e5>e4:F4 g6>f6:S2 g7>g6:F2");
+        assert_eq!(hits, "e4:0 e5:1 f6:1 g6:0");
+        assert_eq!(removed, "");
     }
 
     #[test]
     fn strikes_are_simultaneous() {
-        // Every piece falls, and each still strikes: walls are judged before any damage.
-        let (_, strikes, removed) =
-            resolve("A C 7 0-0 AHd4N1 AHe4N1 SHd5S1 SHe5S1", "A: d4>d5", "S: e5>e4").unwrap();
-        assert_eq!(strikes, "d4>d5:F1 e4>e5:F1 d5>d4:F1 e5>e4:F1");
-        assert_eq!(removed, "d4 e4 d5 e5");
+        // e5 and e6, each supported twice, strike each other's front at 2 against armor 1: both fall,
+        // and each still strikes, because everything is judged before any damage.
+        let (next, strikes, hits, removed) =
+            resolve("A C 7 0-0 AHd4N4 AHe4N4 AHe5N1 SHe6S1 SHe7S4 SHf7S4", "", "").unwrap();
+        assert_eq!(strikes, "e5>e6:F4 e6>e5:F4");
+        assert_eq!(hits, "e5:1 e6:1");
+        assert_eq!(removed, "e5 e6");
+        assert_eq!(next, "S M 8 0-0 AHd4N4 AHe4N4 SHe7S4 SHf7S4");
     }
 
     #[test]
-    fn two_strikes_on_one_front_without_a_wall_do_nothing() {
-        // There is no rule for two strikes on one piece (spec 3.3, 3.11): e6 and f6 face different
-        // ways, so neither stands in a wall, and each front strike does 0.
-        let (next, strikes, removed) =
+    fn two_strikes_on_one_front_combine() {
+        // e6 and f6 each strike e5's front at 1: together they beat its armor of 1 by 1. Turned in, f6
+        // walls e6, whose front armor of 2 stops e5's strike.
+        let (next, strikes, hits, removed) =
             resolve("S C 8 0-0 AHe5N4 SHe6S4 SHf6SW4", "A: e5>e6", "").unwrap();
-        assert_eq!(strikes, "e5>e6:F0 e6>e5:F0 f6>e5:F0");
+        assert_eq!(strikes, "e5>e6:F2 e6>e5:F2 f6>e5:F2");
+        assert_eq!(hits, "e5:1 e6:0");
         assert_eq!(removed, "");
-        assert_eq!(next, "A M 9 0-0 AHe5N4 SHe6S4 SHf6SW4");
+        assert_eq!(next, "A M 9 0-0 AHe5N3 SHe6S4 SHf6SW4");
     }
 
     #[test]
@@ -829,46 +842,6 @@ mod tally_tests {
             prop_assert!(after.2 >= before);
             more.reverse();
             prop_assert_eq!(of(&more, armor, breadth), Some(after));
-        }
-    }
-}
-
-#[cfg(test)]
-mod damage_tests {
-    use super::*;
-    use crate::hex::Group::{Front, Rear, Side};
-
-    #[test]
-    fn the_v1_table() {
-        let table: Vec<[u8; 2]> =
-            [Front, Side, Rear].iter().map(|&g| [damage(3, 0, 2, g), damage(3, 1, 2, g)]).collect();
-        assert_eq!(table, [[0, 1], [1, 2], [2, 3]]);
-    }
-
-    #[test]
-    fn edge_values() {
-        assert_eq!(
-            [damage(1, 0, 8, Front), damage(1, 0, 8, Side), damage(1, 0, 8, Rear)],
-            [0, 1, 1]
-        );
-        assert_eq!(damage(3, 0, 0, Rear), 3, "rear armor never goes below 0");
-        assert_eq!(damage(9, 3, 0, Rear), 12, "the largest strike the ruleset bounds allow");
-    }
-
-    #[test]
-    fn laws_over_the_validated_ranges() {
-        for attack in 1..=9 {
-            for wall in 0..=3 {
-                for armor in 0..=8 {
-                    let [f, s, r] = [Front, Side, Rear].map(|g| damage(attack, wall, armor, g));
-                    assert!(s >= 1 && r >= 1, "sides and rear always take 1");
-                    assert!(
-                        f <= s && s <= r,
-                        "the further round, the harder: {attack} {wall} {armor}"
-                    );
-                    assert!(r <= 12);
-                }
-            }
         }
     }
 }

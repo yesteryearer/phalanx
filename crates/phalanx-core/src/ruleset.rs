@@ -9,31 +9,33 @@ use crate::state::MAX_PIECES;
 /// The numbers that define one kind of piece.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct KindStats {
-    /// Attack before the wall bonus.
+    /// Attack in points, before depth.
     pub attack: u8,
-    /// Armor before the facing adjustment.
+    /// Armor before the direction struck and breadth.
     pub armor: u8,
     /// Health at the start of the game.
     pub max_health: u8,
 }
 
-/// Every rule number (spec 4). `Default` is the v1 ruleset.
+/// Every rule number (spec 4). `Default` is the standard ruleset, `phalanx-v2`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Params {
-    /// Board radius: 4 in v1, validated to `2..=8`.
+    /// Board radius: 4 by default, validated to `2..=8`.
     pub radius: u8,
-    /// Pieces per side: 6 in v1, at most 16 and at most what the rows from the starting row to the edge
-    /// hold.
+    /// Pieces per side: 6 by default, at most 16 and at most what the rows from the starting row to the
+    /// edge hold.
     pub pieces_per_side: u8,
-    /// Distance of each starting row from the centre: 3 in v1, validated to `1..=radius`.
+    /// Distance of each starting row from the centre: 3 by default, validated to `1..=radius`.
     pub start_row: u8,
-    /// The hoplite's numbers: attack 3, armor 2, health 4 in v1.
+    /// The hoplite's numbers: attack 1, armor 0, health 4 by default.
     pub hoplite: KindStats,
-    /// Attack added for standing in a wall, counted once: 1 in v1, validated to `0..=3`.
-    pub wall_bonus: u8,
-    /// Points that win: 5 in v1, validated to `1..=20`.
+    /// Front armor for each flank with a wall partner: 1 by default, validated to `0..=3`.
+    pub breadth: u8,
+    /// Attack for each supporter, in half-points: 1 (that is, ½) by default, validated to `0..=4`.
+    pub depth: u8,
+    /// Points that win: 5 by default, validated to `1..=20`.
     pub points_to_win: u8,
-    /// Round limit: 60 in v1, validated to `1..=200`.
+    /// Round limit: 60 by default, validated to `1..=200`.
     pub round_limit: u8,
 }
 
@@ -43,8 +45,9 @@ impl Default for Params {
             radius: 4,
             pieces_per_side: 6,
             start_row: 3,
-            hoplite: KindStats { attack: 3, armor: 2, max_health: 4 },
-            wall_bonus: 1,
+            hoplite: KindStats { attack: 1, armor: 0, max_health: 4 },
+            breadth: 1,
+            depth: 1,
             points_to_win: 5,
             round_limit: 60,
         }
@@ -66,8 +69,10 @@ pub enum RulesetError {
     Armor(u8),
     /// Health outside `1..=20`.
     Health(u8),
-    /// Wall bonus above 3.
-    WallBonus(u8),
+    /// Breadth above 3.
+    Breadth(u8),
+    /// Depth above 4.
+    Depth(u8),
     /// Points to win outside `1..=20`.
     PointsToWin(u8),
     /// Round limit outside `1..=200`.
@@ -102,7 +107,8 @@ impl Ruleset {
         check((1..=9).contains(&p.hoplite.attack), E::Attack(p.hoplite.attack))?;
         check(p.hoplite.armor <= 8, E::Armor(p.hoplite.armor))?;
         check((1..=20).contains(&p.hoplite.max_health), E::Health(p.hoplite.max_health))?;
-        check(p.wall_bonus <= 3, E::WallBonus(p.wall_bonus))?;
+        check(p.breadth <= 3, E::Breadth(p.breadth))?;
+        check(p.depth <= 4, E::Depth(p.depth))?;
         check((1..=20).contains(&p.points_to_win), E::PointsToWin(p.points_to_win))?;
         check((1..=200).contains(&p.round_limit), E::RoundLimit(p.round_limit))?;
         Ok(Ruleset { params, board: Board::new(p.radius) })
@@ -125,24 +131,25 @@ impl Default for Ruleset {
     }
 }
 
-/// The ruleset id: `phalanx-v1` for the default, otherwise the canonical custom form.
+/// The ruleset id: `phalanx-v2` for the default, otherwise the canonical custom form.
 impl fmt::Display for Ruleset {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let p = &self.params;
         if *p == Params::default() {
-            return f.write_str("phalanx-v1");
+            return f.write_str("phalanx-v2");
         }
         let h = &p.hoplite;
         write!(
             f,
-            "phalanx-custom:radius={},pieces={},row={},attack={},armor={},health={},wall={},points={},rounds={}",
+            "phalanx-custom:radius={},pieces={},row={},attack={},armor={},health={},breadth={},depth={},points={},rounds={}",
             p.radius,
             p.pieces_per_side,
             p.start_row,
             h.attack,
             h.armor,
             h.max_health,
-            p.wall_bonus,
+            p.breadth,
+            p.depth,
             p.points_to_win,
             p.round_limit
         )
@@ -154,13 +161,15 @@ impl FromStr for Ruleset {
 
     fn from_str(text: &str) -> Result<Ruleset, RulesetError> {
         use RulesetError::{Malformed, NotCanonical};
-        const KEYS: [&str; 9] =
-            ["radius", "pieces", "row", "attack", "armor", "health", "wall", "points", "rounds"];
-        if text == "phalanx-v1" {
+        const KEYS: [&str; 10] = [
+            "radius", "pieces", "row", "attack", "armor", "health", "breadth", "depth", "points",
+            "rounds",
+        ];
+        if text == "phalanx-v2" {
             return Ok(Ruleset::default());
         }
         let mut parts = text.strip_prefix("phalanx-custom:").ok_or(Malformed)?.split(',');
-        let mut v = [0u8; 9];
+        let mut v = [0u8; 10];
         for (value, key) in v.iter_mut().zip(KEYS) {
             let digits = parts
                 .next()
@@ -179,9 +188,10 @@ impl FromStr for Ruleset {
             pieces_per_side: v[1],
             start_row: v[2],
             hoplite,
-            wall_bonus: v[6],
-            points_to_win: v[7],
-            round_limit: v[8],
+            breadth: v[6],
+            depth: v[7],
+            points_to_win: v[8],
+            round_limit: v[9],
         })?;
         if ruleset.to_string() == text { Ok(ruleset) } else { Err(NotCanonical) }
     }
@@ -198,7 +208,7 @@ mod tests {
     }
 
     #[test]
-    fn the_default_is_v1() {
+    fn the_default_is_v2() {
         let r = Ruleset::new(Params::default()).unwrap();
         assert_eq!(r, Ruleset::default());
         let p = r.params();
@@ -207,16 +217,17 @@ mod tests {
                 p.radius,
                 p.pieces_per_side,
                 p.start_row,
-                p.wall_bonus,
+                p.breadth,
+                p.depth,
                 p.points_to_win,
                 p.round_limit
             ),
-            (4, 6, 3, 1, 5, 60)
+            (4, 6, 3, 1, 1, 5, 60)
         );
-        assert_eq!(p.hoplite, KindStats { attack: 3, armor: 2, max_health: 4 });
+        assert_eq!(p.hoplite, KindStats { attack: 1, armor: 0, max_health: 4 });
         assert_eq!(r.board().tile_count(), 61);
-        assert_eq!(r.to_string(), "phalanx-v1");
-        assert_eq!("phalanx-v1".parse::<Ruleset>(), Ok(r));
+        assert_eq!(r.to_string(), "phalanx-v2");
+        assert_eq!("phalanx-v2".parse::<Ruleset>(), Ok(r));
     }
 
     #[test]
@@ -246,7 +257,8 @@ mod tests {
         assert_eq!(with(|p| p.hoplite.armor = 9), Err(E::Armor(9)));
         assert_eq!(with(|p| p.hoplite.max_health = 0), Err(E::Health(0)));
         assert_eq!(with(|p| p.hoplite.max_health = 21), Err(E::Health(21)));
-        assert_eq!(with(|p| p.wall_bonus = 4), Err(E::WallBonus(4)));
+        assert_eq!(with(|p| p.breadth = 4), Err(E::Breadth(4)));
+        assert_eq!(with(|p| p.depth = 5), Err(E::Depth(5)));
         assert_eq!(with(|p| p.points_to_win = 0), Err(E::PointsToWin(0)));
         assert_eq!(with(|p| p.points_to_win = 21), Err(E::PointsToWin(21)));
         assert_eq!(with(|p| p.round_limit = 0), Err(E::RoundLimit(0)));
@@ -280,8 +292,10 @@ mod tests {
             |p| p.hoplite.armor = 8,
             |p| p.hoplite.max_health = 1,
             |p| p.hoplite.max_health = 20,
-            |p| p.wall_bonus = 0,
-            |p| p.wall_bonus = 3,
+            |p| p.breadth = 0,
+            |p| p.breadth = 3,
+            |p| p.depth = 0,
+            |p| p.depth = 4,
             |p| p.points_to_win = 1,
             |p| p.points_to_win = 20,
             |p| p.round_limit = 1,
@@ -299,7 +313,7 @@ mod tests {
             p.start_row = 4;
         })
         .unwrap();
-        let id = "phalanx-custom:radius=5,pieces=7,row=4,attack=3,armor=2,health=4,wall=1,points=5,rounds=60";
+        let id = "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60";
         assert_eq!(r.to_string(), id);
         assert_eq!(r.board().tile_count(), 91);
         assert_eq!(id.parse::<Ruleset>(), Ok(r));
@@ -308,21 +322,22 @@ mod tests {
     #[test]
     fn non_canonical_and_malformed_ids_are_rejected() {
         use RulesetError as E;
-        let default_long = "phalanx-custom:radius=4,pieces=6,row=3,attack=3,armor=2,health=4,wall=1,points=5,rounds=60";
+        let default_long = "phalanx-custom:radius=4,pieces=6,row=3,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60";
         assert_eq!(default_long.parse::<Ruleset>(), Err(E::NotCanonical));
-        let leading_zero = "phalanx-custom:radius=05,pieces=7,row=4,attack=3,armor=2,health=4,wall=1,points=5,rounds=60";
+        let leading_zero = "phalanx-custom:radius=05,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60";
         assert_eq!(leading_zero.parse::<Ruleset>(), Err(E::NotCanonical));
-        let invalid = "phalanx-custom:radius=9,pieces=7,row=4,attack=3,armor=2,health=4,wall=1,points=5,rounds=60";
+        let invalid = "phalanx-custom:radius=9,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60";
         assert_eq!(invalid.parse::<Ruleset>(), Err(E::Radius(9)));
         for bad in [
             "",
-            "phalanx-v2",
+            "phalanx-v1",
             "phalanx-custom:",
             "phalanx-custom:radius=5",
-            "phalanx-custom:pieces=7,radius=5,row=4,attack=3,armor=2,health=4,wall=1,points=5,rounds=60",
-            "phalanx-custom:radius=5,pieces=7,row=4,attack=3,armor=2,health=4,wall=1,points=5,rounds=60,",
-            "phalanx-custom:radius=x,pieces=7,row=4,attack=3,armor=2,health=4,wall=1,points=5,rounds=60",
-            "phalanx-custom:radius=999,pieces=7,row=4,attack=3,armor=2,health=4,wall=1,points=5,rounds=60",
+            "phalanx-custom:radius=5,pieces=7,row=4,attack=3,armor=2,health=4,wall=1,points=5,rounds=60",
+            "phalanx-custom:pieces=7,radius=5,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60",
+            "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60,",
+            "phalanx-custom:radius=x,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60",
+            "phalanx-custom:radius=999,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60",
         ] {
             assert_eq!(bad.parse::<Ruleset>(), Err(E::Malformed), "{bad:?}");
         }
@@ -335,15 +350,16 @@ mod tests {
                 let rows: u8 = (start_row..=radius).map(|d| 2 * radius - d + 1).sum();
                 let most = rows.min(16);
                 for pieces_per_side in [1, most.div_ceil(2), most] {
-                    for (attack, armor, max_health, wall_bonus) in
-                        [(1, 0, 1, 0), (3, 2, 4, 1), (9, 8, 20, 3)]
+                    for (attack, armor, max_health, breadth, depth) in
+                        [(1, 0, 1, 0, 0), (1, 0, 4, 1, 1), (9, 8, 20, 3, 4)]
                     {
                         let p = Params {
                             radius,
                             pieces_per_side,
                             start_row,
                             hoplite: KindStats { attack, armor, max_health },
-                            wall_bonus,
+                            breadth,
+                            depth,
                             points_to_win: 7,
                             round_limit: 200,
                         };
@@ -364,20 +380,20 @@ mod laws {
     use super::*;
 
     const IDS: [&str; 2] = [
-        "phalanx-v1",
-        "phalanx-custom:radius=5,pieces=7,row=4,attack=3,armor=2,health=4,wall=1,points=5,rounds=60",
+        "phalanx-v2",
+        "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60",
     ];
 
     proptest! {
         #[test]
         fn anything_that_parses_prints_back_byte_for_byte(
-            v in (0u8..=10, 0u8..=20, 0u8..=10, 0u8..=10, 0u8..=9, 0u8..=21, 0u8..=4, 0u8..=21, 0u16..=260),
+            v in (0u8..=10, 0u8..=20, 0u8..=10, 0u8..=10, 0u8..=9, 0u8..=21, 0u8..=4, 0u8..=5, 0u8..=21, 0u16..=260),
             zero in any::<bool>(),
         ) {
-            let (radius, pieces, row, attack, armor, health, wall, points, rounds) = v;
+            let (radius, pieces, row, attack, armor, health, breadth, depth, points, rounds) = v;
             let pad = if zero { "0" } else { "" };
             let text = format!(
-                "phalanx-custom:radius={pad}{radius},pieces={pieces},row={row},attack={attack},armor={armor},health={health},wall={wall},points={points},rounds={rounds}"
+                "phalanx-custom:radius={pad}{radius},pieces={pieces},row={row},attack={attack},armor={armor},health={health},breadth={breadth},depth={depth},points={points},rounds={rounds}"
             );
             if let Ok(r) = text.parse::<Ruleset>() {
                 prop_assert_eq!(r.to_string(), text);

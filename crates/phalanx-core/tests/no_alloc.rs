@@ -77,6 +77,10 @@ fn a_ply_never_allocates() {
                 }
                 let _ = black_box(rules.walls(&combat).count());
                 let _ = black_box(rules.supports(&combat).count());
+                let _ = black_box(rules.pending(&combat));
+                for p in combat.pieces(Side::Athens).iter().chain(combat.pieces(Side::Sparta)) {
+                    let _ = black_box(rules.bonus(&combat, p.tile));
+                }
                 let _ = black_box(
                     rules.resolve_combat(&combat, &picks[0], &picks[1]).expect("valid picks"),
                 );

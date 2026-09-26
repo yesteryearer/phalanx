@@ -55,7 +55,7 @@ pub struct Turn {
 ///
 /// let text = "\
 /// [Game \"Phalanx\"]
-/// [Ruleset \"phalanx-v1\"]
+/// [Ruleset \"phalanx-v2\"]
 /// [Date \"2026-09-25\"]
 /// [Athens \"Human\"]
 /// [Sparta \"Human\"]
@@ -435,7 +435,7 @@ mod tests {
     /// The worked example (spec 3.9), Athens to move.
     const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
 
-    const HEADER: &str = "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v1\"]\n[Date \"2026-09-26\"]\n[Athens \"Human\"]\n[Sparta \"Computer: one-move, seed 12345\"]\n[Clock \"turn 30/15\"]\n";
+    const HEADER: &str = "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v2\"]\n[Date \"2026-09-26\"]\n[Athens \"Human\"]\n[Sparta \"Computer: one-move, seed 12345\"]\n[Clock \"turn 30/15\"]\n";
 
     fn labels() -> Labels {
         Labels {
@@ -509,15 +509,11 @@ mod tests {
         let mut b = Record::new(rules.clone(), labels(), Some(rules.parse(Q39).unwrap())).unwrap();
         let report =
             b.push(act(&rules, "g5-g6:NW"), picks(&rules, "A: g6>f6", "S: e5>e4")).unwrap();
-        assert_eq!(
-            report.map(|r| r.removed().to_vec()),
-            Some(vec![tile(&rules, "e5")]),
-            "e5 falls"
-        );
+        assert_eq!(report.map(|r| r.removed().to_vec()), Some(Vec::new()), "e5 takes 1 and lives");
         assert_eq!(b.to_string(), worked_example());
         assert_eq!(
             rules.show(b.state()).to_string(),
-            "S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHc6S4 SHd6S4 SHf6S3 SHg7S4 SHe8S3"
+            "S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHe5S1 SHc6S4 SHd6S4 SHf6S3 SHg7S4 SHe8S3"
         );
         assert_eq!((b.rules(), b.labels()), (&rules, &labels()));
         assert_eq!(b.position(), Some(&rules.parse::<State>(Q39).unwrap()));
@@ -549,7 +545,11 @@ mod tests {
         // Revealing the picks completes the turn.
         let mut revealed = r.clone();
         let report = revealed.assign(picks(&rules, "A: g6>f6", "S: e5>e4")).unwrap();
-        assert_eq!(report.removed(), [tile(&rules, "e5")]);
+        assert_eq!(
+            report.hits().iter().map(|h| (h.defender, h.damage)).find(|h| h.1 > 0),
+            Some((tile(&rules, "e5"), 1)),
+            "e5 takes 1"
+        );
         assert_eq!(revealed.to_string(), worked_example());
         // Or Sparta's clock runs out first, and the bare action stays.
         r.finish(Outcome { winner: Some(Side::Athens), reason: Reason::Time }).unwrap();
@@ -638,7 +638,7 @@ mod tests {
         // Values the tags do not allow.
         fails(opening().replace("[Game \"Phalanx\"]", "[Game \"Chess\"]"), 1, K::Value("Game"));
         fails(
-            opening().replace("phalanx-v1", "phalanx-v2"),
+            opening().replace("phalanx-v2", "phalanx-v1"),
             2,
             K::Ruleset(RulesetError::Malformed),
         );

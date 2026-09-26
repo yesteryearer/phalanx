@@ -17,8 +17,8 @@ pub struct Possible {
     pub right: Strike,
 }
 
-/// The damage a defender will take: from `min`, the certain strikes, to `max`, if every pending choice
-/// by either side falls on it.
+/// The damage a defender will take: from `min`, the tally of its certain strikes, to `max`, the tally
+/// if every pending choice by either side falls on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Range {
     /// The defender's tile.
@@ -88,58 +88,56 @@ impl Symmetric for Preview {
 }
 
 impl Ruleset {
-    /// The combat that `action` would lead to (spec 6.3): its certain strikes, its possible ones, and
-    /// each defender's damage range.
+    /// The combat that `action` would lead to (spec 6.3): the pending combat after it.
     ///
     /// # Errors
     /// The same as [`Ruleset::apply_action`] for an action that is not legal.
     pub fn preview(&self, s: &State, action: Action) -> Result<Preview, ActionError> {
-        let combat = self.apply_action(s, action)?;
+        Ok(self.pending(&self.apply_action(s, action)?))
+    }
+
+    /// The combat `s`'s board holds (spec 6.3): its certain strikes, its possible ones, and each
+    /// defender's damage range. In phase C it is the pending combat; it is a plain query on the board
+    /// in any phase, like [`Ruleset::strikers`].
+    pub fn pending(&self, s: &State) -> Preview {
         let mut preview =
             Preview { certain: List::new(), possible: List::new(), ranges: List::new() };
-        for st in self.strikers(&combat).as_slice() {
-            let strike = |target| self.strike(&combat, st.tile, target);
+        // Every strike that may land, and whether it is certain.
+        let mut all: List<(Strike, bool), { 4 * MAX_PIECES }> = List::new();
+        for st in self.strikers(s).as_slice() {
+            let strike = |target| self.strike(s, st.tile, target);
             match st.options {
                 Options::One(t) => {
                     if let Some(x) = strike(t) {
                         let _ = preview.certain.push(x);
+                        let _ = all.push((x, true));
                     }
                 }
                 Options::Two { left, right } => {
                     if let (Some(left), Some(right)) = (strike(left), strike(right)) {
                         let _ = preview.possible.push(Possible { left, right });
+                        let _ = all.push((left, false));
+                        let _ = all.push((right, false));
                     }
                 }
             }
         }
-        let mut ranges = List::new();
-        for x in preview.certain.as_slice() {
-            add(&mut ranges, x.defender, x.damage, 0);
+        all.as_mut_slice().sort_unstable_by_key(|(x, _)| x.defender);
+        // A chooser's two targets differ, so each defender's extremes are reachable: every chooser
+        // that can strike it does, or none does.
+        for run in all.as_slice().chunk_by(|a, b| a.0.defender == b.0.defender) {
+            let Some(&(first, _)) = run.first() else { continue };
+            let damage = |certain_only: bool| {
+                let strikes = run.iter().filter(|x| x.1 || !certain_only).map(|x| x.0);
+                self.hit(s, first.defender, strikes).map_or(0, |h| h.damage)
+            };
+            let _ = preview.ranges.push(Range {
+                defender: first.defender,
+                min: damage(true),
+                max: damage(false),
+            });
         }
-        for p in preview.possible.as_slice() {
-            for x in [p.left, p.right] {
-                add(&mut ranges, x.defender, 0, x.damage);
-            }
-        }
-        preview.ranges = ranges;
-        Ok(preview)
-    }
-}
-
-/// Adds `min` certain and `extra` possible damage to `defender`'s range, keeping the ranges in tile
-/// order.
-fn add(ranges: &mut List<Range, { 2 * MAX_PIECES }>, defender: Tile, min: u8, extra: u8) {
-    match ranges.as_slice().binary_search_by_key(&defender, |r| r.defender) {
-        Ok(i) => {
-            let r = &mut ranges.as_mut_slice()[i];
-            r.min = r.min.saturating_add(min);
-            r.max = r.max.saturating_add(min).saturating_add(extra);
-        }
-        Err(i) => {
-            if ranges.push(Range { defender, min, max: min.saturating_add(extra) }) {
-                ranges.as_mut_slice()[i..].rotate_right(1);
-            }
-        }
+        preview
     }
 }
 
@@ -162,7 +160,7 @@ mod tests {
             rules.board().name(s.attacker),
             rules.board().name(s.defender),
             g,
-            s.damage
+            s.attack
         )
     }
 
@@ -195,11 +193,12 @@ mod tests {
 
     #[test]
     fn the_worked_example_preview() {
+        // Attack in half-points: e5 strikes at 2, with f6 supporting it and g7 supporting f6.
         let (certain, possible, ranges) = show(Q39, "g5-g6:NW");
-        assert_eq!(certain, "d4>e5:F1, e4>e5:F1, g7>g6:F0");
-        assert_eq!(possible, "e5 {e5>e4:F0 | e5>d4:F0}, g6 {g6>f6:S1 | g6>g7:F0}");
+        assert_eq!(certain, "d4>e5:F2, e4>e5:F2, g7>g6:F2");
+        assert_eq!(possible, "e5 {e5>e4:F4 | e5>d4:F4}, g6 {g6>f6:S2 | g6>g7:F2}");
         assert_eq!(
-            ranges, "d4 0-0, e4 0-0, e5 2-2, f6 0-1, g6 0-0, g7 0-0",
+            ranges, "d4 0-0, e4 0-0, e5 1-1, f6 0-1, g6 0-0, g7 0-0",
             "the spec 11.2 badges"
         );
     }
@@ -207,9 +206,18 @@ mod tests {
     #[test]
     fn a_quiet_move() {
         let (certain, possible, ranges) = show(Q39, "f3:NE");
-        assert_eq!(certain, "d4>e5:F1, e4>e5:F1");
-        assert_eq!(possible, "e5 {e5>e4:F0 | e5>d4:F0}");
-        assert_eq!(ranges, "d4 0-0, e4 0-0, e5 2-2");
+        assert_eq!(certain, "d4>e5:F2, e4>e5:F2");
+        assert_eq!(possible, "e5 {e5>e4:F4 | e5>d4:F4}");
+        assert_eq!(ranges, "d4 0-0, e4 0-0, e5 1-1");
+    }
+
+    #[test]
+    fn pending_reads_the_board_in_any_phase() {
+        // Turning f3 changes nothing on the board that strikes, so the quiet move's combat is the one
+        // the position already holds.
+        let rules = Ruleset::default();
+        let s: State = rules.parse(Q39).unwrap();
+        assert_eq!(Ok(rules.pending(&s)), rules.preview(&s, rules.parse("f3:NE").unwrap()));
     }
 
     #[test]
@@ -226,21 +234,21 @@ mod tests {
         let rules = Ruleset::default();
         let b = rules.board();
         let t = |n: &str| b.parse_tile(n).unwrap();
-        let strike = |attacker, defender, group, damage| Strike {
+        let strike = |attacker, defender, group| Strike {
             attacker: t(attacker),
             defender: t(defender),
             group,
-            damage,
+            attack: 2,
         };
         let g6 = Possible {
-            left: strike("g6", "f6", Group::Side, 1),
-            right: strike("g6", "g7", Group::Front, 0),
+            left: strike("g6", "f6", Group::Side),
+            right: strike("g6", "g7", Group::Front),
         };
         assert_eq!(
             g6.map(Sym::MIRROR, b),
             Possible {
-                left: strike("d6", "e7", Group::Front, 0),
-                right: strike("d6", "e6", Group::Side, 1)
+                left: strike("d6", "e7", Group::Front),
+                right: strike("d6", "e6", Group::Side)
             }
         );
         let range = Range { defender: t("f6"), min: 0, max: 1 };
@@ -269,12 +277,11 @@ mod tests {
                 }
                 let (_, report) = rules.resolve_combat(&combat, &picks[0], &picks[1]).unwrap();
                 for (i, r) in p.ranges().iter().enumerate() {
-                    let dealt: u8 = report
-                        .strikes()
+                    let dealt = report
+                        .hits()
                         .iter()
-                        .filter(|x| x.defender == r.defender)
-                        .map(|x| x.damage)
-                        .sum();
+                        .find(|h| h.defender == r.defender)
+                        .map_or(0, |h| h.damage);
                     assert!(r.min <= dealt && dealt <= r.max, "{text}: {r:?} dealt {dealt}");
                     seen_min[i] |= dealt == r.min;
                     seen_max[i] |= dealt == r.max;

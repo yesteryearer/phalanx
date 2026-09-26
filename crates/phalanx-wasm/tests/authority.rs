@@ -127,7 +127,7 @@ fn a_new_game_sends_its_view_and_opens_its_record() {
     let first = view(1, "A", "[0,0]", &start(), &rest);
     assert_eq!(a.new_game(DATE.into(), None), ok("null", vec![first]));
     let record = concat!(
-        r#""[Game \"Phalanx\"]\n[Ruleset \"phalanx-v1\"]\n[Date \"2026-09-26\"]\n"#,
+        r#""[Game \"Phalanx\"]\n[Ruleset \"phalanx-v2\"]\n[Date \"2026-09-26\"]\n"#,
         r#"[Athens \"Human\"]\n[Sparta \"Human\"]\n[Clock \"off\"]\n[Result \"*\"]\n""#
     );
     assert_eq!(a.export_record(), ok(record, Vec::new()));
@@ -208,21 +208,23 @@ fn a_quiet_action_is_played_revealed_and_viewed() {
 #[test]
 fn a_preview_shows_the_board_after_the_action_and_its_combat() {
     let a = game(Some(Q39));
+    // Attack in half-points.
     let strikes = concat!(
-        r#"{"attacker":3,"defender":6,"group":"front","damage":1},"#,
-        r#"{"attacker":4,"defender":6,"group":"front","damage":1},"#,
-        r#"{"attacker":10,"defender":5,"group":"front","damage":0}"#
+        r#"{"attacker":3,"defender":6,"group":"front","attack":2},"#,
+        r#"{"attacker":4,"defender":6,"group":"front","attack":2},"#,
+        r#"{"attacker":10,"defender":5,"group":"front","attack":2}"#
     );
-    // e5 chooses between e4 (front-left, facing S) and d4; g6 between f6 and g7.
+    // e5 chooses between e4 (front-left, facing S) and d4, striking at 2 with f6 and g7 behind it; g6
+    // chooses between f6 and g7.
     let options = concat!(
-        r#"{"striker":6,"targets":[{"attacker":6,"defender":4,"group":"front","damage":0},"#,
-        r#"{"attacker":6,"defender":3,"group":"front","damage":0}]},"#,
-        r#"{"striker":5,"targets":[{"attacker":5,"defender":9,"group":"side","damage":1},"#,
-        r#"{"attacker":5,"defender":10,"group":"front","damage":0}]}"#
+        r#"{"striker":6,"targets":[{"attacker":6,"defender":4,"group":"front","attack":4},"#,
+        r#"{"attacker":6,"defender":3,"group":"front","attack":4}]},"#,
+        r#"{"striker":5,"targets":[{"attacker":5,"defender":9,"group":"side","attack":2},"#,
+        r#"{"attacker":5,"defender":10,"group":"front","attack":2}]}"#
     );
     let ranges = concat!(
         r#"{"defender":3,"min":0,"max":0},{"defender":4,"min":0,"max":0},"#,
-        r#"{"defender":6,"min":2,"max":2},{"defender":9,"min":0,"max":1},"#,
+        r#"{"defender":6,"min":1,"max":1},{"defender":9,"min":0,"max":1},"#,
         r#"{"defender":5,"min":0,"max":0},{"defender":10,"min":0,"max":0}"#
     );
     let preview = format!(
@@ -266,21 +268,14 @@ fn a_combat_waits_for_the_picks_then_reveals_them_together() {
     );
 
     let out = a.submit_assignment("S", &[6, 4]);
-    let sparta = [
-        piece(7, "S", "c6", 3, 4),
-        piece(8, "S", "d6", 3, 4),
-        piece(9, "S", "f6", 3, 3),
-        piece(10, "S", "g7", 3, 4),
-        piece(11, "S", "e8", 3, 3),
-    ];
-    let after = fields(&[&q39_athens()[..], &sparta].concat(), "[[2,3],[3,4],[8,7]]");
-    // Strikes and the fallen are named as they stood; e5 was identifier 6.
+    let after = fields(&[&q39_athens()[..], &q39_sparta_after()].concat(), "[[2,3],[3,4],[8,7]]");
+    // Strikes are named as the pieces stood. e5 (6) takes 1 and lives; f6 (9) takes 1.
     let strikes = concat!(
-        r#"{"attacker":3,"defender":6,"group":"front","damage":1},"#,
-        r#"{"attacker":4,"defender":6,"group":"front","damage":1},"#,
-        r#"{"attacker":6,"defender":4,"group":"front","damage":0},"#,
-        r#"{"attacker":5,"defender":9,"group":"side","damage":1},"#,
-        r#"{"attacker":10,"defender":5,"group":"front","damage":0}"#
+        r#"{"attacker":3,"defender":6,"group":"front","attack":2},"#,
+        r#"{"attacker":4,"defender":6,"group":"front","attack":2},"#,
+        r#"{"attacker":6,"defender":4,"group":"front","attack":4},"#,
+        r#"{"attacker":5,"defender":9,"group":"side","attack":2},"#,
+        r#"{"attacker":10,"defender":5,"group":"front","attack":2}"#
     );
     let line = "23. g5-g6:NW [A: g6>f6] [S: e5>e4]";
     assert_eq!(
@@ -289,7 +284,7 @@ fn a_combat_waits_for_the_picks_then_reveals_them_together() {
             "null",
             vec![
                 format!(
-                    r#"{{"type":"reveal","strikes":[{strikes}],"removed":[6],"scored":null,"board":{{{after}}}}}"#
+                    r#"{{"type":"reveal","strikes":[{strikes}],"removed":[],"scored":null,"board":{{{after}}}}}"#
                 ),
                 view(
                     24,
@@ -370,7 +365,7 @@ fn actions_are_refused_with_their_reason() {
 
 #[test]
 fn the_game_over_event_follows_the_final_view() {
-    // A rear strike of 2 takes e5's last 2 health.
+    // A lone rear strike, attack 1, does 2: e5's last 2 health.
     let mut a = game(Some("A M 7 0-0 AHe6N4 SHe5S2"));
     let before = fields(&[piece(0, "A", "e6", 3, 4), piece(1, "S", "e5", 3, 2)], "[]");
     let after = fields(&[piece(0, "A", "e6", 3, 4)], "[]");
@@ -384,7 +379,7 @@ fn the_game_over_event_follows_the_final_view() {
                     r#"{{"type":"played","side":"A","action":"e6:S","piece":0,"board":{{{before}}}}}"#
                 ),
                 format!(
-                    r#"{{"type":"reveal","strikes":[{{"attacker":0,"defender":1,"group":"rear","damage":2}}],"removed":[1],"scored":null,"board":{{{after}}}}}"#
+                    r#"{{"type":"reveal","strikes":[{{"attacker":0,"defender":1,"group":"rear","attack":2}}],"removed":[1],"scored":null,"board":{{{after}}}}}"#
                 ),
                 view(
                     7,
@@ -448,14 +443,14 @@ fn centre_points_the_round_limit_and_the_last_picks_end_games_too() {
     );
     assert_eq!(out.events[3], r#"{"type":"gameOver","result":"D","reason":"round-limit"}"#);
 
-    // Both walls strike for 1 and all four hoplites fall; a2 is left standing.
-    let mut a = game(Some("A M 7 0-0 AHa2N4 AHd4N1 AHe4N1 SHd5S1 SHe5S1"));
+    // e5 (1) chooses e6's side or f6's rear, and f5 strikes f6's rear for 2: choosing e6 (3) kills both
+    // Spartans at the reveal, and only Athens had a choice to make.
+    let mut a = game(Some("A M 7 0-0 AHa2N4 AHe5N4 AHf5N4 SHe6NE1 SHf6N1"));
     a.submit_action("a2:NE");
     a.presentation_done();
-    assert_eq!(kinds(&a.submit_assignment("A", &[1, 3])), ["view"]);
-    let out = a.submit_assignment("S", &[4, 2]);
+    let out = a.submit_assignment("A", &[1, 3]);
     assert_eq!(kinds(&out), ["reveal", "view", "gameOver"]);
-    assert!(out.events[0].contains(r#""removed":[1,2,3,4],"scored":null"#), "{}", out.events[0]);
+    assert!(out.events[0].contains(r#""removed":[3,4],"scored":null"#), "{}", out.events[0]);
     assert_eq!(out.events[2], r#"{"type":"gameOver","result":"A","reason":"annihilation"}"#);
 }
 
@@ -471,6 +466,19 @@ fn undo_takes_back_the_last_action() {
         tree(&["1. c2-c3:N"], "[0]")
     );
     assert_eq!(a.undo(), ok("null", vec![view(1, "A", "[0,0]", &start(), &rest)]));
+}
+
+/// Sparta after the worked example's combat with the picks `A: g6>f6` and `S: e5>e4`: e5 and f6 have
+/// each taken 1.
+fn q39_sparta_after() -> [String; 6] {
+    [
+        piece(6, "S", "e5", 3, 1),
+        piece(7, "S", "c6", 3, 4),
+        piece(8, "S", "d6", 3, 4),
+        piece(9, "S", "f6", 3, 3),
+        piece(10, "S", "g7", 3, 4),
+        piece(11, "S", "e8", 3, 3),
+    ]
 }
 
 /// The worked example's board before its turn 23: c4, d4 and e4 in one wall, c6 and d6 in another.
@@ -506,14 +514,7 @@ fn every_position_of_the_game_can_be_looked_at() {
         q39_start()
     );
     assert_eq!(a.position(0), ok(&start, Vec::new()));
-    let sparta = [
-        piece(7, "S", "c6", 3, 4),
-        piece(8, "S", "d6", 3, 4),
-        piece(9, "S", "f6", 3, 3),
-        piece(10, "S", "g7", 3, 4),
-        piece(11, "S", "e8", 3, 3),
-    ];
-    let after = fields(&[&q39_athens()[..], &sparta].concat(), "[[2,3],[3,4],[8,7]]");
+    let after = fields(&[&q39_athens()[..], &q39_sparta_after()].concat(), "[[2,3],[3,4],[8,7]]");
     let reached = format!(
         r#"{{"turn":24,"toAct":"S","points":[1,2],{after},"last":{{"from":"g5","to":"g6"}},"over":null}}"#
     );
@@ -557,8 +558,8 @@ fn a_variation_branches_from_any_position_and_says_where_it_went() {
         "the same turn follows it"
     );
     let next = a.legal_actions(Some(1)).reply.unwrap();
-    // e5 falls here too, to the strikes of d4 and e4 whatever the picks: Sparta's first is c6.
-    assert!(next.starts_with(r#"[{"n":"c6:N","piece":7,"to":"c6","facing":0},"#), "{next}");
+    // e5 takes 1 from d4 and e4 whatever the picks, and lives: Sparta's first action is e5's.
+    assert!(next.starts_with(r#"[{"n":"e5:N","piece":6,"to":"e5","facing":0},"#), "{next}");
     assert_eq!(
         a.explore(9, "g5-g6:NW", &[], &[]),
         refused("no-node", "no position of the move tree has that number")

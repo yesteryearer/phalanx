@@ -375,7 +375,7 @@ fn preview_object<'j>(
     })
 }
 
-/// Writes a strike, naming its pieces by identifier.
+/// Writes a strike, naming its pieces by identifier; its attack is in half-points.
 fn strike(j: &mut Json, ids: &Ids, s: Strike) {
     j.object(|o| {
         o.key("attacker").int(id(ids, s.attacker));
@@ -385,7 +385,7 @@ fn strike(j: &mut Json, ids: &Ids, s: Strike) {
             Group::Side => "side",
             Group::Rear => "rear",
         });
-        o.key("damage").int(s.damage.into());
+        o.key("attack").int(s.attack.into());
     });
 }
 
@@ -486,11 +486,11 @@ mod tests {
         assert!(
             text.ends_with(concat!(
                 r#""ranges":[{"defender":3,"min":0,"max":0},{"defender":4,"min":0,"max":0},"#,
-                r#"{"defender":6,"min":2,"max":2},{"defender":9,"min":0,"max":1},"#,
+                r#"{"defender":6,"min":1,"max":1},{"defender":9,"min":0,"max":1},"#,
                 r#"{"defender":5,"min":0,"max":0},{"defender":10,"min":0,"max":0}]}"#
             )),
             "{text}"
         );
-        assert!(text.contains(r#"{"striker":5,"targets":[{"attacker":5,"defender":9,"group":"side","damage":1},{"attacker":5,"defender":10,"group":"front","damage":0}]}"#), "{text}");
+        assert!(text.contains(r#"{"striker":5,"targets":[{"attacker":5,"defender":9,"group":"side","attack":2},{"attacker":5,"defender":10,"group":"front","attack":2}]}"#), "{text}");
     }
 }

@@ -57,7 +57,7 @@ pub fn assert_equivariant(rules: &Ruleset, ply: &Ply, at: &str) {
 }
 
 /// The preview foretells the combat (spec 6.3): its certain strikes all land, every strike that lands
-/// was foreseen, and each defender's damage lies within its range.
+/// was foreseen, and each defender's hit lies within its range.
 pub fn assert_preview_foretells(rules: &Ruleset, ply: &Ply, at: &str) {
     let preview =
         rules.preview(&ply.before, ply.action).unwrap_or_else(|e| panic!("{at}: preview {e:?}"));
@@ -69,7 +69,14 @@ pub fn assert_preview_foretells(rules: &Ruleset, ply: &Ply, at: &str) {
     assert!(preview.certain().iter().all(|x| strikes.contains(x)), "{at}: a certain strike missed");
     assert!(strikes.iter().all(foreseen), "{at}: a strike was not foreseen");
     for r in preview.ranges() {
-        let dealt: u8 = strikes.iter().filter(|x| x.defender == r.defender).map(|x| x.damage).sum();
+        let dealt =
+            ply.report.hits().iter().find(|h| h.defender == r.defender).map_or(0, |h| h.damage);
         assert!((r.min..=r.max).contains(&dealt), "{at}: {r:?}, but {dealt} dealt");
+    }
+    for h in ply.report.hits() {
+        assert!(
+            preview.ranges().iter().any(|r| r.defender == h.defender),
+            "{at}: {h:?} unforeseen"
+        );
     }
 }

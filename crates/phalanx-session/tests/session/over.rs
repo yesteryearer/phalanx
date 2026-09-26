@@ -24,16 +24,16 @@ fn a_fifth_centre_point_ends_the_game() {
 #[test]
 fn annihilation_ends_the_game_at_once_or_at_the_reveal() {
     let athens = Outcome { winner: Some(Side::Athens), reason: Reason::Annihilation };
-    // A rear strike of 2 takes e5's last 2 health.
+    // A lone rear strike, attack 1, does 2: e5's last 2 health.
     let mut s = from("A M 7 0-0 AHe6N4 SHe5S2");
     assert_eq!(s.submit_action(act("e6:S")).unwrap().over, Some(athens));
-    // Both walls strike for 1 and all four hoplites fall; a2 is left standing.
-    let mut s = from("A M 7 0-0 AHa2N4 AHd4N1 AHe4N1 SHd5S1 SHe5S1");
+    // e5 chooses e6's side or f6's rear, and f5 strikes f6's rear for 2: choosing e6 kills both
+    // Spartans at the reveal. a2 is left standing.
+    let mut s = from("A M 7 0-0 AHa2N4 AHe5N4 AHf5N4 SHe6NE1 SHf6N1");
     s.submit_action(act("a2:NE")).unwrap();
     s.presentation_done().unwrap();
-    s.submit_assignment(Side::Athens, picks("A: d4>d5")).unwrap();
-    let update = s.submit_assignment(Side::Sparta, picks("S: e5>e4")).unwrap();
+    let update = s.submit_assignment(Side::Athens, picks("A: e5>e6")).unwrap();
     assert_eq!(update.over, Some(athens));
     assert_eq!(s.stage(), &Stage::Over(athens));
-    assert_eq!(s.submit_assignment(Side::Athens, picks("A: d4>d5")), Err(SessionError::GameOver));
+    assert_eq!(s.submit_assignment(Side::Athens, picks("A: e5>e6")), Err(SessionError::GameOver));
 }

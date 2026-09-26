@@ -34,6 +34,15 @@ pub struct Support {
     pub supported: Tile,
 }
 
+/// A piece's bonuses from its formation (spec 3.3): what its chips show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Bonus {
+    /// Front armor from breadth, in points.
+    pub breadth: u8,
+    /// Attack from depth, in half-points.
+    pub depth: u8,
+}
+
 impl Symmetric for WallLink {
     fn map(&self, g: Sym, board: &Board) -> WallLink {
         let [left, right] = [self.left, self.right].map(|t| t.map(g, board));
@@ -77,8 +86,17 @@ impl Ruleset {
         })
     }
 
+    /// The bonuses of the piece on `tile` (spec 3.3), or `None` for an empty tile.
+    pub fn bonus(&self, s: &State, tile: Tile) -> Option<Bonus> {
+        let (side, p) = s.piece_at(tile)?;
+        let params = self.params();
+        Some(Bonus {
+            breadth: self.partnered_flanks(s, side, p) * params.breadth,
+            depth: self.supporter_count(s, side, p) * params.depth,
+        })
+    }
+
     /// How many of the piece's flanks hold a wall partner (spec 3.3): 0, 1 or 2.
-    #[cfg_attr(not(test), expect(dead_code, reason = "wired in by the combat switch"))]
     pub(crate) fn partnered_flanks(&self, s: &State, side: Side, p: Piece) -> u8 {
         let partnered = |flank: [Slot; 2]| {
             flank.into_iter().any(|slot| self.wall_partner(s, side, p, slot).is_some())
@@ -89,7 +107,6 @@ impl Ruleset {
 
     /// How many friends support the piece (spec 3.3): its supporters, and the distinct friends that
     /// support those, one rank further back. At most 6.
-    #[cfg_attr(not(test), expect(dead_code, reason = "wired in by the combat switch"))]
     pub(crate) fn supporter_count(&self, s: &State, side: Side, p: Piece) -> u8 {
         let first = self.supporters(s, side, p);
         let [right, left] = first.map(|o| {
@@ -363,6 +380,22 @@ mod tests {
     }
 
     #[test]
+    fn bonuses_scale_with_the_ruleset() {
+        let rules =
+            Ruleset::new(Params { pieces_per_side: 11, breadth: 3, depth: 4, ..Params::default() })
+                .unwrap();
+        let s: State = rules
+            .parse("A M 1 0-0 AHc3N4 AHe3N4 AHc4NE4 AHd4NE4 AHe4NW4 AHf4NW4 AHe5N4 SHe9S4")
+            .unwrap();
+        let b = rules.board();
+        let t = |n: &str| b.parse_tile(n).unwrap();
+        // e5 has the 6 supporters at 4 half-points each; e4 one partnered flank at 3.
+        assert_eq!(rules.bonus(&s, t("e5")), Some(Bonus { breadth: 0, depth: 24 }));
+        assert_eq!(rules.bonus(&s, t("e4")), Some(Bonus { breadth: 3, depth: 8 }));
+        assert_eq!(rules.bonus(&s, t("a1")), None, "an empty tile");
+    }
+
+    #[test]
     fn symmetries_move_links_and_supports() {
         let b = rules().board().clone();
         let t = |n: &str| b.parse_tile(n).unwrap();
@@ -390,7 +423,7 @@ mod laws {
 
     proptest! {
         #[test]
-        fn walls_and_supports_commute_with_every_symmetry(s in arb_state()) {
+        fn walls_supports_and_bonuses_commute_with_every_symmetry(s in arb_state()) {
             let rules = Ruleset::default();
             let board = rules.board();
             for g in Sym::ALL {
@@ -405,6 +438,9 @@ mod laws {
                 supports.sort_unstable_by_key(|u| (u.supporter, u.supported));
                 direct.sort_unstable_by_key(|u| (u.supporter, u.supported));
                 prop_assert_eq!(supports, direct, "supports, {:?}", g);
+                for p in s.pieces(Side::Athens).iter().chain(s.pieces(Side::Sparta)) {
+                    prop_assert_eq!(rules.bonus(&image, p.tile.map(g, board)), rules.bonus(&s, p.tile));
+                }
             }
         }
     }

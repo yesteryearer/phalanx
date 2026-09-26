@@ -178,7 +178,7 @@ impl Session {
         self.ids.played(action, self.record.rules().board());
         if let Some(report) = revealed {
             self.ids.removed(report.removed());
-            self.adopt(report);
+            self.adopt(&report);
         }
         let over = if revealed.is_some() {
             self.after_combat()
@@ -227,7 +227,7 @@ impl Session {
         let picks = commits.map(Option::unwrap_or_default);
         let revealed = self.record.assign(picks).map_err(refused)?;
         self.ids.removed(revealed.removed());
-        self.adopt(revealed);
+        self.adopt(&revealed);
         let over = self.after_combat();
         Ok(Update { revealed: Some(revealed), over, ..update })
     }
@@ -344,7 +344,7 @@ impl Session {
     }
 
     /// Adds the turn just resolved to the main line, as the record holds it.
-    fn adopt(&mut self, report: CombatReport) {
+    fn adopt(&mut self, report: &CombatReport) {
         let (Some(&turn), Some(&tip)) = (self.record.turns().last(), self.main.last()) else {
             return;
         };

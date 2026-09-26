@@ -20,7 +20,7 @@ fn a_game_starts_with_athens_to_move() {
     assert_eq!((actions[0].as_str(), actions[77].as_str()), ("a2:NE", "f2-g3:NW"));
     assert_eq!(
         s.record(),
-        "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v1\"]\n[Date \"2026-09-26\"]\n[Athens \"Human\"]\n\
+        "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v2\"]\n[Date \"2026-09-26\"]\n[Athens \"Human\"]\n\
          [Sparta \"Human\"]\n[Clock \"off\"]\n[Result \"*\"]\n"
     );
 }

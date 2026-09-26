@@ -3,7 +3,7 @@
 use phalanx_core::{Ruleset, Side};
 use phalanx_session::{Config, Session, Viewer};
 
-use crate::{Q39, act, local, picks};
+use crate::{Q39_E5_FALLS, act, local, picks};
 
 #[test]
 fn a_view_names_every_piece_and_follows_it() {
@@ -38,7 +38,7 @@ fn a_view_names_every_piece_and_follows_it() {
 fn a_view_forgets_the_fallen_and_keeps_ids_through_undo() {
     let rules = Ruleset::default();
     let t = |n: &str| rules.board().parse_tile(n).unwrap();
-    let mut s = Session::new(Config { position: Some(Q39.into()), ..local() }).unwrap();
+    let mut s = Session::new(Config { position: Some(Q39_E5_FALLS.into()), ..local() }).unwrap();
     assert_eq!(
         (s.view(Viewer::Both).ids.of(t("g5")), s.view(Viewer::Both).ids.of(t("e5"))),
         (Some(5), Some(6))
