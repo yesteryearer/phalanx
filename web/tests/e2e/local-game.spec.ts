@@ -1,18 +1,19 @@
-// A local test game from the standard start to game over (spec 12, milestone 2): reference game a36,
-// played by tapping, as a player would. Its record must be the one the simulator wrote.
+// A local test game from the standard start to game over (spec 12, milestone 2): browser game s5432, the
+// shortest of the four the engine played (tests/reference/browser-games.tsv), played by tapping, as a
+// player would. Its record must be the one the engine played.
 import { expect, test } from '@playwright/test';
 
 import { open, playTurns, reference } from './support';
 
 const normalDate = (record: string): string => record.replace(/\[Date "[^"]*"\]/, '[Date "?"]');
 
-test('plays reference game a36 to a win on the centre, and copies its record', async ({
+test('plays browser game s5432 to a win on the centre, and copies its record', async ({
   page,
   context,
 }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  const turns = reference('a36');
-  expect(turns).toHaveLength(24);
+  const turns = reference('s5432');
+  expect(turns).toHaveLength(74);
   await open(page);
   await page.getByRole('button', { name: 'Local test game' }).click();
   await playTurns(page, turns);
@@ -30,7 +31,7 @@ test('plays reference game a36 to a win on the centre, and copies its record', a
   expect(normalDate(record)).toBe(
     [
       '[Game "Phalanx"]',
-      '[Ruleset "phalanx-v1"]',
+      '[Ruleset "phalanx-v2"]',
       '[Date "?"]',
       '[Athens "Human"]',
       '[Sparta "Human"]',
@@ -41,5 +42,5 @@ test('plays reference game a36 to a win on the centre, and copies its record', a
       '',
     ].join('\n'),
   );
-  expect(lines[10]).toBe('11. d4-d5:N [S: e6>d5]');
+  expect(lines[61]).toBe('62. f7-f6:NE [A: f5>e5] [S: e5>e4]');
 });

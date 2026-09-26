@@ -31,8 +31,9 @@ test('branches from the start of the game and comes back to it', async ({ page, 
   await expect(moves).toHaveText(['Start', GAME, BRANCH]);
   await expect(page.locator('.move-list .variation button')).toHaveClass(/current/);
   await expect(page.locator('.looking')).toHaveText(`Looking at the position after ${BRANCH}.`);
-  // e5 falls in the branch too: d4 and e4 strike it for 2 whatever the picks.
-  await expect(page.locator('.board g.glyph[data-piece="6"]')).toHaveCount(0);
+  // e5 takes 1 from d4 and e4 in the branch too, whatever the picks, and lives on 1 (spec 3.9).
+  await expect(page.locator('.board g.glyph[data-piece="6"]')).toHaveCount(1);
+  await expect(page.locator('.board text.hp[data-hp="6"]')).toHaveText('1');
 
   await page.keyboard.press('ArrowLeft');
   await expect(page.locator('.move-list .start button')).toHaveClass(/current/);

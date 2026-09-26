@@ -7,7 +7,7 @@ test('starts a local game and plays a move @smoke', async ({ page }) => {
   await open(page);
   await press(page.getByRole('button', { name: 'Local test game' }));
   await waitForMove(page, 'Athens');
-  await expect(page.locator('.board g.glyph')).toHaveCount(12);
+  await expect(page.locator('.board g.glyph')).toHaveCount(22);
   await press(page.locator('.board g.glyph[data-piece][data-tile="c2"]'));
   await expect(page.locator('.board polygon.kite')).toHaveCount(13);
   // Athens' choices are drawn in Athens' blue, and Sparta's below in Sparta's red (design-m2-m3 7.1).
