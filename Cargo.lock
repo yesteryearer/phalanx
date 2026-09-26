@@ -269,6 +269,7 @@ dependencies = [
  "libm",
  "phalanx-core",
  "phalanx-search",
+ "proptest",
 ]
 
 [[package]]

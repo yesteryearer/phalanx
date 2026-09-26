@@ -18,6 +18,6 @@ mod player;
 mod stand_in;
 
 pub use eval::{Terms, evaluate, score, terms};
-pub use one_move::pick;
+pub use one_move::{OneMove, pick};
 pub use player::Player;
 pub use stand_in::stand_in;
