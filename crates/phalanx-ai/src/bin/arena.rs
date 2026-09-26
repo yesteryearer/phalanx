@@ -244,6 +244,27 @@ mod tests {
     }
 
     #[test]
+    fn records_are_written_one_file_a_game() {
+        let dir =
+            std::env::temp_dir().join(format!("phalanx-arena-records-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let line =
+            format!("--x uniform --y uniform --pairs 1 --threads 1 --records {}", dir.display());
+        run(&args(&line)).unwrap();
+        let mut names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort_unstable();
+        assert_eq!(names, ["game-0001.txt", "game-0002.txt"]);
+        let first = std::fs::read_to_string(dir.join("game-0001.txt")).unwrap();
+        let header =
+            "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v2\"]\n[Date \"\"]\n[Athens \"uniform seed ";
+        assert!(first.starts_with(header), "{first}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn a_match_prints_its_header_and_tally() {
         let text = run(&args("--x uniform --y uniform --pairs 1 --threads 1")).unwrap();
         assert!(

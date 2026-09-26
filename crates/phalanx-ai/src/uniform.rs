@@ -53,6 +53,14 @@ mod tests {
     }
 
     #[test]
+    fn nothing_to_choose_outside_the_move_phase() {
+        let rules = Ruleset::default();
+        let combat: State =
+            rules.parse("A C 5 0-0 AHe4N4 SHe5N4 SHf5SE1").unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(Uniform::new(rules, 1).choose_action(&combat), None);
+    }
+
+    #[test]
     fn its_picks_are_the_stand_ins() {
         let rules = Ruleset::default();
         let s: State = rules

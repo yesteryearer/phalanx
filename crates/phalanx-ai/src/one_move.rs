@@ -96,6 +96,11 @@ mod tests {
         assert_eq!(pick(&[1.0; 10], 0.999, 1.5), 7, "only the first eight are weighed");
         assert_eq!(pick(&scores, 0.99, 0.0), 0, "temperature 0 takes the best");
         assert_eq!(pick(&[], 0.5, 1.5), 0);
+        assert_eq!(
+            pick(&scores, 1.5, 1.5),
+            2,
+            "a draw past every weight takes the last of the eight"
+        );
     }
 
     /// The one-move player's action in a position, in notation.
