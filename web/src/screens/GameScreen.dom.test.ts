@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import overEvents from '../../tests/fixtures/over.events';
 import q39Assign from '../../tests/fixtures/q39.assign';
 import q39Locked from '../../tests/fixtures/q39.locked';
 import q39Played from '../../tests/fixtures/q39.played';
@@ -9,6 +10,18 @@ import q39View from '../../tests/fixtures/q39.view';
 import { Q39, fakeGame, viewed } from '../../tests/support/fake-game';
 import GameScreen from './GameScreen.vue';
 import HomeScreen from './HomeScreen.vue';
+
+// Browsers give elements an inert property, which Vue sets; jsdom has none, so Vue would write the value
+// into the attribute instead. This one reflects the attribute, as the browsers' does.
+Object.defineProperty(HTMLElement.prototype, 'inert', {
+  configurable: true,
+  get(this: HTMLElement) {
+    return this.hasAttribute('inert');
+  },
+  set(this: HTMLElement, on: boolean) {
+    this.toggleAttribute('inert', on);
+  },
+});
 
 /** The game screen on a fake authority, in the worked example's move window. */
 async function inWorkedExample() {
@@ -126,6 +139,30 @@ describe('the game screen (W12, spec 9.3)', () => {
     screen.unmount();
   });
 
+  it('holds the game still behind the result until it is closed', async () => {
+    const h = fakeGame();
+    const screen = mount(GameScreen, { props: { game: h.game }, attachTo: document.body });
+    await h.game.start('A M 7 0-0 AHe6N4 SHe5S2');
+    await h.send(...overEvents);
+    await h.at(4000);
+    await flushPromises();
+    // The result takes the focus, and the game behind it takes no keys, taps or focus.
+    const panel = screen.find('.curtain [role="dialog"]');
+    expect(document.activeElement).toBe(panel.element);
+    expect(screen.find('.play').attributes('inert')).toBe('');
+    const calls = h.calls.length;
+    await press('ArrowLeft');
+    expect(h.calls).toHaveLength(calls);
+    await panel.findAll('button')[2]?.trigger('click');
+    expect(screen.find('.play').attributes('inert')).toBeUndefined();
+    await press('ArrowLeft');
+    expect(h.calls.slice(-2)).toEqual([
+      { type: 'position', node: 0 },
+      { type: 'legalActions', node: 0 },
+    ]);
+    screen.unmount();
+  });
+
   it('says so when the engine stops', async () => {
     const { h, screen } = await inWorkedExample();
     h.fail();
@@ -133,6 +170,11 @@ describe('the game screen (W12, spec 9.3)', () => {
     expect(screen.find('.curtain [role="alert"] h2').text()).toBe(
       'The game engine stopped working',
     );
+    expect(screen.find('.play').attributes('inert')).toBe('');
+    await screen.find('g.glyph[data-piece="5"] circle.shield').trigger('click');
+    await screen.find('polygon.kite[data-action="g5-g6:NW"]').trigger('click');
+    await press('Enter');
+    expect(h.calls.filter((c) => c.type === 'submitAction')).toEqual([]);
     screen.unmount();
   });
 

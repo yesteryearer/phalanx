@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The game screen (spec 9.3): the phase bar and the board, and beside them the turn, the score, what to
 // do, the lock-in chips, the controls, the moves and the record, with the damage legend below.
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import HexBoard from '../board/HexBoard.vue';
 import { sideName } from '../game/format';
@@ -33,11 +33,14 @@ const {
 // Closing the Game over panel leaves the finished game on screen; a new result opens it again.
 const closed = ref(false);
 watch(over, () => (closed.value = false));
+// The result, or a stopped engine, covers the game: nothing behind it takes keys, taps or the focus.
+const covered = computed(() => failed.value || (over.value !== null && !closed.value));
 
 // Enter ends the turn or locks in and Esc cancels (spec 9.8), unless a control has the focus; the arrow
 // keys step through the moves (spec 9.3), unless a text field has it.
 function onKey(event: KeyboardEvent): void {
   const { key, target } = event;
+  if (covered.value) return;
   const within = (selector: string) =>
     target instanceof Element && target.closest(selector) !== null;
   if (key === 'Enter' || key === 'Escape') {
@@ -58,7 +61,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main class="wrap game">
-    <div class="play">
+    <div class="play" :inert="covered">
       <PhaseBar :classes="phases" />
       <div class="board">
         <HexBoard

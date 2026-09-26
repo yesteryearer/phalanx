@@ -24,7 +24,11 @@ test('starts from a position in the address, and ends the game @smoke', async ({
   await expect(page.getByRole('dialog').getByRole('heading')).toHaveText(
     'Athens destroyed Sparta’s last hoplite',
   );
+  // The result has the focus, and the game behind it is out of reach until it is closed.
+  await expect(page.getByRole('dialog')).toBeFocused();
+  await expect(page.locator('.play')).toHaveAttribute('inert', '');
   await page.getByRole('button', { name: 'Look over the game' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.play')).not.toHaveAttribute('inert');
   await expect(page.locator('.move-list li')).toHaveText(['Start', '7. e6:S']);
 });
