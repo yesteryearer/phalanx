@@ -11,7 +11,7 @@ Phalanx is a chess-inspired, turn-based strategy game for two sides, Athens and 
 | `crates/phalanx-core/benches` | Throughput benchmarks, with results in [`BENCHMARKS.md`](BENCHMARKS.md). |
 | `crates/phalanx-session` | A game in progress: whose decision it is, target choices committed then revealed, what each side may see, undo, the record, and the move tree. |
 | `crates/phalanx-wasm` | The authority: one game behind a message API, answered as JSON, and built for the browser with wasm-bindgen. |
-| `web` | The browser app: Vue 3, TypeScript and Vite, with the authority in a Web Worker. Its look is the prototype `spec/explorations/q28-move-input.html`, held equal to it by tests. |
+| `web` | The browser app: Vue 3, TypeScript and Vite, with the authority in a Web Worker. Its look is the prototype `spec/explorations/q28-move-input.html`, plus the rules demo's marks from `spec/explorations/v2-breadth-depth.html`: bonus chips, supports and damage badges. Tests hold the layers rules v2 left unchanged equal to the prototype. |
 | `tests/reference` | Games and positions recorded from the simulator under v1's rules. The engine must reproduce every legal-action set, and every recorded ply feeds the ply laws; since rules v2, their combat outcomes are no longer replayed. Also the rules demo's own answers for every board it shows (`demo.tsv`), which the engine must reproduce exactly, and four seeded random games the engine played (`browser-games.tsv`), which the browser's end-to-end tests play again. |
 | `tools/` | The gate script, the WebAssembly build, and the generator of the reference data. |
 | `spec/` | The specification, the design references, the exploration pages and the simulators behind them. |
