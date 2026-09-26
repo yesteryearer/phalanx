@@ -1,0 +1,255 @@
+//! The arena from the command line (spec 6.7, design-search 3.3):
+//!
+//! ```text
+//! cargo run --release -p phalanx-ai --bin arena -- --x one-move --y uniform [--pairs 100] [--seed 1]
+//!     [--threads 2] [--records DIR] [--position PPN]
+//! ```
+//!
+//! The players are `uniform`, `one-move` (at section 7's temperature, 1.5) and
+//! `one-move:t=<temperature>`. It prints X's results; with `--records` it also writes every game's record
+//! to `DIR/game-0001.txt` and on.
+#![forbid(unsafe_code)]
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::unreachable
+)]
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use phalanx_ai::{Arena, OneMove, Player, Uniform};
+use phalanx_core::{Ruleset, State};
+
+/// A player the command line can build.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Spec {
+    Uniform,
+    OneMove { temperature: f64 },
+}
+
+impl Spec {
+    /// `uniform`, `one-move`, or `one-move:t=<temperature>` with a finite temperature of 0 or more.
+    fn parse(text: &str) -> Result<Spec, String> {
+        match text {
+            "uniform" => Ok(Spec::Uniform),
+            "one-move" => Ok(Spec::OneMove { temperature: 1.5 }),
+            _ => {
+                let t = text.strip_prefix("one-move:t=").ok_or_else(|| {
+                    format!(
+                        "unknown player {text:?}: uniform, one-move or one-move:t=<temperature>"
+                    )
+                })?;
+                match t.parse::<f64>() {
+                    Ok(temperature) if temperature.is_finite() && temperature >= 0.0 => {
+                        Ok(Spec::OneMove { temperature })
+                    }
+                    _ => Err(format!("bad temperature {t:?}: a number of 0 or more")),
+                }
+            }
+        }
+    }
+
+    fn build(self, rules: &Ruleset, seed: u64) -> Box<dyn Player> {
+        match self {
+            Spec::Uniform => Box::new(Uniform::new(rules.clone(), seed)),
+            Spec::OneMove { temperature } => {
+                Box::new(OneMove::new(rules.clone(), seed, temperature))
+            }
+        }
+    }
+}
+
+/// The command line's options: each player's name as given and what it builds, and the match.
+#[derive(Clone, Debug, PartialEq)]
+struct Options {
+    x: (String, Spec),
+    y: (String, Spec),
+    pairs: u32,
+    seed: u64,
+    threads: usize,
+    records: Option<PathBuf>,
+    position: Option<String>,
+}
+
+/// Parses `--name value` pairs. `--x` and `--y` are required; the match defaults to 100 pairs from seed
+/// 1 on two threads.
+fn parse(args: &[String]) -> Result<Options, String> {
+    let (mut x, mut y, mut records, mut position) = (None, None, None, None);
+    let (mut pairs, mut seed, mut threads) = (100, 1, 2);
+    let mut rest = args.iter();
+    while let Some(flag) = rest.next() {
+        let value = rest.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        match flag.as_str() {
+            "--x" => x = Some((value.clone(), Spec::parse(value)?)),
+            "--y" => y = Some((value.clone(), Spec::parse(value)?)),
+            "--pairs" => pairs = number(flag, value)?,
+            "--seed" => seed = number(flag, value)?,
+            "--threads" => threads = number(flag, value)?,
+            "--records" => records = Some(PathBuf::from(value)),
+            "--position" => position = Some(value.clone()),
+            _ => return Err(format!("unknown option {flag}")),
+        }
+    }
+    if pairs == 0 {
+        return Err("--pairs must be at least 1".into());
+    }
+    if threads == 0 {
+        return Err("--threads must be at least 1".into());
+    }
+    let x = x.ok_or_else(|| "--x is missing".to_string())?;
+    let y = y.ok_or_else(|| "--y is missing".to_string())?;
+    Ok(Options { x, y, pairs, seed, threads, records, position })
+}
+
+fn number<T: std::str::FromStr>(flag: &str, value: &str) -> Result<T, String> {
+    value.parse().map_err(|_| format!("{flag} takes a whole number, not {value:?}"))
+}
+
+/// `n` and the noun, singular for one.
+fn count(n: impl Into<u64>, one: &str, many: &str) -> String {
+    let n = n.into();
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// Plays the match the options describe, writes the records if asked, and returns what to print.
+fn run(args: &[String]) -> Result<String, String> {
+    let options = parse(args)?;
+    let rules = Ruleset::default();
+    let start = match &options.position {
+        Some(text) => Some(rules.parse::<State>(text).map_err(|e| format!("--position: {e:?}"))?),
+        None => None,
+    };
+    let [(x_name, x_spec), (y_name, y_spec)] = [options.x.clone(), options.y.clone()];
+    let arena = Arena {
+        rules: rules.clone(),
+        start,
+        pairs: options.pairs,
+        seed: options.seed,
+        threads: options.threads,
+        records: options.records.is_some(),
+        names: [x_name.clone(), y_name.clone()],
+    };
+    let x = |seed| x_spec.build(&rules, seed);
+    let y = |seed| y_spec.build(&rules, seed);
+    let report = arena
+        .run(&x, &y)
+        .map_err(|e| format!("game {}, turn {}: {:?}", e.game + 1, e.turn, e.kind))?;
+    if let Some(dir) = &options.records {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        for (i, game) in report.games.iter().enumerate() {
+            if let Some(record) = &game.record {
+                let path = dir.join(format!("game-{:04}.txt", i + 1));
+                std::fs::write(&path, record).map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+        }
+    }
+    let threads = u64::try_from(options.threads).unwrap_or(u64::MAX);
+    Ok(format!(
+        "{x_name} vs {y_name}: {}, seed {}, {}\n{}\n",
+        count(options.pairs, "pair", "pairs"),
+        options.seed,
+        count(threads, "thread", "threads"),
+        report.tally().describe(&x_name)
+    ))
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match run(&args) {
+        Ok(text) => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("arena: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Options, Spec, parse, run};
+
+    fn args(text: &str) -> Vec<String> {
+        text.split_whitespace().map(String::from).collect()
+    }
+
+    #[test]
+    fn players() {
+        assert_eq!(Spec::parse("uniform"), Ok(Spec::Uniform));
+        assert_eq!(Spec::parse("one-move"), Ok(Spec::OneMove { temperature: 1.5 }));
+        assert_eq!(Spec::parse("one-move:t=0.5"), Ok(Spec::OneMove { temperature: 0.5 }));
+        assert_eq!(Spec::parse("one-move:t=0"), Ok(Spec::OneMove { temperature: 0.0 }));
+        for bad in [
+            "random",
+            "one-move:t=",
+            "one-move:t=hot",
+            "one-move:t=-1",
+            "one-move:t=inf",
+            "one-move:t=NaN",
+        ] {
+            assert!(Spec::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn options_and_their_defaults() {
+        assert_eq!(
+            parse(&args(
+                "--x one-move:t=0 --y uniform --pairs 3 --seed 9 --threads 1 --records out --position P"
+            )),
+            Ok(Options {
+                x: ("one-move:t=0".into(), Spec::OneMove { temperature: 0.0 }),
+                y: ("uniform".into(), Spec::Uniform),
+                pairs: 3,
+                seed: 9,
+                threads: 1,
+                records: Some("out".into()),
+                position: Some("P".into()),
+            })
+        );
+        let defaults = parse(&args("--y uniform --x one-move")).unwrap();
+        assert_eq!((defaults.pairs, defaults.seed, defaults.threads), (100, 1, 2));
+        assert_eq!((defaults.records, defaults.position), (None, None));
+    }
+
+    #[test]
+    fn refusals() {
+        for (line, error) in [
+            ("--x uniform", "--y is missing"),
+            ("--y uniform", "--x is missing"),
+            ("--x uniform --y", "--y needs a value"),
+            ("--x uniform --y uniform --pairs 0", "--pairs must be at least 1"),
+            ("--x uniform --y uniform --threads 0", "--threads must be at least 1"),
+            ("--x uniform --y uniform --pairs many", "--pairs takes a whole number, not \"many\""),
+            ("--x uniform --y uniform --colour red", "unknown option --colour"),
+            (
+                "--x random --y uniform",
+                "unknown player \"random\": uniform, one-move or one-move:t=<temperature>",
+            ),
+        ] {
+            assert_eq!(parse(&args(line)), Err(error.to_string()), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_bad_position_is_refused_before_any_game() {
+        let error = run(&args("--x uniform --y uniform --position nonsense")).unwrap_err();
+        assert!(error.starts_with("--position: "), "{error}");
+    }
+
+    #[test]
+    fn a_match_prints_its_header_and_tally() {
+        let text = run(&args("--x uniform --y uniform --pairs 1 --threads 1")).unwrap();
+        assert!(
+            text.starts_with("uniform vs uniform: 1 pair, seed 1, 1 thread\nuniform  "),
+            "{text}"
+        );
+        assert!(text.contains("\n  as Athens ") && text.ends_with(" turns\n"), "{text}");
+    }
+}
