@@ -427,7 +427,8 @@ fn centre_points_the_round_limit_and_the_last_picks_end_games_too() {
             piece(2, "S", "h8", 3, 4),
             piece(3, "S", "i8", 4, 4),
         ],
-        "[]",
+        // i8, turned one corner in toward h8, forms a wall with it (spec 3.3).
+        "[[3,2]]",
     );
     assert_eq!(kinds(&out), ["played", "reveal", "view", "gameOver"]);
     assert_eq!(

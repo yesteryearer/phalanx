@@ -1,12 +1,12 @@
 //! Laws every ply obeys, whatever its source: the reference games or random play.
 
-use phalanx_core::{Dir, Ruleset, Side, State, Strike, Sym, Symmetric, WallLink};
+use phalanx_core::{Dir, Ruleset, Side, State, Strike, Support, Sym, Symmetric, WallLink};
 
 use crate::support::rng::Ply;
 
 /// Every step of the ply commutes with all twelve symmetries (spec 3.10, 11.2): the action and its
-/// preview, the strikers, the strike between every pair of neighbours, the wall links, and the
-/// resolution with the same picks.
+/// preview, the strikers, the strike between every pair of neighbours, the wall links and supports,
+/// and the resolution with the same picks.
 pub fn assert_equivariant(rules: &Ruleset, ply: &Ply, at: &str) {
     let board = rules.board();
     let preview = rules.preview(&ply.before, ply.action);
@@ -14,6 +14,11 @@ pub fn assert_equivariant(rules: &Ruleset, ply: &Ply, at: &str) {
     let walls = |s: &State, g: Sym| {
         let mut links: Vec<WallLink> = rules.walls(s).map(|w| w.map(g, board)).collect();
         links.sort_unstable_by_key(|w| (w.left, w.right));
+        links
+    };
+    let supports = |s: &State, g: Sym| {
+        let mut links: Vec<Support> = rules.supports(s).map(|u| u.map(g, board)).collect();
+        links.sort_unstable_by_key(|u| (u.supporter, u.supported));
         links
     };
     let pieces = || ply.combat.pieces(Side::Athens).iter().chain(ply.combat.pieces(Side::Sparta));
@@ -37,6 +42,11 @@ pub fn assert_equivariant(rules: &Ruleset, ply: &Ply, at: &str) {
             }
         }
         assert_eq!(walls(&combat, Sym::IDENTITY), walls(&ply.combat, g), "{at}, {g:?}: walls");
+        assert_eq!(
+            supports(&combat, Sym::IDENTITY),
+            supports(&ply.combat, g),
+            "{at}, {g:?}: supports"
+        );
         let [athens, sparta] = ply.picks.map(|a| a.map(g, board));
         assert_eq!(
             rules.resolve_combat(&combat, &athens, &sparta),

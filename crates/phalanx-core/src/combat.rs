@@ -82,15 +82,6 @@ pub struct Strike {
     pub damage: u8,
 }
 
-/// A pair of side-by-side friends facing the same way, left member first.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct WallLink {
-    /// The member whose right-side tile holds the other.
-    pub left: Tile,
-    /// The member on its right.
-    pub right: Tile,
-}
-
 impl Symmetric for Options {
     fn map(&self, g: Sym, board: &Board) -> Options {
         match *self {
@@ -140,14 +131,6 @@ impl Symmetric for Strike {
     }
 }
 
-impl Symmetric for WallLink {
-    fn map(&self, g: Sym, board: &Board) -> WallLink {
-        let [left, right] = [self.left, self.right].map(|t| t.map(g, board));
-        // The mirror swaps left and right, so the other member now leads.
-        if g.mirror() { WallLink { left: right, right: left } } else { WallLink { left, right } }
-    }
-}
-
 impl Ruleset {
     /// Every piece with an enemy in a front tile, and its options (spec 3.7), in tile order. In phase C
     /// this is the pending combat; it is a plain query on the board in any phase.
@@ -194,16 +177,6 @@ impl Ruleset {
             defender,
             group,
             damage: damage(stats.attack, wall, stats.armor, group),
-        })
-    }
-
-    /// The wall links on the board, for display: each pair of side-by-side friends with the same
-    /// facing, once, left member first. Athens' links come first, each side's in tile order.
-    pub fn walls<'a>(&'a self, s: &'a State) -> impl Iterator<Item = WallLink> + 'a {
-        Side::BOTH.into_iter().flat_map(move |side| {
-            s.pieces(side).iter().filter_map(move |&p| {
-                self.partner(s, side, p, Slot::Right).map(|right| WallLink { left: p.tile, right })
-            })
         })
     }
 
@@ -517,23 +490,7 @@ mod strike_tests {
     }
 
     #[test]
-    fn walls_of_the_start() {
-        let rules = rules();
-        let s = rules.initial();
-        let b = rules.board();
-        let links: Vec<String> =
-            rules.walls(&s).map(|w| format!("{}-{}", b.name(w.left), b.name(w.right))).collect();
-        assert_eq!(
-            links,
-            [
-                "a2-b2", "b2-c2", "c2-d2", "d2-e2", "e2-f2", "e8-d8", "f8-e8", "g8-f8", "h8-g8",
-                "i8-h8"
-            ]
-        );
-    }
-
-    #[test]
-    fn symmetries_move_the_tiles_and_the_mirror_swaps_left_and_right() {
+    fn symmetries_move_the_tiles_and_the_mirror_swaps_front_left_and_front_right() {
         let rules = rules();
         let b = rules.board();
         let t = |n: &str| b.parse_tile(n).unwrap();
@@ -555,11 +512,6 @@ mod strike_tests {
             strike.map(Sym::MIRROR, b),
             Strike { attacker: t("d6"), defender: t("e6"), ..strike }
         );
-        // Athens' a2-b2 link at the start: a sixth of a turn gives b6-b5 facing NE; the mirror sends a2
-        // to f2 and b2 to e2, and e2 is now the left member.
-        let link = WallLink { left: t("a2"), right: t("b2") };
-        assert_eq!(link.map(r1, b), WallLink { left: t("b6"), right: t("b5") });
-        assert_eq!(link.map(Sym::MIRROR, b), WallLink { left: t("e2"), right: t("f2") });
     }
 
     #[test]

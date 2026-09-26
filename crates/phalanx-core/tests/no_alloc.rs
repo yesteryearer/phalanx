@@ -76,6 +76,7 @@ fn a_ply_never_allocates() {
                     }
                 }
                 let _ = black_box(rules.walls(&combat).count());
+                let _ = black_box(rules.supports(&combat).count());
                 let _ = black_box(
                     rules.resolve_combat(&combat, &picks[0], &picks[1]).expect("valid picks"),
                 );
