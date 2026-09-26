@@ -98,6 +98,16 @@ describe('the presentation queue (W6, spec 9.6)', () => {
     });
   });
 
+  it('outlines the move being played from its first frame', () => {
+    const h = harness();
+    h.p.push([viewed(startView)]);
+    expect(h.at(0).last).toBeNull();
+    h.p.push([viewed(q39View), played]);
+    expect(h.at(10).last).toEqual({ from: 'g5', to: 'g6' });
+    h.p.push([presentingAfterMove]);
+    expect(h.at(250).last).toEqual({ from: 'g5', to: 'g6' });
+  });
+
   it('halves every duration when Fast, the jab included', () => {
     const h = harness('fast');
     h.p.push([viewed(q39View), played, revealed, presentingAfterReveal]);

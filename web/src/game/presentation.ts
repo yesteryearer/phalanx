@@ -24,6 +24,8 @@ export interface Shown {
   readonly phase: Phase;
   /** The phases of this turn that had nothing to show. */
   readonly skipped: ReadonlySet<Phase>;
+  /** The last move's tiles, from the moment it starts to be shown. */
+  readonly last: { readonly from: string; readonly to: string } | null;
 }
 
 export interface Clock {
@@ -70,6 +72,7 @@ export function presenter(
   let cursor = 0;
   let view: View | null = null;
   let board: Board | null = null;
+  let last: Shown['last'] = null;
   let skipped = new Set<Phase>();
   let assigned = false;
   let revealed = false;
@@ -82,6 +85,7 @@ export function presenter(
       case 'view':
         view = event.view;
         board = boardOf(event.view);
+        last = event.view.last;
         if (event.view.stage.kind === 'move') {
           skipped = new Set();
           assigned = false;
@@ -92,6 +96,8 @@ export function presenter(
       case 'played': {
         const from = board?.pieces.find((p) => p.id === event.piece);
         const then = boardOf(event.board);
+        const to = then.pieces.find((p) => p.id === event.piece);
+        if (from && to) last = { from: from.tile, to: to.tile };
         if (!from) {
           board = then;
           return;
@@ -191,7 +197,7 @@ export function presenter(
       acknowledged = view;
       on.done();
     }
-    on.change({ view, frame: frameAt(now), phase: phase(), skipped: new Set(skipped) });
+    on.change({ view, frame: frameAt(now), phase: phase(), skipped: new Set(skipped), last });
   }
 
   function frameAt(now: number): Frame | null {
