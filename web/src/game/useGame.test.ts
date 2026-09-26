@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import q39Assign from '../../tests/fixtures/q39.assign';
+import q39Explored from '../../tests/fixtures/q39.explored';
 import q39Locked from '../../tests/fixtures/q39.locked';
 import q39Played from '../../tests/fixtures/q39.played';
 import q39Preview from '../../tests/fixtures/q39.preview';
@@ -10,6 +11,17 @@ import startActions from '../../tests/fixtures/start.actions';
 import startView from '../../tests/fixtures/start.view';
 import { Q39, fakeGame, viewed } from '../../tests/support/fake-game';
 import { DEFAULTS } from '../settings/settings';
+
+/** A local game from the worked example, its turn 23 played out and the next window open. */
+async function afterTurn23() {
+  const h = fakeGame();
+  await h.game.start(Q39);
+  await h.send(viewed(q39View), ...q39Played);
+  await h.at(250);
+  await h.send(viewed(q39Assign), viewed(q39Locked), ...q39Reveal);
+  await h.at(4250);
+  return h;
+}
 
 describe('the game controller (W12)', () => {
   it('starts a local test game, and asks for the legal actions when a move window opens', async () => {
@@ -26,6 +38,7 @@ describe('the game controller (W12)', () => {
       cancel: { shown: true, enabled: false },
       lock: { shown: false, enabled: false },
       undo: { shown: true, enabled: false },
+      back: { shown: false, enabled: false },
     });
     expect(h.game.phases.value).toEqual(['now', '', '', '', '', '']);
   });
@@ -183,6 +196,86 @@ describe('the game controller (W12)', () => {
     await h.send(viewed(startView));
     expect(h.game.status.value).toBe('Athens’ move. Tap one of your hoplites.');
     expect(h.calls.at(-1)).toEqual({ type: 'legalActions' });
+  });
+
+  it('looks back at any position of the game, and comes back to it (spec 9.3)', async () => {
+    const h = await afterTurn23();
+    const tip = {
+      rows: [{ node: 1, line: '23. g5-g6:NW [A: g6>f6] [S: e5>e4]', depth: 0, main: true }],
+      current: 1,
+      pending: null,
+    };
+    expect(h.game.tree.value).toEqual(tip);
+    expect([h.game.browsing.value, h.game.controls.value.back.shown]).toEqual([null, false]);
+    h.game.key('ArrowLeft');
+    await h.settle();
+    expect(h.calls.slice(-2)).toEqual([
+      { type: 'position', node: 0 },
+      { type: 'legalActions', node: 0 },
+    ]);
+    expect(h.game.browsing.value).toBe('Looking at the start of the game.');
+    expect(h.game.tree.value.current).toBe(0);
+    expect(h.game.turn.value).toEqual({ round: 12, of: 60, side: 'A' });
+    expect(h.game.score.value).toEqual({ points: [1, 2], pieces: [6, 6], toWin: 5 });
+    expect(h.game.scene.value?.glyphs.find((g) => g.id === 5)?.tile).toBe('g5');
+    expect(h.game.status.value).toBe('Athens’ move. Tap one of your hoplites.');
+    expect(h.game.controls.value).toEqual({
+      endTurn: { shown: true, enabled: false },
+      cancel: { shown: true, enabled: false },
+      lock: { shown: false, enabled: false },
+      undo: { shown: false, enabled: false },
+      back: { shown: true, enabled: true },
+    });
+    // Forward from the start is the game's next position, which is where the game stands.
+    h.game.key('ArrowRight');
+    expect([h.game.browsing.value, h.game.tree.value.current]).toEqual([null, 1]);
+    await h.game.select(0);
+    h.game.back();
+    expect(h.game.browsing.value).toBeNull();
+  });
+
+  it('plays a variation from a position, both sides choosing openly (spec 9.3)', async () => {
+    const h = await afterTurn23();
+    await h.game.select(0);
+    h.game.tap({ kind: 'piece', piece: 5 });
+    h.game.tap({ kind: 'kite', action: 'g5-g6:NW' });
+    await h.settle();
+    expect(h.calls.at(-1)).toEqual({ type: 'preview', action: 'g5-g6:NW', node: 0 });
+    h.game.endTurn();
+    await h.settle();
+    expect(h.game.status.value).toMatch(/^Athens assigns attacks\./);
+    expect(h.game.scene.value?.rings).toHaveLength(2);
+    h.game.tap({ kind: 'piece', piece: 10 });
+    h.game.key('Enter');
+    expect(h.game.status.value).toMatch(/^Sparta assigns attacks\./);
+    expect(h.game.chips.value.map((c) => c.text)).toEqual([
+      'Athens · locked in',
+      'Sparta · choosing',
+    ]);
+    h.game.tap({ kind: 'piece', piece: 3 });
+    h.game.lockIn();
+    await h.settle();
+    expect(h.calls.slice(-3)).toEqual([
+      { type: 'explore', node: 0, action: 'g5-g6:NW', pairs: [[[5, 10]], [[6, 3]]] },
+      { type: 'position', node: 2 },
+      { type: 'legalActions', node: 2 },
+    ]);
+    await h.send(viewed(q39Explored));
+    expect(h.game.tree.value.rows.map((r) => [r.node, r.depth])).toEqual([
+      [1, 0],
+      [2, 1],
+    ]);
+    expect(h.game.tree.value.current).toBe(2);
+  });
+
+  it('drops a position that comes back after the board has moved on', async () => {
+    const h = await afterTurn23();
+    const release = h.hold('position');
+    const looking = h.game.select(0);
+    h.game.back();
+    release(q39View);
+    await looking;
+    expect([h.game.browsing.value, h.game.tree.value.current]).toEqual([null, 1]);
   });
 
   it('commits at once with instant moves, and hides End turn', async () => {

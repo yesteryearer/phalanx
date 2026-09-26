@@ -1,0 +1,43 @@
+// The move tree in a browser (spec 9.3): look back at any position, branch a variation from it, step with
+// the arrow keys, and come back to the game, whose record stays as played.
+import { expect, test } from '@playwright/test';
+
+import { assign, open, play, waitForMove } from './support';
+
+const Q39 =
+  'A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3';
+const GAME = '23. g5-g6:NW [A: g6>f6] [S: e5>e4]';
+const BRANCH = '23. g5-g6:NW [A: g6>g7] [S: e5>d4]';
+
+test('branches from the start of the game and comes back to it', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await open(page, `/?ppn=${encodeURIComponent(Q39)}`);
+  await waitForMove(page, 'Athens');
+  await play(page, 'g5-g6:NW');
+  await assign(page, 'A: g6>f6');
+  await assign(page, 'S: e5>e4');
+  await waitForMove(page, 'Sparta');
+  const moves = page.locator('.move-list li');
+  await expect(moves).toHaveText(['Start', GAME]);
+
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(page.locator('.looking')).toHaveText('Looking at the start of the game.');
+  await expect(page.locator('.board g.glyph[data-piece="5"]')).toHaveAttribute('data-tile', 'g5');
+  await play(page, 'g5-g6:NW');
+  await assign(page, 'A: g6>g7');
+  await assign(page, 'S: e5>d4');
+  await expect(moves).toHaveText(['Start', GAME, BRANCH]);
+  await expect(page.locator('.move-list .variation button')).toHaveClass(/current/);
+  await expect(page.locator('.looking')).toHaveText(`Looking at the position after ${BRANCH}.`);
+  // e5 falls in the branch too: d4 and e4 strike it for 2 whatever the picks.
+  await expect(page.locator('.board g.glyph[data-piece="6"]')).toHaveCount(0);
+
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.move-list .start button')).toHaveClass(/current/);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.looking')).toHaveCount(0);
+  await waitForMove(page, 'Sparta');
+  await page.locator('.side').getByRole('button', { name: 'Copy game record' }).click();
+  const record = await page.evaluate(() => navigator.clipboard.readText());
+  expect(record.trimEnd().split('\n').at(-1)).toBe(GAME);
+});

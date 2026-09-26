@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { describeResult, isoDate, moveStatus, phaseStatus, roundOf, sideName } from './format';
+import {
+  describeResult,
+  isoDate,
+  lookingAt,
+  moveStatus,
+  phaseStatus,
+  roundOf,
+  sideName,
+} from './format';
 
 describe('the words the game uses (W13, reviewed by the owner)', () => {
   it('names the sides and counts rounds of two turns', () => {
@@ -11,6 +19,13 @@ describe('the words the game uses (W13, reviewed by the owner)', () => {
   it('dates the record by the local calendar', () => {
     expect(isoDate(new Date(2026, 8, 6, 23, 59))).toBe('2026-09-06');
     expect(isoDate(new Date(2027, 0, 1, 0, 0))).toBe('2027-01-01');
+  });
+
+  it('says which position of the game is on the board while looking back', () => {
+    expect(lookingAt(null)).toBe('Looking at the start of the game.');
+    expect(lookingAt('23. g5-g6:NW [A: g6>f6] [S: e5>e4]')).toBe(
+      'Looking at the position after 23. g5-g6:NW [A: g6>f6] [S: e5>e4].',
+    );
   });
 
   it('describes every result in words (spec 9.2)', () => {

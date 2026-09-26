@@ -13,7 +13,7 @@ test('starts a local game and plays a move @smoke', async ({ page }) => {
   await page.locator('.board polygon.kite[data-action="c2-c3:N"]').click();
   await page.getByRole('button', { name: 'End turn' }).click();
   await waitForMove(page, 'Sparta');
-  await expect(page.locator('.move-list li')).toHaveText(['1. c2-c3:N']);
+  await expect(page.locator('.move-list li')).toHaveText(['Start', '1. c2-c3:N']);
   await expect(page.locator('.board polygon.last')).toHaveCount(2);
 });
 
@@ -26,5 +26,5 @@ test('starts from a position in the address, and ends the game @smoke', async ({
   );
   await page.getByRole('button', { name: 'Look over the game' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator('.move-list li')).toHaveText(['7. e6:S']);
+  await expect(page.locator('.move-list li')).toHaveText(['Start', '7. e6:S']);
 });

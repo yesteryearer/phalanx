@@ -101,6 +101,52 @@ body {
   font-size: 0.9rem;
   color: var(--ink-2);
 }
+/* Each move is a button: choosing one puts its position on the board (spec 9.3). Variations are indented
+   by their depth and set in italics, as a chess analysis board sets them. */
+.move-list button {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 1px 8px 1px calc(8px + var(--depth, 0) * 1.2em);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.move-list button:hover {
+  background: var(--bg);
+}
+.move-list button.current {
+  background: var(--sel);
+}
+.move-list button:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 1px;
+}
+.move-list .start button,
+.move-list .variation button {
+  color: var(--ink-2);
+}
+.move-list .variation button {
+  font-style: italic;
+}
+.move-list .pending {
+  padding: 1px 8px;
+  color: var(--ink-2);
+}
+
+/* Which position is on the board while looking back through the moves. */
+.looking {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 0.9rem;
+  background: var(--you-soft);
+  border: 1px solid var(--you-line);
+  border-radius: 9px;
+}
 
 /* Copy game record, with the text box where there is no clipboard (spec 9.7). */
 .record {

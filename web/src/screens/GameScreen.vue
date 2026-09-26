@@ -15,20 +15,38 @@ import ScorePanel from '../ui/ScorePanel.vue';
 
 const props = defineProps<{ game: ReturnType<typeof useGame> }>();
 const emit = defineEmits<{ rematch: []; home: [] }>();
-const { scene, status, phases, chips, controls, turn, score, moves, over, failed, notice } =
-  props.game;
+const {
+  scene,
+  status,
+  phases,
+  chips,
+  controls,
+  turn,
+  score,
+  tree,
+  browsing,
+  over,
+  failed,
+  notice,
+} = props.game;
 
 // Closing the Game over panel leaves the finished game on screen; a new result opens it again.
 const closed = ref(false);
 watch(over, () => (closed.value = false));
 
-// Enter ends the turn or locks in, Esc cancels (spec 9.8), unless a control has the focus.
+// Enter ends the turn or locks in and Esc cancels (spec 9.8), unless a control has the focus; the arrow
+// keys step through the moves (spec 9.3), unless a text field has it.
 function onKey(event: KeyboardEvent): void {
-  if (event.key !== 'Enter' && event.key !== 'Escape') return;
-  if (event.target instanceof Element && event.target.closest('button, input, select, textarea'))
-    return;
+  const { key, target } = event;
+  const within = (selector: string) =>
+    target instanceof Element && target.closest(selector) !== null;
+  if (key === 'Enter' || key === 'Escape') {
+    if (within('button, input, select, textarea')) return;
+  } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    if (within('input, select, textarea')) return;
+  } else return;
   event.preventDefault();
-  props.game.key(event.key);
+  props.game.key(key);
 }
 onMounted(() => {
   document.addEventListener('keydown', onKey);
@@ -61,6 +79,7 @@ onBeforeUnmount(() => {
           :pieces="score.pieces"
           :to-win="score.toWin"
         />
+        <p v-if="browsing" class="looking">{{ browsing }}</p>
         <p class="say" aria-live="polite">{{ status }}</p>
         <p v-if="notice" class="notice" role="alert">{{ notice }}</p>
         <div class="chips">
@@ -108,9 +127,20 @@ onBeforeUnmount(() => {
           >
             Undo
           </button>
+          <button v-if="controls.back.shown" type="button" class="btn" @click="game.back">
+            Back to the game
+          </button>
         </div>
-        <p class="keys"><kbd>Enter</kbd> ends the turn or locks in · <kbd>Esc</kbd> cancels</p>
-        <MoveList :moves="moves" />
+        <p class="keys">
+          <kbd>Enter</kbd> ends the turn or locks in · <kbd>Esc</kbd> cancels · <kbd>←</kbd>
+          <kbd>→</kbd> step through the moves
+        </p>
+        <MoveList
+          :rows="tree.rows"
+          :current="tree.current"
+          :pending="tree.pending"
+          @select="game.select"
+        />
         <RecordCopy :record="game.record" />
       </div>
     </div>

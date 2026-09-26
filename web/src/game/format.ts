@@ -46,6 +46,10 @@ export function describeResult(
   }
 }
 
+/** Which position of the move tree is on the board while looking back (spec 9.3). */
+export const lookingAt = (line: string | null): string =>
+  line === null ? 'Looking at the start of the game.' : `Looking at the position after ${line}.`;
+
 /** What to do in a move window: before selecting, with a hoplite selected, and with a move pending. */
 export function moveStatus(
   side: Side,

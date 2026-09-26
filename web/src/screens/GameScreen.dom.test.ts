@@ -2,7 +2,9 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import q39Assign from '../../tests/fixtures/q39.assign';
+import q39Locked from '../../tests/fixtures/q39.locked';
 import q39Played from '../../tests/fixtures/q39.played';
+import q39Reveal from '../../tests/fixtures/q39.reveal';
 import q39View from '../../tests/fixtures/q39.view';
 import { Q39, fakeGame, viewed } from '../../tests/support/fake-game';
 import GameScreen from './GameScreen.vue';
@@ -131,6 +133,40 @@ describe('the game screen (W12, spec 9.3)', () => {
     expect(screen.find('.curtain [role="alert"] h2').text()).toBe(
       'The game engine stopped working',
     );
+    screen.unmount();
+  });
+
+  it('looks back at a position from the move list, and comes back with the arrow or the button', async () => {
+    const { h, screen } = await inWorkedExample();
+    await h.send(...q39Played);
+    await h.at(250);
+    await h.send(viewed(q39Assign), viewed(q39Locked), ...q39Reveal);
+    await h.at(4250);
+    await flushPromises();
+    const items = () => screen.findAll('.move-list li').map((li) => li.text());
+    expect(items()).toEqual(['Start', '23. g5-g6:NW [A: g6>f6] [S: e5>e4]']);
+    expect(screen.find('.move-list button.current').text()).toBe(
+      '23. g5-g6:NW [A: g6>f6] [S: e5>e4]',
+    );
+    await screen.find('.move-list .start button').trigger('click');
+    await flushPromises();
+    expect(h.calls.slice(-2)).toEqual([
+      { type: 'position', node: 0 },
+      { type: 'legalActions', node: 0 },
+    ]);
+    expect(screen.find('.looking').text()).toBe('Looking at the start of the game.');
+    expect(screen.find('.move-list button.current').text()).toBe('Start');
+    expect(buttons(screen).map(([text]) => text)).toEqual([
+      'End turn',
+      'Cancel',
+      'Back to the game',
+    ]);
+    await press('ArrowRight');
+    expect(screen.find('.looking').exists()).toBe(false);
+    await screen.find('.move-list .start button').trigger('click');
+    await flushPromises();
+    await screen.findAll('.side .buttons button').at(-1)?.trigger('click');
+    expect(screen.find('.looking').exists()).toBe(false);
     screen.unmount();
   });
 

@@ -6,6 +6,7 @@ import { type GameDeps, useGame } from '../../src/game/useGame';
 import type { AuthorityEvent, Call, View } from '../../src/protocol/types';
 import { DEFAULTS, type Settings } from '../../src/settings/settings';
 import q39Actions from '../fixtures/q39.actions';
+import q39Position from '../fixtures/q39.position';
 import q39Preview from '../fixtures/q39.preview';
 
 export const Q39 =
@@ -24,6 +25,8 @@ export function fakeGame(settings: Settings = DEFAULTS) {
     presentationDone: null,
     undo: null,
     exportRecord: '[Game "Phalanx"]\n',
+    position: q39Position,
+    explore: 2,
   };
   let now = 0;
   let frames: (() => void)[] = [];

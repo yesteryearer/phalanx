@@ -1,16 +1,20 @@
 // The game controller: it talks to the authority, feeds its events to the presentation queue, turns taps
-// and keys into orders and assignments, and gives the screen everything it shows as reactive state. The
-// authority's messages are held whole in shallow refs and replaced, never made deeply reactive.
+// and keys into orders and assignments, lets the player look back through the move tree and branch from
+// it, and gives the screen everything it shows as reactive state. The authority's messages are held whole
+// in shallow refs and replaced, never made deeply reactive.
 
 import { computed, markRaw, shallowRef } from 'vue';
 
 import { AuthorityRefusal, type Client } from '../authority/client';
-import { type Scene, scene as draw } from '../board/scene';
+import { type Scene, type SceneInput, scene as draw } from '../board/scene';
 import type { Tap } from '../board/tap';
 import type {
   AuthorityEvent,
+  Board,
   Call,
   LegalAction,
+  Pair,
+  Position,
   Preview,
   Reason,
   Replies,
@@ -20,6 +24,7 @@ import type {
 } from '../protocol/types';
 import type { Settings } from '../settings/settings';
 import {
+  type AssignInput,
   type Assigning,
   complete,
   nextAssigning,
@@ -27,10 +32,11 @@ import {
   startAssigning,
   whoAssigns,
 } from './assign';
-import { describeResult, moveStatus, phaseStatus, roundOf, sideName } from './format';
+import { describeResult, lookingAt, moveStatus, phaseStatus, roundOf, sideName } from './format';
 import { type Input, NO_ORDERS, type Orders, nextOrders } from './orders';
 import { phaseClasses } from './phases';
 import { type Clock, type Shown, presenter } from './presentation';
+import { type Row, rows, stepFrom } from './tree';
 
 export interface GameDeps {
   /** Connects to the authority, which gives each event to `onEvent` and says if it fails. */
@@ -56,6 +62,7 @@ export interface Controls {
   readonly cancel: Control;
   readonly lock: Control;
   readonly undo: Control;
+  readonly back: Control;
 }
 
 export interface Over {
@@ -65,6 +72,34 @@ export interface Over {
   readonly words: string;
 }
 
+/** A move window: the legal actions from a position, the orders given there, and the previews asked for. */
+interface MoveWindow {
+  /** The position of the move tree it is at, or null for the game itself. */
+  readonly node: number | null;
+  readonly actions: readonly LegalAction[];
+  readonly orders: Orders;
+  readonly previews: ReadonlyMap<string, Preview>;
+}
+
+/** A variation's targets being chosen: both sides in turn, openly (spec 9.3). */
+interface Variation {
+  readonly action: string;
+  readonly combat: Preview;
+  /** The sides still to choose after the one choosing now. */
+  readonly after: readonly Side[];
+  /** The picks locked in so far: Athens', then Sparta's. */
+  readonly picks: readonly [readonly Pair[], readonly Pair[]];
+  readonly assigning: Assigning;
+}
+
+/** A position of the move tree on the board while looking back. */
+interface Browse {
+  readonly node: number;
+  readonly position: Position;
+  readonly window: MoveWindow;
+  readonly variation: Variation | null;
+}
+
 const NOTHING_SHOWN: Shown = {
   view: null,
   frame: null,
@@ -72,18 +107,31 @@ const NOTHING_SHOWN: Shown = {
   skipped: new Set(),
   last: null,
 };
+const openWindow = (node: number | null, actions: readonly LegalAction[] = []): MoveWindow => ({
+  node,
+  actions,
+  orders: NO_ORDERS,
+  previews: new Map(),
+});
+const other = (side: Side): Side => (side === 'A' ? 'S' : 'A');
+const index = (side: Side): 0 | 1 => (side === 'A' ? 0 : 1);
+
+/** Whether `side` has still to lock in a variation's picks. */
+const chooses = (v: Variation, side: Side): boolean =>
+  v.assigning.side === side || v.after.includes(side);
 
 export function useGame(deps: GameDeps) {
   const shown = shallowRef<Shown>(NOTHING_SHOWN);
-  const actions = shallowRef<readonly LegalAction[]>([]);
-  const orders = shallowRef<Orders>(NO_ORDERS);
-  const previews = shallowRef<ReadonlyMap<string, Preview>>(new Map());
+  const live = shallowRef<MoveWindow>(openWindow(null));
   const assigning = shallowRef<Assigning | null>(null);
+  const browse = shallowRef<Browse | null>(null);
   const over = shallowRef<Over | null>(null);
   const failed = shallowRef(false);
   const notice = shallowRef<string | null>(null);
-  /** The view whose decision window is open: replies meant for an older one are dropped. */
+  /** The view whose decision window is open in the game: replies meant for an older one are dropped. */
   let window: View | null = null;
+  /** Counts the positions looked at: replies meant for an earlier one are dropped. */
+  let looking = 0;
 
   const present = presenter(
     deps.clock,
@@ -124,11 +172,9 @@ export function useGame(deps: GameDeps) {
     if (!view || frame || view === window) return;
     if (view.stage.kind === 'move') {
       window = view;
-      orders.value = NO_ORDERS;
-      previews.value = new Map();
-      actions.value = [];
+      live.value = openWindow(null);
       void ask({ type: 'legalActions' }).then((list) => {
-        if (list && window === view) actions.value = markRaw(list);
+        if (list && window === view) live.value = { ...live.value, actions: markRaw(list) };
       });
     } else if (view.stage.kind === 'assign') {
       window = view;
@@ -139,23 +185,87 @@ export function useGame(deps: GameDeps) {
 
   const idle = (): View | null => (shown.value.frame ? null : shown.value.view);
 
+  /** The move window that takes input now, if one does. */
+  function activeWindow(): MoveWindow | null {
+    const b = browse.value;
+    if (b) return b.variation || b.position.over ? null : b.window;
+    return idle()?.stage.kind === 'move' ? live.value : null;
+  }
+
+  function setWindow(next: MoveWindow): void {
+    const b = browse.value;
+    if (next.node === b?.node) browse.value = { ...b, window: next };
+    else if (!b && next.node === null) live.value = next;
+  }
+
+  /** The preview of `n` in the window at `node`, asked for once and kept while that window is open. */
+  async function preview(node: number | null, n: string): Promise<Preview | null> {
+    const [view, look] = [window, looking];
+    const call =
+      node === null
+        ? ({ type: 'preview', action: n } as const)
+        : ({ type: 'preview', action: n, node } as const);
+    const found = await ask(call);
+    const open = node === null ? window === view && !browse.value : looking === look;
+    const w = node === null ? live.value : browse.value?.window;
+    if (!found || !open || !w) return null;
+    setWindow({ ...w, previews: new Map(w.previews).set(n, markRaw(found)) });
+    return found;
+  }
+
   function order(input: Input): void {
-    const step = nextOrders(orders.value, input, deps.settings().instant);
-    orders.value = step.orders;
-    if (step.submit) {
-      void ask({ type: 'submitAction', action: step.submit });
+    const w = activeWindow();
+    if (!w) return;
+    const step = nextOrders(w.orders, input, deps.settings().instant);
+    setWindow({ ...w, orders: step.orders });
+    if (step.submit !== null) {
+      if (w.node === null) void ask({ type: 'submitAction', action: step.submit });
+      else void playVariation(step.submit);
       return;
     }
     const n = step.orders.hover ?? step.orders.pending;
-    const view = window;
-    if (n === null || previews.value.has(n)) return;
-    void ask({ type: 'preview', action: n }).then((preview) => {
-      if (preview && window === view)
-        previews.value = new Map(previews.value).set(n, markRaw(preview));
-    });
+    if (n !== null && !w.previews.has(n)) void preview(w.node, n);
   }
 
-  function assign(input: Parameters<typeof nextAssigning>[1]): void {
+  /** Plays `n` from the position looked at: each side with a choice then picks, the mover first. */
+  async function playVariation(n: string): Promise<void> {
+    const b = browse.value;
+    if (!b) return;
+    const look = looking;
+    const combat = b.window.previews.get(n) ?? (await preview(b.node, n));
+    const now = browse.value;
+    if (!combat || !now || looking !== look) return;
+    const sides = new Map(combat.pieces.map((p) => [p.id, p.side]));
+    const choosing = new Set(combat.options.map((o) => sides.get(o.striker)));
+    const mover = now.position.toAct;
+    const [first, ...after] = [mover, other(mover)].filter((side) => choosing.has(side));
+    if (!first) {
+      await explore(now.node, n, [[], []]);
+      return;
+    }
+    const assigning = startAssigning(combat, first);
+    browse.value = { ...now, variation: { action: n, combat, after, picks: [[], []], assigning } };
+  }
+
+  function assign(input: AssignInput): void {
+    const b = browse.value;
+    if (b) {
+      const v = b.variation;
+      if (!v) return;
+      const step = nextAssigning(v.assigning, input);
+      if (!step.submit) {
+        browse.value = { ...b, variation: { ...v, assigning: step.state } };
+        return;
+      }
+      const picks: [readonly Pair[], readonly Pair[]] = [v.picks[0], v.picks[1]];
+      picks[index(step.submit.side)] = step.submit.pairs;
+      const [next, ...after] = v.after;
+      if (next) {
+        const assigning = startAssigning(v.combat, next);
+        browse.value = { ...b, variation: { ...v, picks, after, assigning } };
+      } else void explore(b.node, v.action, picks);
+      return;
+    }
     const current = assigning.value;
     if (!current) return;
     const step = nextAssigning(current, input);
@@ -166,19 +276,63 @@ export function useGame(deps: GameDeps) {
     }
   }
 
+  async function explore(
+    node: number,
+    action: string,
+    pairs: readonly [readonly Pair[], readonly Pair[]],
+  ): Promise<void> {
+    const reached = await ask({ type: 'explore', node, action, pairs });
+    if (reached !== null) await select(reached);
+  }
+
+  /** Puts the position `node` of the move tree on the board; the game's own position ends looking back. */
+  async function select(node: number): Promise<void> {
+    const view = idle();
+    if (!view) return;
+    looking++;
+    if (node === view.tree.main.at(-1)) {
+      browse.value = null;
+      return;
+    }
+    const look = looking;
+    const [position, actions] = await Promise.all([
+      ask({ type: 'position', node }),
+      ask({ type: 'legalActions', node }),
+    ]);
+    if (!position || looking !== look) return;
+    browse.value = {
+      node,
+      position: markRaw(position),
+      window: openWindow(node, markRaw(actions ?? [])),
+      variation: null,
+    };
+  }
+
+  function back(): void {
+    looking++;
+    browse.value = null;
+  }
+
+  function step(by: -1 | 1): void {
+    const view = idle();
+    if (!view) return;
+    const next = stepFrom(view.tree, browse.value?.node ?? view.tree.main.at(-1) ?? 0, by);
+    if (next !== null) void select(next);
+  }
+
   /** The move window's input for a tap: a tile a piece stands on counts as that piece. */
-  function tapInput(tap: Tap, view: View): Input {
-    const at = tap.kind === 'tile' ? view.pieces.find((p) => p.tile === tap.tile) : undefined;
-    const piece = tap.kind === 'piece' ? view.pieces.find((p) => p.id === tap.piece) : at;
-    if (piece) return { kind: 'piece', piece: piece.id, own: piece.side === view.toAct };
+  function tapInput(tap: Tap, board: Board, side: Side, w: MoveWindow): Input {
+    const at = tap.kind === 'tile' ? board.pieces.find((p) => p.tile === tap.tile) : undefined;
+    const piece = tap.kind === 'piece' ? board.pieces.find((p) => p.id === tap.piece) : at;
+    if (piece) return { kind: 'piece', piece: piece.id, own: piece.side === side };
     switch (tap.kind) {
       case 'kite':
         return { kind: 'kite', action: tap.action };
       case 'ghost':
         return { kind: 'ghost' };
       case 'tile': {
-        const selected = orders.value.selected;
-        const legal = actions.value.some((a) => a.piece === selected && a.to === tap.tile);
+        const selected = w.orders.selected;
+        const legal = w.actions.some((a) => a.piece === selected && a.to === tap.tile);
         return { kind: 'tile', legal };
       }
       default:
@@ -186,31 +340,59 @@ export function useGame(deps: GameDeps) {
     }
   }
 
+  /** The drawing of a move window, with `side`'s hoplites taking taps. */
+  function moveScene(
+    board: Board,
+    side: Side,
+    w: MoveWindow,
+    base: Pick<SceneInput, 'radius' | 'last'>,
+  ): Scene {
+    const n = w.orders.hover ?? w.orders.pending;
+    return draw({
+      ...base,
+      board,
+      hot: side,
+      overlay: {
+        kind: 'move',
+        selected: w.orders.selected,
+        actions: w.actions,
+        shown: w.actions.find((a) => a.n === n) ?? null,
+        lit: n,
+        preview: n === null ? null : (w.previews.get(n) ?? null),
+        showCombat: deps.settings().preview,
+      },
+    });
+  }
+
+  /** The drawing of a variation's choices: every pick made so far, and the striker choosing now. */
+  function variationScene(b: Browse, v: Variation, radius: number): Scene {
+    const played = b.window.actions.find((a) => a.n === v.action);
+    const from = b.position.pieces.find((p) => p.id === played?.piece)?.tile;
+    const last = from && played ? { from, to: played.to } : b.position.last;
+    const picks = new Map(v.picks.flat().map(([s, t]) => [s, t]));
+    for (const [s, t] of v.assigning.picks) picks.set(s, t);
+    const selected = v.assigning.selected;
+    const overlay = { kind: 'assign', combat: v.combat, picks, selected } as const;
+    return draw({ board: v.combat, radius, last, hot: 'all', overlay });
+  }
+
   const scene = computed<Scene | null>(() => {
     const { view, frame, last } = shown.value;
     if (!view) return null;
     const radius = view.radius;
+    const b = browse.value;
+    if (b) {
+      if (b.variation) return variationScene(b, b.variation, radius);
+      const base = { radius, last: b.position.last };
+      if (b.position.over) {
+        return draw({ ...base, board: b.position, hot: null, overlay: { kind: 'none' } });
+      }
+      return moveScene(b.position, b.position.toAct, b.window, base);
+    }
     if (frame) return draw({ board: frame.board, radius, last, hot: null, overlay: frame.overlay });
     switch (view.stage.kind) {
-      case 'move': {
-        const o = orders.value;
-        const n = o.hover ?? o.pending;
-        return draw({
-          board: view,
-          radius,
-          last,
-          hot: view.toAct,
-          overlay: {
-            kind: 'move',
-            selected: o.selected,
-            actions: actions.value,
-            shown: actions.value.find((a) => a.n === n) ?? null,
-            lit: n,
-            preview: n === null ? null : (previews.value.get(n) ?? null),
-            showCombat: deps.settings().preview,
-          },
-        });
-      }
+      case 'move':
+        return moveScene(view, view.toAct, live.value, { radius, last });
       case 'assign':
         return draw({
           board: view.stage.combat,
@@ -229,9 +411,29 @@ export function useGame(deps: GameDeps) {
     }
   });
 
+  /** What to do in a move window: pick a hoplite, pick a corner, then End turn. */
+  function windowStatus(side: Side, w: MoveWindow): string {
+    const o = w.orders;
+    const state = o.pending !== null ? 'pending' : o.selected !== null ? 'selected' : 'none';
+    return moveStatus(side, state, deps.settings().preview);
+  }
+
+  function assignStatus(a: Assigning): string {
+    const left = a.strikers.filter((s) => !a.picks.has(s.striker)).length;
+    return phaseStatus({ phase: 'assign', side: a.side, left, strikers: a.strikers.length });
+  }
+
   const status = computed((): string => {
     const { view, frame } = shown.value;
     if (!view) return '';
+    const b = browse.value;
+    if (b) {
+      if (b.variation) return assignStatus(b.variation.assigning);
+      const ended = b.position.over;
+      if (ended)
+        return describeResult(ended.result, ended.reason, view.pointsToWin, view.roundLimit);
+      return windowStatus(b.position.toAct, b.window);
+    }
     if (frame) {
       const o = frame.overlay;
       switch (o.kind) {
@@ -249,17 +451,10 @@ export function useGame(deps: GameDeps) {
       }
     }
     switch (view.stage.kind) {
-      case 'move': {
-        const o = orders.value;
-        const state = o.pending !== null ? 'pending' : o.selected !== null ? 'selected' : 'none';
-        return moveStatus(view.toAct, state, deps.settings().preview);
-      }
-      case 'assign': {
-        const a = assigning.value;
-        if (!a) return '';
-        const left = a.strikers.filter((s) => !a.picks.has(s.striker)).length;
-        return phaseStatus({ phase: 'assign', side: a.side, left, strikers: a.strikers.length });
-      }
+      case 'move':
+        return windowStatus(view.toAct, live.value);
+      case 'assign':
+        return assigning.value ? assignStatus(assigning.value) : '';
       case 'over':
         return over.value?.words ?? '';
       case 'presenting':
@@ -267,14 +462,19 @@ export function useGame(deps: GameDeps) {
     }
   });
 
-  const chips = computed((): { side: Side; text: string }[] => {
+  /** Each side's lock-in state: while a variation's targets are chosen, while the game's are, and while
+   * they are revealed. */
+  function lockedIn(): readonly [boolean, boolean] | null {
+    const b = browse.value;
+    if (b) return b.variation ? [!chooses(b.variation, 'A'), !chooses(b.variation, 'S')] : null;
     const { view, frame } = shown.value;
-    const locked: readonly [boolean, boolean] | null =
-      frame?.overlay.kind === 'reveal' || frame?.overlay.kind === 'damage'
-        ? [true, true]
-        : !frame && view?.stage.kind === 'assign'
-          ? view.stage.locked
-          : null;
+    const kind = frame?.overlay.kind;
+    if (kind === 'reveal' || kind === 'damage') return [true, true];
+    return !frame && view?.stage.kind === 'assign' ? view.stage.locked : null;
+  }
+
+  const chips = computed((): { side: Side; text: string }[] => {
+    const locked = lockedIn();
     if (!locked) return [];
     return (['A', 'S'] as const).map((side, i) => ({
       side,
@@ -283,46 +483,77 @@ export function useGame(deps: GameDeps) {
   });
 
   const controls = computed((): Controls => {
-    const view = idle();
-    const moving = view?.stage.kind === 'move';
-    const a = assigning.value;
-    const choosing = view?.stage.kind === 'assign' && a !== null;
+    const b = browse.value;
+    const w = activeWindow();
+    const moving = w !== null;
+    const choice = b
+      ? (b.variation?.assigning ?? null)
+      : idle()?.stage.kind === 'assign'
+        ? assigning.value
+        : null;
     return {
-      endTurn: {
-        shown: moving && !deps.settings().instant,
-        enabled: orders.value.pending !== null,
+      endTurn: { shown: moving && !deps.settings().instant, enabled: w?.orders.pending != null },
+      cancel: { shown: moving, enabled: w?.orders.selected != null },
+      lock: { shown: choice !== null, enabled: choice !== null && complete(choice) },
+      undo: {
+        shown: !b && shown.value.view?.you === 'both',
+        enabled: !b && idle()?.undoable === true,
       },
-      cancel: { shown: moving, enabled: orders.value.selected !== null },
-      lock: { shown: choosing, enabled: choosing && complete(a) },
-      undo: { shown: shown.value.view?.you === 'both', enabled: view?.undoable === true },
+      back: { shown: b !== null, enabled: b !== null },
     };
   });
 
+  /** The position on the board: the one looked back at, or the game's. */
+  const onBoard = (): Position | View | null => browse.value?.position ?? shown.value.view;
+
   const turn = computed(() => {
     const view = shown.value.view;
-    return view && { round: roundOf(view.turn), of: view.roundLimit, side: view.toAct };
+    const at = onBoard();
+    return view && at && { round: roundOf(at.turn), of: view.roundLimit, side: at.toAct };
   });
 
   const score = computed(() => {
     const view = shown.value.view;
-    if (!view) return null;
-    const count = (side: Side) => view.pieces.filter((p) => p.side === side).length;
+    const at = onBoard();
+    if (!view || !at) return null;
+    const count = (side: Side) => at.pieces.filter((p) => p.side === side).length;
     return {
-      points: view.points,
+      points: at.points,
       pieces: [count('A'), count('S')] as const,
       toWin: view.pointsToWin,
     };
   });
 
+  const tree = computed((): { rows: Row[]; current: number; pending: string | null } => {
+    const view = shown.value.view;
+    if (!view) return { rows: [], current: 0, pending: null };
+    const main = view.tree.main;
+    // A turn whose picks are still being chosen is in the record, but not yet in the tree.
+    const pending = view.moves.length >= main.length ? (view.moves.at(-1) ?? null) : null;
+    return { rows: rows(view.tree), current: browse.value?.node ?? main.at(-1) ?? 0, pending };
+  });
+
+  const browsing = computed((): string | null => {
+    const b = browse.value;
+    const view = shown.value.view;
+    return b && view ? lookingAt(view.tree.nodes[b.node]?.line ?? null) : null;
+  });
+
   return {
     scene,
     status,
-    phases: computed(() => phaseClasses(shown.value.phase, shown.value.skipped)),
+    phases: computed(() => {
+      const b = browse.value;
+      if (b) return phaseClasses(b.variation ? 'assign' : 'move', new Set());
+      return phaseClasses(shown.value.phase, shown.value.skipped);
+    }),
     chips,
     controls,
     turn,
     score,
     moves: computed(() => shown.value.view?.moves ?? []),
+    tree,
+    browsing,
     over,
     failed,
     notice,
@@ -330,6 +561,7 @@ export function useGame(deps: GameDeps) {
     async start(position?: string): Promise<void> {
       present.reset();
       window = null;
+      back();
       over.value = null;
       notice.value = null;
       const date = deps.today();
@@ -339,30 +571,46 @@ export function useGame(deps: GameDeps) {
       });
     },
     tap(tap: Tap): void {
-      const view = idle();
       notice.value = null;
-      if (view?.stage.kind === 'move') order(tapInput(tap, view));
+      const b = browse.value;
+      if (b) {
+        if (b.variation) {
+          if (tap.kind === 'piece') assign({ kind: 'piece', piece: tap.piece });
+        } else if (!b.position.over) {
+          order(tapInput(tap, b.position, b.position.toAct, b.window));
+        }
+        return;
+      }
+      const view = idle();
+      if (view?.stage.kind === 'move') order(tapInput(tap, view, view.toAct, live.value));
       else if (view?.stage.kind === 'assign' && tap.kind === 'piece') {
         assign({ kind: 'piece', piece: tap.piece });
       }
     },
     hover(action: string | null): void {
-      if (idle()?.stage.kind === 'move') order({ kind: 'hover', action });
+      if (activeWindow()) order({ kind: 'hover', action });
     },
-    key(key: 'Enter' | 'Escape'): void {
-      const kind = idle()?.stage.kind;
-      if (kind === 'move') order({ kind: key === 'Enter' ? 'submit' : 'escape' });
-      else if (kind === 'assign') assign({ kind: key === 'Enter' ? 'lock' : 'escape' });
+    key(key: 'Enter' | 'Escape' | 'ArrowLeft' | 'ArrowRight'): void {
+      if (key === 'ArrowLeft' || key === 'ArrowRight') {
+        step(key === 'ArrowLeft' ? -1 : 1);
+        return;
+      }
+      if (activeWindow()) order({ kind: key === 'Enter' ? 'submit' : 'escape' });
+      else if (browse.value?.variation || idle()?.stage.kind === 'assign') {
+        assign({ kind: key === 'Enter' ? 'lock' : 'escape' });
+      }
     },
     endTurn: (): void => {
-      if (idle()?.stage.kind === 'move') order({ kind: 'submit' });
+      if (activeWindow()) order({ kind: 'submit' });
     },
     cancel: (): void => {
-      if (idle()?.stage.kind === 'move') order({ kind: 'escape' });
+      if (activeWindow()) order({ kind: 'escape' });
     },
     lockIn: (): void => {
       assign({ kind: 'lock' });
     },
+    select,
+    back,
     async undo(): Promise<void> {
       await ask({ type: 'undo' });
     },
