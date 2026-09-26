@@ -262,9 +262,13 @@ fn assignment(ids: &Ids, pairs: &[u32]) -> Result<Assignment, Refusal> {
     };
     let mut picks = Assignment::new();
     for &[striker, target] in pairs {
-        // Under v1 rules a side's picks always fit, so a refused pick names its striker twice.
-        if !picks.insert(Pick { striker: tile(striker)?, target: tile(target)? }) {
+        let pick = Pick { striker: tile(striker)?, target: tile(target)? };
+        if picks.target_of(pick.striker).is_some() {
             return Err(refuse("bad-assignment", format!("striker {striker} is picked twice")));
+        }
+        // An assignment holds at most sixteen picks, fewer than the pieces a full board can hold.
+        if !picks.insert(pick) {
+            return Err(refuse("bad-assignment", "there are too many picks".into()));
         }
     }
     Ok(picks)

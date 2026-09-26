@@ -217,8 +217,8 @@ pub(crate) fn played(
     j.finish()
 }
 
-/// The event for a combat revealed: every strike and the fallen, named as they stood, then the board
-/// after the damage.
+/// The event for a combat revealed: every strike, every hit and the fallen, named as they stood, then
+/// the board after the damage.
 pub(crate) fn reveal(
     rules: &Ruleset,
     report: &CombatReport,
@@ -232,6 +232,14 @@ pub(crate) fn reveal(
         o.key("strikes").array(|a| {
             for &s in report.strikes() {
                 strike(a, struck, s);
+            }
+        });
+        o.key("hits").array(|a| {
+            for h in report.hits() {
+                a.object(|x| {
+                    x.key("defender").int(id(struck, h.defender));
+                    x.key("damage").int(h.damage.into());
+                });
             }
         });
         o.key("removed").array(|a| {
@@ -260,17 +268,22 @@ pub(crate) fn game_over(outcome: Outcome) -> String {
     j.finish()
 }
 
-/// Writes a board's pieces and wall links as fields of the current object.
+/// Writes a board's pieces with their bonuses, its wall links and its supports, as fields of the
+/// current object. A piece's breadth is front armor in points, and its attack, from depth and the
+/// centre, is in half-points.
 fn board(j: &mut Json, rules: &Ruleset, state: &State, ids: &Ids) {
     j.key("pieces").array(|a| {
         for side in Side::BOTH {
             for p in state.pieces(side) {
+                let bonus = rules.bonus(state, p.tile).unwrap_or_default();
                 a.object(|o| {
                     o.key("id").int(id(ids, p.tile));
                     o.key("side").str(letter(side));
                     o.key("tile").str(&name(rules, p.tile));
                     o.key("facing").int(p.facing.index().into());
                     o.key("health").int(p.health.into());
+                    o.key("breadth").int(bonus.breadth.into());
+                    o.key("attack").int(bonus.attack.into());
                 });
             }
         }
@@ -280,6 +293,14 @@ fn board(j: &mut Json, rules: &Ruleset, state: &State, ids: &Ids) {
             a.array(|pair| {
                 pair.int(id(ids, link.left));
                 pair.int(id(ids, link.right));
+            });
+        }
+    });
+    j.key("supports").array(|a| {
+        for u in rules.supports(state) {
+            a.array(|pair| {
+                pair.int(id(ids, u.supporter));
+                pair.int(id(ids, u.supported));
             });
         }
     });
@@ -417,16 +438,24 @@ mod tests {
     #[test]
     fn the_start_view_names_every_piece_and_wall() {
         let s = session(None);
-        let athens = ["a1", "b1", "c1", "d1", "e1", "a2", "b2", "c2", "d2", "e2", "f2"];
-        let sparta = ["d8", "e8", "f8", "g8", "h8", "i8", "e9", "f9", "g9", "h9", "i9"];
+        // Each row with its bonuses: the back rows walled, the front rows walled and supported.
+        let back = [1, 2, 2, 2, 1].map(|b| (b, 0));
+        let front = [(1, 1), (2, 2), (2, 2), (2, 2), (2, 2), (1, 1)];
+        let athens = ["a1", "b1", "c1", "d1", "e1"]
+            .into_iter()
+            .zip(back)
+            .chain(["a2", "b2", "c2", "d2", "e2", "f2"].into_iter().zip(front));
+        let sparta = ["d8", "e8", "f8", "g8", "h8", "i8"]
+            .into_iter()
+            .zip(front)
+            .chain(["e9", "f9", "g9", "h9", "i9"].into_iter().zip(back));
         let pieces: Vec<String> = athens
-            .iter()
-            .map(|t| ("A", *t, 0))
-            .chain(sparta.iter().map(|t| ("S", *t, 3)))
+            .map(|(tile, bonus)| ("A", tile, 0, bonus))
+            .chain(sparta.map(|(tile, bonus)| ("S", tile, 3, bonus)))
             .zip(0..)
-            .map(|((side, tile, facing), id)| {
+            .map(|((side, tile, facing, (breadth, attack)), id)| {
                 format!(
-                    r#"{{"id":{id},"side":"{side}","tile":"{tile}","facing":{facing},"health":4}}"#
+                    r#"{{"id":{id},"side":"{side}","tile":"{tile}","facing":{facing},"health":4,"breadth":{breadth},"attack":{attack}}}"#
                 )
             })
             .collect();
@@ -435,6 +464,8 @@ mod tests {
                 r#"{{"you":"both","radius":4,"roundLimit":60,"pointsToWin":5,"turn":1,"toAct":"A","points":[0,0],"#,
                 r#""pieces":[{}],"walls":[[0,1],[1,2],[2,3],[3,4],[5,6],[6,7],[7,8],[8,9],[9,10],"#,
                 r#"[12,11],[13,12],[14,13],[15,14],[16,15],[18,17],[19,18],[20,19],[21,20]],"#,
+                r#""supports":[[0,5],[1,6],[0,6],[2,7],[1,7],[3,8],[2,8],[4,9],[3,9],[4,10],"#,
+                r#"[17,11],[17,12],[18,12],[18,13],[19,13],[19,14],[20,14],[20,15],[21,15],[21,16]],"#,
                 r#""stage":{{"kind":"move","side":"A"}},"last":null,"moves":[],"#,
                 r#""tree":{{"nodes":[{{"parent":null,"line":null}}],"main":[0]}},"undoable":false}}"#
             ),
