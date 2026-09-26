@@ -34,7 +34,44 @@ Throughput is twice the target; a random ply takes about 2.0 µs. The commit bef
 
 Throughput is 2.4 times the target. A random ply takes about 1.7 µs. Legal-action generation runs twice per ply, once to count and once to pick, and accounts for about 1 µs of that; resolve accounts for most of the rest.
 
-## Browser timings: 2026-09-26, commit 32306fb
+## Browser timings, rules v2: 2026-09-26, commit 5a97686
+
+- **Targets, machine, browsers and command:** as for rules v1, below.
+- **Games:** the four browser games, s152, s657, s3258 and s5432 (384 turns), played by tapping from the v2 start, eleven a side.
+
+### Authority calls
+
+Median and 99th percentile, in milliseconds:
+
+| Call | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| Every call | 13.9 and 16.8 (1,976 calls) | 1 and 5 (1,592 calls) | 1 and 4 (1,593 calls) |
+| `legalActions` | 1.2 and 2.3 | 1 and 7 | 3 and 5 |
+| `presentationDone` | 1.0 and 1.8 | 1 and 4 | 1 and 4 |
+| `preview` | 15.5 and 16.9 | 2 and 6 | 1 and 2 |
+| `submitAction` | 14.0 and 16.1 | 0 and 4 | 1 and 1 |
+| `submitAssignment` | 15.5 and 20.2 | 0 and 1 | 0 and 4 |
+| `newGame` (4 calls) | 15.6 and 35.5 | 2 and 20 | 2 and 31 |
+
+Calls sent from an input still wait for Chromium's next frame, as under v1. The calls sent from the presentation queue take longer than under v1: `legalActions` 1.2 and 2.3 ms in Chromium, against 0.7 and 1.3. Almost none of that is the authority or its messaging:
+
+- **The engine:** in Node, `legalActions` and the host's `JSON.parse` take 0.05 ms at the start (103 actions; 0.17 ms at the 99th percentile), and 0.11 ms with eleven hoplites all in the open (207 actions; 0.25 ms).
+- **The worker:** the same worker and module, called from an idle Chromium page, answer in 0.40 ms at the start (0.80 ms at the 99th percentile), and in 0.60 ms for the 207 actions (1.40 ms).
+- **In play:** a Chromium trace of browser game s152's first 40 turns shows the main thread busy for the whole of every `legalActions` call, 1.20 of the median's 1.20 ms and 2.39 of the 99th percentile's 2.40 ms, and the same for `presentationDone`. The worker's reply is in by then. It waits for the page to finish the task that sent the request, which renders the new board: 22 hoplites with their chips and supports, where v1 had 12.
+
+So the authority and its messaging stay within spec 11.5's 2 ms. What grew is the interface's own rendering, which the request already overlaps. Firefox's and WebKit's figures are whole milliseconds, and were not traced.
+
+### Frames during combat
+
+The worked example's combat at Normal speed: the reveal and the damage, since under v2 nobody falls, about 3.4 s.
+
+| Browser | Frames per second | Longest gap | Gaps over 25 ms |
+|---|---|---|---|
+| Chromium 153 | 60.0 | 16.8 ms | 0 |
+| Firefox 155 | 143.2 | 14.0 ms | 0 |
+| WebKit 26.6 | 72.5 | 16.0 ms | 0 |
+
+## Browser timings, rules v1: 2026-09-26, commit 32306fb
 
 Spec 11.5 has two browser targets, measured and recorded rather than asserted in CI: any authority call from the interface, worker messaging included, under 2 ms at the 99th percentile; and 60 frames per second during combat on a 2020-or-newer laptop.
 
