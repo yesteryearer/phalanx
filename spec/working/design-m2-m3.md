@@ -193,7 +193,7 @@ pub enum RestoreError { Incompatible { found: u32, expected: u32 }, Malformed(&'
   - `follow(at, turn, report, state, ids)` adds a turn the session has already resolved. `play(rules, at, action, picks)` resolves one through the core's `apply_action` and `resolve_combat`.
   - Both return the child already there when the same turn, action and picks, was played from `at` before, so a line played again is never duplicated.
 - **The game's line.** The session keeps `main`, the game's node numbers from `[0]`. A turn joins the tree when its combat resolves, so a turn whose targets are still being chosen is in the record but not yet in the tree.
-- **Undo keeps the move.** Undo truncates `main` to the record's turns plus the start, and the node taken back stays in the tree as a variation (for the owner's review, 7.1).
+- **Undo keeps the move.** Undo truncates `main` to the record's turns plus the start, and the node taken back stays in the tree as a variation (the owner kept this, 7.1).
 - **Variations.** `explore(at, action, picks)` plays both sides' picks at once, openly, and leaves the game untouched. It is refused with `LiveGame` while a game without undo (against the computer, M3) is not over, as spec 9.3 requires; local test games and finished games allow it.
 - **Queries from any position.** `node_actions(at)` and `node_preview(at, action)`, so move input works the same while looking back. `NoNode` answers a number no node has.
 - **Tests.** Exact unit tests in `tree.rs` and five in `tests/session/tree.rs`.
@@ -415,12 +415,12 @@ web/  index.html  vite.config.ts  playwright.config.ts  tsconfig.json  eslint.co
 - **Looking back and branching** (spec 9.3):
   - Choosing a move in the list, or ← and →, puts that position on the board with its turn, score and last move. A banner names the position, and Back to the game (or → onto the game's position) returns.
   - While a turn's targets are being chosen, that pending turn is the game's position in the list, and the one before it is history.
-  - A move made from a position looked back at is previewed as usual. Each side with a choice then picks openly, the mover first, and the board moves to the node reached **without animation** (for the owner's review, 7.1).
+  - A move made from a position looked back at is previewed as usual. Each side with a choice then picks openly, the mover first, and the board moves to the node reached **without animation** (the owner kept this, 7.1).
   - A view that differs from the open decision window's only in its tree, as after a variation, keeps that window and whatever has been chosen in it.
-- **The result covers the game.** The Game over panel is a modal dialog: it takes the focus, the play area behind it is `inert`, and the game's keys do nothing until it closes; a stopped engine does the same. Besides Rematch, Home and Copy game record, it has **Look over the game** (for the owner's review, 7.1), which closes it so that a finished game can be looked back over and branched from, as spec 9.3 allows.
+- **The result covers the game.** The Game over panel is a modal dialog: it takes the focus, the play area behind it is `inert`, and the game's keys do nothing until it closes; a stopped engine does the same. Besides Rematch, Home and Copy game record, it has **Look over the game** (the owner kept this, 7.1), which closes it so that a finished game can be looked back over and branched from, as spec 9.3 allows.
 - **Home** offers only Local test game until M3 brings the computer and Settings.
-- **Sparta's interaction colours.** When Sparta moves or picks, its selection, legal tiles and corner targets use the prototype's interaction colours (`--you`, `--sel`, `--legal`, `--kite-on`), the same as Athens'. The prototype's CSS is kept verbatim, and it only ever had Athens to move (for the owner's review, 7.1).
-- **The last move** is outlined in `--ink-2`, 2.2 wide, until the next action (spec 9.6; for the owner's review, 7.1).
+- **Sparta's interaction colours** (the owner's call, 7.1). When Sparta moves or picks, the scene names Sparta as the acting side, and the board takes the class `acting-sparta`. `game.css` then rebinds `--legal`, `--sel` and `--kite-on` to a red family (`--foe-legal`, `--foe-sel`, `--foe-kite-on`, in both themes), and draws the legal and chosen strokes, the ghost's outline, the path and the chevrons in `--foe`. The prototype's CSS stays verbatim, and Athens keeps its blue.
+- **The last move** is outlined in `--ink-2`, 2.2 wide, until the next action (spec 9.6; the owner kept this, 7.1).
 
 ## 5. Build and test pipeline
 
@@ -447,7 +447,7 @@ web/  index.html  vite.config.ts  playwright.config.ts  tsconfig.json  eslint.co
   - **As built in M2:**
     - The touch run is a fourth project: WebKit as an iPad Mini in portrait (768 × 1024), where every press is a tap.
     - `?perf=1` has the client measure each call from its sending to its reply. `npm run perf` plays four reference games and a combat at Normal speed in all three engines, without Playwright's tracing, which stalls WebKit's frames. The results are in `BENCHMARKS.md`.
-    - Chromium holds replies to calls made from an input until it has painted the next frame: 10 to 17 ms, against a worker that answers within 1 ms (for the owner's review, 7.1).
+    - Chromium holds replies to calls made from an input until it has painted the next frame: 10 to 17 ms, against a worker that answers within 1 ms. Spec 11.5 (v1.3) now leaves that wait out of the target, at the owner's call (7.1).
     - The visual baselines wait for the owner's approval of the visual checkpoint.
   - Visual baselines (≤ 8 per theme, `@visual` tag): generated and compared only in the pinned Playwright Linux container in CI. Local runs skip them, and a `workflow_dispatch` job regenerates them as an artifact.
 - **Size check.** `scripts/size.mjs` sums gzip sizes of the JS, CSS, HTML and wasm in `dist` (fonts excluded) and fails above 400 000 bytes.
@@ -499,15 +499,17 @@ web/  index.html  vite.config.ts  playwright.config.ts  tsconfig.json  eslint.co
   - The 2 ms 99th percentile in the browser and 60 fps are measured and recorded, not asserted.
   - Full end-to-end tests on Chromium, smoke tests elsewhere.
 
-### 7.1 Decisions taken while building M2, for the owner's review
+### 7.1 Decisions taken while building M2, and the owner's calls
 
-Each was taken to keep M2 moving and is easy to change.
+Each choice was taken to keep M2 moving. At the visual checkpoint (2026-09-26) the owner decided every one, and spec v1.3 records those that change the spec.
 
-1. **Undo keeps the move taken back** in the move tree, as a variation. The alternative is to drop it.
-2. **Variations move without animation.** The board jumps to the position a variation reaches; animating it would reuse the game's presentation.
-3. **Look over the game** on the Game over panel. Spec 9.2 lists Rematch, Home and Copy game record. The fourth button is what lets a finished game be looked over and branched from (spec 9.3).
-4. **Sparta's selection and targets use the prototype's blue interaction colours**, like Athens'. The alternative is Sparta's red family, which would need new tokens.
-5. **The last-move outline:** `--ink-2`, 2.2 wide.
-6. **Home offers only Local test game** until M3.
-7. **Wording** (U17). Every line lives in `format.ts`, together with the Home blurb, which follows spec 1 on scoring: "Hold the centre long enough to score five points".
-8. **The authority-call target in Chromium.** Calls made from a tap or click measure 10 to 17 ms end to end, because Chromium holds the reply until it has painted the next frame. The worker answers within 1 ms, and calls made outside input come back at a 99th percentile of 1.1 to 1.3 ms. The target could be read as the authority and its messaging, which holds, or it stands unmet in Chromium for input-driven calls, which no authority can change.
+| # | Decision | The owner's call |
+|---|---|---|
+| 1 | Undo keeps the move taken back in the move tree, as a variation. | Kept. |
+| 2 | Variations move to their result without animation. | Kept. |
+| 3 | Game over has a fourth button, Look over the game, the way to look back over a finished game and branch from it (spec 9.3). | Kept. |
+| 4 | Sparta's selection and targets used the prototype's blue, like Athens'. | **Changed:** a red family for Sparta (4.5). |
+| 5 | The last move is outlined in `--ink-2`, 2.2 wide. | Kept. |
+| 6 | Home offers only Local test game until M3. | Kept. |
+| 7 | The wording (U17): every line in `format.ts`, and the Home blurb following spec 1 on scoring. | Kept. |
+| 8 | In Chromium, calls made from a tap measure 10 to 17 ms end to end, because Chromium holds the reply until it has painted the next frame; the worker answers within 1 ms. | **Changed:** spec 11.5 counts the authority and its messaging, and leaves that wait out. |

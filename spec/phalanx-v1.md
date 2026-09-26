@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved for implementation (v1.2). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). v1.1 adds the amendments from implementation planning, and v1.2 the owner's changes during the build: side steps and the move-history tree. See section 14. |
+| **Status** | Approved for implementation (v1.3). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). v1.1 adds the amendments from implementation planning, v1.2 the owner's changes during the build (side steps and the move-history tree), and v1.3 the owner's calls at the milestone 2 visual checkpoint. See section 14. |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
@@ -582,6 +582,7 @@ A clock mode is chosen for each game in the New game screen. It applies to games
   - dashed grey for a strike stopped at 0;
   - faint dashed amber for a possible strike whose target is still to be chosen.
 - **Damage and choice marks.** One **damage badge** per struck piece; it shows a range such as `0–1` in the preview. A `?` marks a striker still needing a target.
+- **Selection and targets** take the colours of the side choosing. For Athens that is the reference page's blue: legal tiles, the selected tile, corner targets, the ghost and the path. For Sparta it is a matching red family.
 - **Phase bar,** in the style of MTG Arena: `Move · Assign attacks · Reveal · Damage · Fallen · Next turn`. Assign attacks shows as skipped when nobody has a choice.
 
 ### 9.2 Screens
@@ -591,7 +592,7 @@ A clock mode is chosen for each game in the New game screen. It applies to games
    - your side, against the computer: Athens, Sparta or Random;
    - the clock: Off; Game clock with minutes; or Turn timer with seconds per move and per assignment.
 3. **Game:** see 9.3.
-4. **Game over:** the winner and the reason in words, for example "Sparta held the centre for 5 points". Buttons: Rematch, Home, Copy game record. **Rematch** starts a new game with the same mode, side choice and clock. Random picks the side again, and the computer player gets a new seed.
+4. **Game over:** the winner and the reason in words, for example "Sparta held the centre for 5 points". Buttons: Rematch, Home, Look over the game, Copy game record. **Look over the game** closes the result and leaves the finished game on screen to look back over (9.3). **Rematch** starts a new game with the same mode, side choice and clock. Random picks the side again, and the computer player gets a new seed.
 5. **Settings:**
    - **Combat preview:** on by default.
    - **Instant moves:** off by default. When on, the corner tap commits at once and there is no End turn button.
@@ -612,7 +613,8 @@ A clock mode is chosen for each game in the New game screen. It applies to games
   - Undo, in local test games only.
 - **Move history:** the moves in notation, as a tree.
   - In any game you can step back and forth through the moves (click a move, or use ← and →) to see each position. While a game is live this is view-only, and one control returns to the live position.
-  - In local test games, and in any game once it has ended, playing a different move from an earlier position starts a **variation**: a branch shown indented in the tree, like a chess analysis board. The main line stays the game as played. In a variation you enter both sides' target choices openly.
+  - In local test games, and in any game once it has ended, playing a different move from an earlier position starts a **variation**: a branch shown indented in the tree, like a chess analysis board. The main line stays the game as played. In a variation you enter both sides' target choices openly, and the board moves to the result at once, without the combat presentation.
+  - A move taken back with Undo stays in the tree as a variation.
   - **Copy game record** exports the main line. Variations are kept in the resume snapshot, so they survive a reload.
 - **Record:** Copy game record.
 
@@ -837,12 +839,14 @@ The owner asked for an engine that is *"properly tested and bounded"*. It means:
 | Target | Value |
 |---|---|
 | Native core, random plies | ≥ 250,000 per second on one core |
-| Any authority call from the interface, including worker messaging | 99th percentile under 2 ms |
+| Any authority call from the interface: the authority and its worker messaging | 99th percentile under 2 ms |
 | Computer player's move | under 50 ms at the 99th percentile in the browser |
 | Animation | 60 frames per second during combat on a 2020-or-newer laptop |
 | Web bundle, excluding fonts | under 400 kB gzipped |
 
 `criterion` benchmarks and a bundle-size check run in CI, and the results are recorded. The browser timing and frame-rate targets are measured and recorded, not asserted in CI.
+
+The authority-call target leaves out any time a browser holds back the reply to a call made from an input until it has painted its next frame. Chromium does this for up to one frame, whatever the authority does.
 
 ### 11.6 Tooling and CI
 
@@ -963,6 +967,16 @@ These details were filled in while drafting and confirmed when the owner approve
 
 1. **Side steps.** A step may also go into either side tile, never a rear tile. The facing rule after any step is unchanged: not facing back toward the tile it came from. Turning in place is unchanged. Simulated first (`q20-sim/exp14-*`): more flanking and earlier contact, no stalls, balance holds, and the kill-all path wins more games (46–77% instead of 14–42%). The owner chose it knowing that.
 2. **Move history as a tree** (section 9.3): browse the moves of any game, and try variations in local test games and after a game ends. This replaces the earlier deferral of a finished-game viewer.
+
+**v1.3 (2026-09-26): the owner's calls at the milestone 2 visual checkpoint.** The checkpoint page showed every screen and put each choice made while building milestone 2 to the owner, who decided each of them.
+
+1. **Sparta's selection and targets** take a red family matching Athens' blue (9.1).
+2. **Game over** gains Look over the game (9.2).
+3. **Undo** keeps the move it takes back as a variation (9.3).
+4. **Variations** move to their result without the combat presentation (9.3).
+5. **The authority-call target** covers the authority and its worker messaging, not the time a browser holds a reply to an input until its next frame (11.5).
+
+The owner also kept, unchanged: the last move's outline, Home offering only Local test game until milestone 3, and the interface's wording.
 
 ---
 
