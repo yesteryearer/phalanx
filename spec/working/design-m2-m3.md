@@ -448,7 +448,14 @@ web/  index.html  vite.config.ts  playwright.config.ts  tsconfig.json  eslint.co
     - The touch run is a fourth project: WebKit as an iPad Mini in portrait (768 × 1024), where every press is a tap.
     - `?perf=1` has the client measure each call from its sending to its reply. `npm run perf` plays four reference games and a combat at Normal speed in all three engines, without Playwright's tracing, which stalls WebKit's frames. The results are in `BENCHMARKS.md`.
     - Chromium holds replies to calls made from an input until it has painted the next frame: 10 to 17 ms, against a worker that answers within 1 ms. Spec 11.5 (v1.3) now leaves that wait out of the target, at the owner's call (7.1).
-    - The visual baselines wait for the owner's approval of the visual checkpoint.
+    - The visual baselines (`tests/e2e/visual.spec.ts`) are eight still states in each theme, frozen after the owner's checkpoint:
+      - Home and a new game;
+      - Sparta's move after the last move;
+      - a move previewed, and targets being chosen;
+      - a variation looked at in the move tree;
+      - Game over, and the engine stopped.
+
+      They run in the Chromium project only when `CI` is set, and are compared with `*-chromium-linux.png` baselines. Running CI by hand with `update-baselines` (`gh workflow run ci.yml --ref <branch> -f update-baselines=true`) regenerates them in the pinned container and uploads them as the `visual-baselines` artifact.
   - Visual baselines (≤ 8 per theme, `@visual` tag): generated and compared only in the pinned Playwright Linux container in CI. Local runs skip them, and a `workflow_dispatch` job regenerates them as an artifact.
 - **Size check.** `scripts/size.mjs` sums gzip sizes of the JS, CSS, HTML and wasm in `dist` (fonts excluded) and fails above 400 000 bytes.
 - **GitHub Actions.**

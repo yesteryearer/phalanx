@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Run by hand to regenerate the visual baselines in the pinned container (design-m2-m3 section 5).
+  workflow_dispatch:
+    inputs:
+      update-baselines:
+        description: Regenerate the visual baselines and upload them as the visual-baselines artifact
+        type: boolean
+        default: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -110,10 +117,22 @@ jobs:
           path: web/pkg
       - run: npm ci
       - name: End-to-end tests on the production build
+        if: ${{ !inputs.update-baselines }}
         run: npm run e2e
         env:
           # Firefox refuses a home directory that root does not own.
           HOME: /root
+      - name: Regenerate the visual baselines
+        if: ${{ inputs.update-baselines }}
+        run: npm run build && npx playwright test --project chromium --grep @visual --update-snapshots=all
+        env:
+          HOME: /root
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.update-baselines }}
+        with:
+          name: visual-baselines
+          path: web/tests/e2e/visual.spec.ts-snapshots
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
