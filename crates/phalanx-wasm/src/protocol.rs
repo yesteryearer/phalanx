@@ -480,8 +480,9 @@ mod tests {
         let v = s.view(Viewer::Both);
         let text = legal_actions(s.rules(), &v.ids, s.legal_actions().unwrap());
         assert!(text.starts_with(r#"[{"n":"a1:NE","piece":0,"to":"a1","facing":1},"#), "{text}");
-        assert_eq!(text.matches(r#"{"n":"#).count(), 103);
-        assert!(text.ends_with(r#"{"n":"f2-g3:NW","piece":10,"to":"g3","facing":5}]"#), "{text}");
+        assert_eq!(text.matches(r#"{"n":"#).count(), 221);
+        // The last is a two-tile step, which names the tile two away.
+        assert!(text.ends_with(r#"{"n":"f2-h4:NW","piece":10,"to":"h4","facing":5}]"#), "{text}");
     }
 
     #[test]

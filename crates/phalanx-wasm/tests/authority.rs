@@ -269,7 +269,7 @@ fn a_quiet_action_is_played_revealed_and_viewed() {
         )
     );
     let actions = a.legal_actions(None).reply.unwrap();
-    assert_eq!(actions.matches(r#"{"n":"#).count(), 103, "Sparta's start mirrors Athens'");
+    assert_eq!(actions.matches(r#"{"n":"#).count(), 221, "Sparta's start mirrors Athens'");
 }
 
 #[test]

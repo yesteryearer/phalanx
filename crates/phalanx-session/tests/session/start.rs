@@ -17,8 +17,8 @@ fn a_game_starts_with_athens_to_move() {
     );
     let actions: Vec<String> =
         s.legal_actions().unwrap().map(|a| rules.show(&a).to_string()).collect();
-    assert_eq!(actions.len(), 103);
-    assert_eq!((actions[0].as_str(), actions[102].as_str()), ("a1:NE", "f2-g3:NW"));
+    assert_eq!(actions.len(), 221);
+    assert_eq!((actions[0].as_str(), actions[220].as_str()), ("a1:NE", "f2-h4:NW"));
     assert_eq!(
         s.record(),
         "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v2\"]\n[Date \"2026-09-26\"]\n[Athens \"Human\"]\n\
