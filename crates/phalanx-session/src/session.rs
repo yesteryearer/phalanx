@@ -28,6 +28,13 @@ pub enum Stage {
     /// The interface is showing what just happened. Nothing else is accepted until it is done, so no
     /// animation runs inside a decision window.
     Presenting(Next),
+    /// Each side that owes picks chooses them in secret; `commits` holds what each has locked in.
+    Assign {
+        /// Whether each side, Athens then Sparta, has a striker with two options.
+        owes: [bool; 2],
+        /// What each side has locked in so far.
+        commits: [Option<Assignment>; 2],
+    },
 }
 
 /// What comes after the interface has shown what happened.
@@ -55,6 +62,8 @@ pub struct Played {
 pub struct Update {
     /// The action just played.
     pub played: Option<Played>,
+    /// The side that just locked in its picks.
+    pub locked: Option<Side>,
     /// What the combat did, revealed to both sides together.
     pub revealed: Option<CombatReport>,
     /// The sides whose decision window just opened: Athens, then Sparta.
@@ -101,7 +110,7 @@ impl Session {
     pub fn legal_actions(&self) -> Result<LegalActions<'_>, SessionError> {
         match self.stage {
             Stage::Move(_) => Ok(self.record.rules().legal_actions(self.record.state())),
-            Stage::Presenting(_) => Err(SessionError::WrongStage),
+            Stage::Presenting(_) | Stage::Assign { .. } => Err(SessionError::WrongStage),
         }
     }
 
@@ -121,18 +130,63 @@ impl Session {
         Ok(Update { played: Some(Played { side, action, board }), revealed, ..Update::default() })
     }
 
+    /// Locks in one side's picks. When the last side that owes picks has locked in, both are revealed
+    /// together and the combat resolves.
+    ///
+    /// # Errors
+    /// `WrongStage` outside the assignment stage, `NothingToAssign` for a side with no choice to make,
+    /// `AlreadyLocked` for a side that has locked in, and `Assignment` for picks that do not fit.
+    pub fn submit_assignment(
+        &mut self,
+        side: Side,
+        assignment: Assignment,
+    ) -> Result<Update, SessionError> {
+        let Stage::Assign { owes, commits } = &mut self.stage else {
+            return Err(SessionError::WrongStage);
+        };
+        let at = index(side);
+        if !owes[at] {
+            return Err(SessionError::NothingToAssign(side));
+        }
+        if commits[at].is_some() {
+            return Err(SessionError::AlreadyLocked(side));
+        }
+        let rules = self.record.rules();
+        rules
+            .validate_assignment(self.record.state(), side, &assignment)
+            .map_err(SessionError::Assignment)?;
+        commits[at] = Some(assignment);
+        let update = Update { locked: Some(side), ..Update::default() };
+        if owes.iter().zip(commits.iter()).any(|(&owe, commit)| owe && commit.is_none()) {
+            return Ok(update);
+        }
+        // Everyone who owed picks has locked in: reveal them together.
+        let picks = commits.map(Option::unwrap_or_default);
+        let revealed = self.record.assign(picks).map_err(refused)?;
+        self.stage = Stage::Presenting(Next::Move);
+        Ok(Update { revealed: Some(revealed), ..update })
+    }
+
     /// Says the interface has finished showing what happened, which opens the next decision windows.
     ///
     /// # Errors
     /// `WrongStage` unless the interface was showing something.
     pub fn presentation_done(&mut self) -> Result<Update, SessionError> {
         let Stage::Presenting(next) = self.stage else { return Err(SessionError::WrongStage) };
-        let side = self.record.state().to_act();
-        match next {
-            Next::Move => self.stage = Stage::Move(side),
-            Next::Assign => return Err(SessionError::WrongStage),
-        }
-        Ok(Update { windows: Some(Side::BOTH.map(|s| s == side)), ..Update::default() })
+        let windows = match next {
+            Next::Move => {
+                let side = self.record.state().to_act();
+                self.stage = Stage::Move(side);
+                Side::BOTH.map(|s| s == side)
+            }
+            Next::Assign => {
+                let strikers = self.record.rules().strikers(self.record.state());
+                let owes = Side::BOTH.map(|side| strikers.choosers(side).next().is_some());
+                self.stage = Stage::Assign { owes, commits: [None, None] };
+                owes
+            }
+        };
+        Ok(Update { windows: Some(windows), ..Update::default() })
     }
 
     /// The game record so far (spec 5.6).
@@ -145,6 +199,15 @@ impl Session {
 fn refused(kind: RecordErrorKind) -> SessionError {
     match kind {
         RecordErrorKind::Action(e) => SessionError::Action(e),
+        RecordErrorKind::Assignment(e) => SessionError::Assignment(e),
         _ => SessionError::WrongStage,
+    }
+}
+
+/// A side's position in per-side arrays: Athens first.
+const fn index(side: Side) -> usize {
+    match side {
+        Side::Athens => 0,
+        Side::Sparta => 1,
     }
 }

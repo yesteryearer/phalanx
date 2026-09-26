@@ -1,6 +1,7 @@
 //! The session's behaviour through its public API (design-m2-m3 section 1.5).
 
 mod actions;
+mod assign;
 mod start;
 
 use phalanx_core::{Labels, Ruleset};

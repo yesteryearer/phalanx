@@ -1,6 +1,6 @@
 //! Why a game could not start, and why a request was refused.
 
-use phalanx_core::{ActionError, ParseError, RecordErrorKind};
+use phalanx_core::{ActionError, AssignmentError, ParseError, RecordErrorKind, Side};
 
 /// Why a game could not start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,4 +18,10 @@ pub enum SessionError {
     WrongStage,
     /// The action is not legal.
     Action(ActionError),
+    /// The side has no choice to make in this combat.
+    NothingToAssign(Side),
+    /// The side has already locked in its picks.
+    AlreadyLocked(Side),
+    /// The picks do not fit the combat.
+    Assignment(AssignmentError),
 }
