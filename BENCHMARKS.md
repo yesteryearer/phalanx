@@ -1,6 +1,45 @@
 # Benchmarks
 
-The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`.
+The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`, and those of the calls the search makes (spec 6.7) in `crates/phalanx-ai/benches/plumbing.rs`.
+
+## The search plumbing, before any optimisation: 2026-09-27, commit 8c137ac
+
+- **Machine, build and command:** as for rules v1, below, plus `nice -n 19 cargo bench -p phalanx-ai --bench plumbing`.
+- **Load:** the machine was busy, with load averages of 6.7 to 6.9 and a game idling in the background, so these numbers are a floor.
+  - The engine's own benchmarks ran straight after, and came out about 40% slower than the entry below, uniformly. Nothing in the engine changed between the two, so the load accounts for it. Every optimisation is therefore measured before and after, back to back.
+- **The baseline:** these numbers are the baseline for design-search section 4.
+
+**The calls the search makes:**
+
+| Benchmark | Median | 95% interval |
+|---|---|---|
+| Actions at the start (221), into a kept buffer | 2.04 µs | 2.01–2.07 µs |
+| Actions at the worked example (98) | 645 ns | 636–654 ns |
+| Play `c2-c3:N` from the start, which resolves at once | 1.09 µs | 1.07–1.10 µs |
+| Play `g5-g6:NW` at the worked example, which stops at the joint pick | 277 ns | 273–280 ns |
+| `play_joint [0, 0]` after it | 984 ns | 971–998 ns |
+| 16 uniform playouts of a whole game from the start | 4.82 ms: **301 µs a playout, 3,322 a second** | 4.76–4.88 ms |
+| Heuristic value at the start | 2.33 µs | 2.30–2.36 µs |
+| Heuristic value at the worked example | 1.30 µs | 1.28–1.33 µs |
+| Stand-in picks for both sides after `g5-g6:NW` | 3.97 µs | 3.89–4.05 µs |
+| One-move decision at the start (221 actions) | 607 µs | 596–619 µs |
+| One-move decision at the worked example (98 actions) | 297 µs | 291–303 µs |
+
+**The engine under the same load:**
+
+| Benchmark | Median | 95% interval |
+|---|---|---|
+| Random play, 10,000 plies | 37.22 ms, **268,700 plies per second** | 36.78–37.69 ms |
+| Legal actions at the start (221 actions) | 1.78 µs | 1.77–1.80 µs |
+| Apply `g5-g6:NW` | 29.5 ns | 28.8–30.2 ns |
+| Preview `g5-g6:NW` | 1.19 µs | 1.18–1.21 µs |
+| Resolve the worked example | 891 ns | 876–907 ns |
+| Print and parse a position | 1.41 µs | 1.38–1.44 µs |
+
+**What the numbers say:**
+- A random playout costs about 300 µs, while a heuristic value costs about 2 µs. So a search with the heuristic leaf value could run on the order of a hundred times more simulations than one with playouts, before any optimisation.
+- The arena is fast too. The one-move player's 200 games against random play (100 pairs, seed 1) take 0.49 s on two threads, and it wins all 200, every one on the centre, in 16.4 turns on average.
+- A quiet move costs a microsecond, mostly finding the strikers twice: once in the adapter to see whether anyone chooses, and once in `resolve_combat`. This, the lookups by binary search and the playouts' action lists are what the profile is to confirm (design-search 4).
 
 ## The two-tile first step: 2026-09-26, commit f9e9949
 
