@@ -83,6 +83,10 @@ export function fakeGame(settings: Settings = DEFAULTS) {
       fail();
     },
     refuse: (type: Call['type'] | null) => (refuse = type),
+    /** Answers calls of `type` with `value` from now on. */
+    answer: (type: Call['type'], value: unknown) => {
+      answers[type] = value;
+    },
     /** Holds the next reply to a call of `type` until the returned function sends it. */
     hold: (type: Call['type']) => {
       holding = type;

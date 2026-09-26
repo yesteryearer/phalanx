@@ -107,7 +107,8 @@ export default {
     ]
   ],
   "stage": {
-    "kind": "presenting"
+    "kind": "move",
+    "side": "S"
   },
   "last": {
     "from": "g5",

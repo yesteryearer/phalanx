@@ -120,6 +120,11 @@ const index = (side: Side): 0 | 1 => (side === 'A' ? 0 : 1);
  * The game's position is then that turn, and the tree's last position is the one before it. */
 const pendingTurn = (view: View): boolean => view.moves.length >= view.tree.main.length;
 
+/** Whether two views ask for the same decision: they differ at most in the move tree, which a variation
+ * grows while the game waits. */
+const sameDecision = (a: View, b: View): boolean =>
+  JSON.stringify({ ...a, tree: null }) === JSON.stringify({ ...b, tree: null });
+
 /** Whether `side` has still to lock in a variation's picks. */
 const chooses = (v: Variation, side: Side): boolean =>
   v.assigning.side === side || v.after.includes(side);
@@ -171,9 +176,10 @@ export function useGame(deps: GameDeps) {
     }
   }
 
-  /** Opens a decision window when the queue reaches one: a move to choose, or picks to make. */
+  /** Opens a decision window when the queue reaches one: a move to choose, or picks to make. A view that
+   * asks for the decision already open keeps its window, and what has been chosen in it. */
   function opened({ view, frame }: Shown): void {
-    if (!view || frame || view === window) return;
+    if (!view || frame || view === window || (window && sameDecision(window, view))) return;
     if (view.stage.kind === 'move') {
       window = view;
       live.value = openWindow(null);

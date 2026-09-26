@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import q39Assign from '../../tests/fixtures/q39.assign';
 import q39Explored from '../../tests/fixtures/q39.explored';
 import q39Locked from '../../tests/fixtures/q39.locked';
+import q39Next from '../../tests/fixtures/q39.next';
 import q39Played from '../../tests/fixtures/q39.played';
 import q39Preview from '../../tests/fixtures/q39.preview';
 import q39Reveal from '../../tests/fixtures/q39.reveal';
@@ -12,7 +13,7 @@ import startView from '../../tests/fixtures/start.view';
 import { Q39, fakeGame, viewed } from '../../tests/support/fake-game';
 import { DEFAULTS } from '../settings/settings';
 
-/** A local game from the worked example, its turn 23 played out and the next window open. */
+/** A local game from the worked example, its turn 23 played out and Sparta's move window open. */
 async function afterTurn23() {
   const h = fakeGame();
   await h.game.start(Q39);
@@ -20,7 +21,23 @@ async function afterTurn23() {
   await h.at(250);
   await h.send(viewed(q39Assign), viewed(q39Locked), ...q39Reveal);
   await h.at(4250);
+  await h.send(viewed(q39Next));
   return h;
+}
+
+/** Plays g5-g6:NW from the start as a variation, g6 striking g7 and e5 striking d4. */
+async function variationFromStart(h: ReturnType<typeof fakeGame>): Promise<void> {
+  await h.game.select(0);
+  h.game.tap({ kind: 'piece', piece: 5 });
+  h.game.tap({ kind: 'kite', action: 'g5-g6:NW' });
+  await h.settle();
+  h.game.endTurn();
+  await h.settle();
+  h.game.tap({ kind: 'piece', piece: 10 });
+  h.game.key('Enter');
+  h.game.tap({ kind: 'piece', piece: 3 });
+  h.game.lockIn();
+  await h.settle();
 }
 
 describe('the game controller (W12)', () => {
@@ -164,6 +181,12 @@ describe('the game controller (W12)', () => {
     h.game.tap({ kind: 'piece', piece: 5 });
     const release = h.hold('preview');
     h.game.tap({ kind: 'kite', action: 'g5-g6:NW' });
+    // The move is played before its preview comes, then taken back: the same position, a new window.
+    h.game.key('Enter');
+    await h.send(...q39Played);
+    await h.at(250);
+    await h.send(viewed(q39Assign));
+    await h.game.undo();
     await h.send(viewed({ ...q39View }));
     release(q39Preview);
     await h.settle();
@@ -179,6 +202,8 @@ describe('the game controller (W12)', () => {
     await h.game.start(Q39);
     const release = h.hold('legalActions');
     await h.send(viewed(q39View));
+    // A rematch opens a new window before the legal actions come.
+    await h.game.start(Q39);
     await h.send(viewed({ ...q39View }));
     release(startActions);
     await h.settle();
@@ -266,6 +291,39 @@ describe('the game controller (W12)', () => {
       [2, 1],
     ]);
     expect(h.game.tree.value.current).toBe(2);
+  });
+
+  it('keeps the hoplite chosen in the game while a variation is played (spec 9.3)', async () => {
+    const h = await afterTurn23();
+    h.game.tap({ kind: 'piece', piece: 10 });
+    await variationFromStart(h);
+    // The authority sends the game's view again, only its tree grown by the variation.
+    await h.send(viewed(q39Explored));
+    h.game.back();
+    expect(h.game.status.value).toBe(
+      'Tap a corner: the hoplite moves to that tile and faces that way. Corners on its own tile turn it where it stands.',
+    );
+    // The game's move window stayed open: its legal actions were not asked for again.
+    const live = h.calls.filter((c) => c.type === 'legalActions' && c.node === undefined);
+    expect(live).toHaveLength(2);
+  });
+
+  it('keeps the targets chosen in the game while a variation is played (spec 9.3)', async () => {
+    const h = fakeGame();
+    h.answer('explore', 1);
+    await h.game.start(Q39);
+    await h.send(viewed(q39View), ...q39Played);
+    await h.at(250);
+    await h.send(viewed(q39Assign));
+    h.game.tap({ kind: 'piece', piece: 9 });
+    await variationFromStart(h);
+    const variation = { parent: 0, line: '23. g5-g6:NW [A: g6>g7] [S: e5>d4]' };
+    const tree = { ...q39Assign.tree, nodes: [...q39Assign.tree.nodes, variation] };
+    await h.send(viewed({ ...q39Assign, tree }));
+    h.game.back();
+    expect(h.game.controls.value.lock).toEqual({ shown: true, enabled: true });
+    h.game.key('Enter');
+    expect(h.calls.at(-1)).toEqual({ type: 'submitAssignment', side: 'A', pairs: [[5, 9]] });
   });
 
   it('treats a turn whose targets are being chosen as the game position, the one before as history', async () => {

@@ -104,6 +104,8 @@ describe('the real authority, through the worker host (X4)', () => {
     send({ type: 'presentationDone' });
     send({ type: 'submitAssignment', side: 'A', pairs: [[5, 9]] });
     send({ type: 'submitAssignment', side: 'S', pairs: [[6, 4]] });
+    const next = viewIn(send({ type: 'presentationDone' }).events);
+    await expect(fixture('View', next)).toMatchFileSnapshot(file('q39.next'));
     const start = send({ type: 'position', node: 0 }).value;
     await expect(fixture('Position', start)).toMatchFileSnapshot(file('q39.position'));
     // g6 strikes g7 and e5 strikes d4 instead: a second branch from the start, after the game's own.

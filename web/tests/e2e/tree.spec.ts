@@ -1,5 +1,5 @@
 // The move tree in a browser (spec 9.3): look back at any position, branch a variation from it, step with
-// the arrow keys, and come back to the game, whose record stays as played.
+// the arrow keys, and come back to the game as it was left, its record as played.
 import { expect, test } from '@playwright/test';
 
 import { assign, open, play, waitForMove } from './support';
@@ -19,6 +19,8 @@ test('branches from the start of the game and comes back to it', async ({ page, 
   await waitForMove(page, 'Sparta');
   const moves = page.locator('.move-list li');
   await expect(moves).toHaveText(['Start', GAME]);
+  // Sparta chooses a hoplite in the game before looking back.
+  await page.locator('.board g.glyph[data-piece][data-tile="g7"]').click();
 
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.locator('.looking')).toHaveText('Looking at the start of the game.');
@@ -36,7 +38,7 @@ test('branches from the start of the game and comes back to it', async ({ page, 
   await expect(page.locator('.move-list .start button')).toHaveClass(/current/);
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.looking')).toHaveCount(0);
-  await waitForMove(page, 'Sparta');
+  await expect(page.locator('.say')).toHaveText(/^Tap a corner/);
   const side = page.locator('.side');
   await side.getByRole('button', { name: 'Copy game record' }).click();
   await expect(side.getByRole('status')).toHaveText('Copied');
