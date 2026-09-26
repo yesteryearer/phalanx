@@ -13,7 +13,16 @@ export default defineConfig({
         test: {
           name: 'logic',
           include: ['src/**/*.test.ts', 'tests/*.test.ts'],
+          exclude: ['**/*.dom.test.ts'],
           environment: 'node',
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'components',
+          include: ['src/**/*.dom.test.ts', 'tests/*.dom.test.ts'],
+          environment: 'jsdom',
         },
       },
       {

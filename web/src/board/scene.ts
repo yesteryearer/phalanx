@@ -85,7 +85,6 @@ export interface SceneGlyph {
   readonly cls: string;
   /** Whether the shield rim flashes from a strike stopped at 0. */
   readonly clang: boolean;
-  readonly ghost: boolean;
 }
 
 export interface SceneKite {
@@ -121,8 +120,11 @@ export interface Scene {
   readonly last: readonly string[];
   readonly links: readonly (Line & { readonly foe: boolean })[];
   readonly glyphs: readonly SceneGlyph[];
-  readonly path: Line | null;
   readonly crosses: readonly Line[];
+  /** A pending move's dotted path, drawn under its ghost. */
+  readonly path: Line | null;
+  /** Where a pending move leaves its hoplite. */
+  readonly ghost: SceneGlyph | null;
   readonly strikes: readonly (Arrow & { readonly cls: string })[];
   readonly marks: readonly Point[];
   readonly rings: readonly Point[];
@@ -164,7 +166,6 @@ export function scene(input: SceneInput): Scene {
       aim,
       cls,
       clang: false,
-      ghost: false,
     };
   };
   const health = (p: Piece, value = p.health, pop = false): SceneHealth => {
@@ -208,6 +209,7 @@ export function scene(input: SceneInput): Scene {
   let legal = new Set<string>();
   let selected: string | null = null;
   let path: Line | null = null;
+  let ghost: SceneGlyph | null = null;
   let crosses: Line[] = [];
   let strikes: Scene['strikes'] = [];
   let marks: Point[] = [];
@@ -245,9 +247,9 @@ export function scene(input: SceneInput): Scene {
       glyphs = board.pieces.flatMap((p) =>
         p !== mover ? [glyph(p, hot(p))] : step ? [glyph(p, `faded ${hot(p)}`.trim())] : [],
       );
-      const ghost = { ...mover, tile: shown.to, facing: shown.facing };
-      glyphs.push({ ...glyph(ghost, 'ghost hot'), ghost: true });
-      healths = [...board.pieces.filter((p) => p !== mover).map((p) => health(p)), health(ghost)];
+      const moved = { ...mover, tile: shown.to, facing: shown.facing };
+      ghost = glyph(moved, 'ghost hot');
+      healths = [...board.pieces.filter((p) => p !== mover).map((p) => health(p)), health(moved)];
       if (step) {
         const [[x1, y1], [x2, y2]] = [at(mover.tile), at(shown.to)];
         path = { x1: n2(x1), y1: n2(y1), x2: n2(x2), y2: n2(y2) };
@@ -360,8 +362,9 @@ export function scene(input: SceneInput): Scene {
       foe: linked.get(left)?.side === 'S',
     })),
     glyphs,
-    path,
     crosses,
+    path,
+    ghost,
     strikes,
     marks,
     rings,

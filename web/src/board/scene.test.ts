@@ -69,7 +69,6 @@ describe('the board as a drawing (W2)', () => {
       aim: 'rotate(270)',
       cls: '',
       clang: false,
-      ghost: false,
     });
     expect(s.health[3]).toEqual({ id: 3, x: -40.44, y: 73.65, value: 3, pop: false });
     // c4, d4 and e4 stand in one wall, c6 and d6 in another.
@@ -87,7 +86,7 @@ describe('the board as a drawing (W2)', () => {
       [],
       [],
     ]);
-    expect([s.path, s.animateIn, s.last]).toEqual([null, false, []]);
+    expect([s.path, s.ghost, s.animateIn, s.last]).toEqual([null, null, false, []]);
   });
 
   it('outlines the last move: both tiles of a step, one tile of a turn', () => {
@@ -136,10 +135,14 @@ describe('the board as a drawing (W2)', () => {
   it('previews a pending move: ghost, faded origin, path, and the combat (spec 11.2)', () => {
     const s = scene(moving());
     expect(s.kites.filter((k) => k.on).map((k) => k.action)).toEqual(['g5-g6:NW']);
-    const g5Glyphs = s.glyphs.filter((g) => g.id === G5);
-    expect(g5Glyphs.map((g) => [g.tile, g.aim, g.cls, g.ghost])).toEqual([
-      ['g5', 'rotate(270)', 'faded hot', false],
-      ['g6', 'rotate(210)', 'ghost hot', true],
+    expect(s.glyphs.filter((g) => g.id === G5).map((g) => [g.tile, g.aim, g.cls])).toEqual([
+      ['g5', 'rotate(270)', 'faded hot'],
+    ]);
+    expect([s.ghost?.id, s.ghost?.tile, s.ghost?.aim, s.ghost?.cls]).toEqual([
+      G5,
+      'g6',
+      'rotate(210)',
+      'ghost hot',
     ]);
     expect(s.path).toEqual({ x1: 117.78, y1: 0, x2: 88.33, y2: -51 });
     expect(s.health.find((h) => h.id === G5)).toMatchObject({ x: 77.33, y: -28.35, value: 4 });
@@ -174,19 +177,16 @@ describe('the board as a drawing (W2)', () => {
 
   it('keeps the ghost, faded origin and path with the preview off, but no combat', () => {
     const s = scene(moving({ showCombat: false }));
-    expect(s.glyphs.filter((g) => g.id === G5).map((g) => g.cls)).toEqual([
-      'faded hot',
-      'ghost hot',
-    ]);
+    expect(s.glyphs.filter((g) => g.id === G5).map((g) => g.cls)).toEqual(['faded hot']);
+    expect(s.ghost?.cls).toBe('ghost hot');
     expect(s.path).not.toBeNull();
     expect([s.strikes, s.badges, s.marks]).toEqual([[], [], []]);
   });
 
   it('turns a hoplite in place with a ghost on its own tile and no path', () => {
     const s = scene(moving({ shown: action('g5:NE'), lit: 'g5:NE', preview: null }));
-    expect(s.glyphs.filter((g) => g.id === G5).map((g) => [g.tile, g.aim, g.cls])).toEqual([
-      ['g5', 'rotate(330)', 'ghost hot'],
-    ]);
+    expect(s.glyphs.filter((g) => g.id === G5)).toEqual([]);
+    expect([s.ghost?.tile, s.ghost?.aim, s.ghost?.cls]).toEqual(['g5', 'rotate(330)', 'ghost hot']);
     expect([s.path, s.strikes]).toEqual([null, []]);
   });
 

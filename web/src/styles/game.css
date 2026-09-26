@@ -1,0 +1,11 @@
+/* What the prototype does not have (design-m2-m3 section 4.3), in its idiom and tokens. The owner reviews
+   each of these at the visual checkpoint. */
+
+/* The last move's tiles stay outlined until the next action (spec 9.6). */
+.last {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  pointer-events: none;
+}

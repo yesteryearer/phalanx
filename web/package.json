@@ -14,7 +14,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json && vue-tsc --noEmit -p tsconfig.worker.json && vue-tsc --noEmit -p tsconfig.node.json",
-    "test": "nice -n 19 vitest run --project logic",
+    "test": "nice -n 19 vitest run --project logic --project components",
     "test:contract": "nice -n 19 vitest run --project contract",
     "check": "npm run lint && npm run typecheck && npm run test && npm run test:contract"
   },
@@ -24,8 +24,10 @@
   "devDependencies": {
     "@types/node": "^22.20.4",
     "@vitejs/plugin-vue": "^6.0.9",
+    "@vue/test-utils": "^2.5.1",
     "eslint": "^10.11.0",
     "eslint-plugin-vue": "^10.11.1",
+    "jsdom": "^30.1.1",
     "prettier": "^3.9.9",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.70.1",
