@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved for implementation (v2.1). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). v1.1 adds the amendments from implementation planning, v1.2 the owner's changes during the build (side steps and the move-history tree), v1.3 the owner's calls at the milestone 2 visual checkpoint, v2.0 the owner's rules v2: walls, breadth, depth, damage tallied per defender, and eleven hoplites a side (ruleset `phalanx-v2`), and v2.1 the centre tile's +1 attack. "v1" in the title names the first release, whose scope is unchanged. See section 14. |
+| **Status** | Approved for implementation (v2.2). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). v1.1 adds the amendments from implementation planning, v1.2 the owner's changes during the build (side steps and the move-history tree), v1.3 the owner's calls at the milestone 2 visual checkpoint, v2.0 the owner's rules v2: walls, breadth, depth, damage tallied per defender, and eleven hoplites a side (ruleset `phalanx-v2`), v2.1 the centre tile's +1 attack, and v2.2 the two-tile first step and tile names on the board. "v1" in the title names the first release, whose scope is unchanged. See section 14. |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
@@ -17,7 +17,7 @@ The key words **must**, **must not**, **should** and **may** are used as in RFC 
 
 ### 1.1 The game
 
-Phalanx is a chess-inspired, turn-based strategy game for two sides, Athens and Sparta, on a hexagonal board. Every piece is a Greek hoplite with a facing, health, attack and armor. On your turn you move one hoplite. Then every hoplite on the board that has an enemy in front of it strikes, all at the same moment. Hoplites shoulder to shoulder form walls that armor their fronts, ranks behind a hoplite add weight to its strike, and a hoplite on the centre tile strikes harder. Where a hoplite has two enemies in front, its owner secretly picks one, and both sides reveal their picks together. Nothing is random: the whole board is visible to both players, and the only hidden information is the target choices in each combat. You win by holding the centre tile long enough to score 5 points, or by destroying every enemy hoplite.
+Phalanx is a chess-inspired, turn-based strategy game for two sides, Athens and Sparta, on a hexagonal board. Every piece is a Greek hoplite with a facing, health, attack and armor. On your turn you move one hoplite, and a hoplite's first step may cover two tiles. Then every hoplite on the board that has an enemy in front of it strikes, all at the same moment. Hoplites shoulder to shoulder form walls that armor their fronts, ranks behind a hoplite add weight to its strike, and a hoplite on the centre tile strikes harder. Where a hoplite has two enemies in front, its owner secretly picks one, and both sides reveal their picks together. Nothing is random: the whole board is visible to both players, and the only hidden information is the target choices in each combat. You win by holding the centre tile long enough to score 5 points, or by destroying every enemy hoplite.
 
 ### 1.2 Guiding principles
 
@@ -81,7 +81,8 @@ These are explicitly not v1, and the architecture must not preclude them:
 | **Breadth** | Front armor from walls: +1 for each flank that holds a wall partner (3.3). |
 | **Support**, **depth** | A friend in one of a piece's rear tiles that faces it supports it. Depth is the attack a piece gains from its supporters and from theirs (3.3). |
 | **Hit** | All the strikes on one piece in one combat, tallied together into its damage (3.3). |
-| **Action** | What a side does on its turn: a **step** or a **turn in place**. |
+| **Action** | What a side does on its turn: a **step**, a **two-tile step** or a **turn in place**. |
+| **Two-tile step** | Two steps taken without stopping, as one action. Only a hoplite that has not yet **stepped**, that is, made a step or a two-tile step, may take one (3.6). |
 | **Turn** | One side's action followed by one combat. Turns are numbered 1 to 120 and alternate sides; Athens plays the odd turns. |
 | **Round** | Two consecutive turns, Athens then Sparta. The limit is 60 rounds. |
 | **Combat** | After every action, every piece with an enemy in a front tile makes one **strike**. |
@@ -143,9 +144,9 @@ So a piece's front tiles are in directions `f+4` and `f+5`, its side tiles in `f
 
 ### 3.3 Pieces
 
-- Each piece has a **side**, a **kind**, a **tile**, a **facing** and **health**. The **session** gives each piece a stable identifier for the length of a game, for the interface. The rules never use identifiers, so the core state has none.
+- Each piece has a **side**, a **kind**, a **tile**, a **facing**, **health**, and whether it has **stepped** yet (3.6). The **session** gives each piece a stable identifier for the length of a game, for the interface. The rules never use identifiers, so the core state has none.
 - Each kind defines **attack**, **armor**, **maximum health** and a **movement rule**.
-- **The hoplite**, v1's only kind: attack **1**, armor **0**, maximum health **4**, movement rule "forward step" (section 3.6).
+- **The hoplite**, v1's only kind: attack **1**, armor **0**, maximum health **4**, movement rule "forward step", whose first step may cover **2** tiles (section 3.6).
 - A strike from attacker P lands on defender D in the group (front, side or rear) of P's slot relative to D's facing (section 3.2).
 - **Walls.** Two adjacent friendly pieces A and B form a **wall** exactly when each has the other on the flank facing it: B on A's right flank and A on B's left flank, or B on A's left flank and A on B's right flank (glossary).
   - So a wall holds when the two face the same way, when one is turned one corner in toward the other, or when both are. Facing away breaks it.
@@ -175,19 +176,20 @@ So a piece's front tiles are in directions `f+4` and `f+5`, its side tiles in `f
 
 ### 3.4 Starting position
 
-- **Athens:** eleven hoplites filling the two rows nearest its edge: row `r = +3`, which is `q = −4..1`, tiles **a2 to f2**, and row `r = +4`, which is `q = −4..0`, tiles **a1 to e1**. All face **N** at full health.
-- **Sparta:** the 180° rotation of Athens: rows `r = −3` (tiles **d8 to i8**) and `r = −4` (tiles **e9 to i9**). All face **S** at full health.
+- **Athens:** eleven hoplites filling the two rows nearest its edge: row `r = +3`, which is `q = −4..1`, tiles **a2 to f2**, and row `r = +4`, which is `q = −4..0`, tiles **a1 to e1**. All face **N** at full health, and none has stepped.
+- **Sparta:** the 180° rotation of Athens: rows `r = −3` (tiles **d8 to i8**) and `r = −4` (tiles **e9 to i9**). All face **S** at full health, and none has stepped.
 - Points are 0–0, it is turn 1, and **Athens moves first**.
 - **Other rulesets:** the pieces fill the starting row, then each row behind it toward the side's own edge. When they run out part-way through a row, that row's pieces are centred in it. With an odd gap, the extra empty tile goes on the row's higher-file end for Athens, mirrored by the rotation for Sparta.
 
 Position notation (section 5.5):
 
 ```
-A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4
+A M 1 0-0 AHa1N4* AHb1N4* AHc1N4* AHd1N4* AHe1N4* AHa2N4* AHb2N4* AHc2N4* AHd2N4* AHe2N4* AHf2N4* SHd8S4* SHe8S4* SHf8S4* SHg8S4* SHh8S4* SHi8S4* SHe9S4* SHf9S4* SHg9S4* SHh9S4* SHi9S4*
 ```
 
-- **Legal actions.** Athens has exactly **103** in the starting position:
+- **Legal actions.** Athens has exactly **221** in the starting position:
   - each of the six front-row hoplites has 2 front steps × 4 facings plus 5 turns, 78 in all;
+  - their two-tile steps, all through their front tiles: 17 each for a2 and f2 at the ends, and 21 each for the inner four, 118 in all;
   - the five behind them can only turn, 25 in all.
 
   No side step is possible: every side tile is occupied or off the board.
@@ -218,17 +220,31 @@ Outside these steps, a game also ends when a side **resigns** (it loses) or when
 A side chooses one of its own pieces and does one of the following:
 
 - **Step.** Move the piece to one of its **two front tiles or two side tiles**, directions `f+4`, `f+5`, `f` or `f+3`. Stepping into a rear tile is never allowed. The destination must be on the board and empty. Then choose the piece's new facing from the **four facings that do not have the tile it came from in front of them**. For a step in direction `k`, those are exactly facings `k, k+1, k+2, k+3` (mod 6).
+- **Two-tile step.** A piece that has not yet stepped may instead take two steps without stopping, as one action:
+  - each step goes into one of its front or side tiles **as it faced when it set off**, directions `f+4`, `f+5`, `f` or `f+3`;
+  - the tile between the two steps must be on the board and empty, and so must the tile it ends on, **two tiles** from where it began;
+  - it then faces as after its second step: any of the four facings that do not have the tile between in front of them.
+
+  Some tiles two away have two paths, one through each of two tiles between. The piece may end facing any way that a **clear** path allows: a piece on the tile between shuts that path, and with it the facings only that path allows. From any facing, a piece can reach the seven tiles two away that lie ahead of it or level with it.
 - **Turn in place.** Change the piece's facing to any of the other five facings, without moving.
 
 These rules also hold:
 
-- A step always moves **first** and faces **second**; never turn-then-step.
+- A step or a two-tile step always moves **first** and faces **second**; never turn-then-step, and never a turn between the two steps.
+- A piece **has stepped** once it has made a step or a two-tile step. Turning in place does not use up the two-tile step.
 - Stepping away from an adjacent enemy is allowed: there is no pinning and no zone of control.
 - Pieces never share a tile or leave the board.
 
 Two facts useful for testing:
-- The facing a piece already had is always legal after any step.
-- A piece in the open has 21 actions: 16 steps (4 directions × 4 facings) and 5 turns.
+- The facing a piece already had is always legal after any step or two-tile step.
+- A piece in the open has 21 actions: 16 steps (4 directions × 4 facings) and 5 turns. One that has not stepped has 31 two-tile steps more, 52 in all.
+
+The two-tile steps of an Athenian piece on e3 facing N that has not stepped, each tile's facings in index order:
+
+| Case | Two-tile steps |
+|---|---|
+| Alone | 31: to g3 (N NE SE S), g4 (N NE SE S NW), g5 (N NE SE NW), f5 (N NE SE SW NW), e5 (N NE SW NW), d4 (N NE S SW NW) and c3 (N S SW NW) |
+| A friend on e4 | 25: e5 is out of reach, since its only path runs through e4; f5 loses SE and d4 loses S, which only their paths through e4 allow |
 
 ### 3.7 Combat
 
@@ -314,6 +330,7 @@ Every number above lives in one immutable, validated `Ruleset`. The game ships t
 | Pieces per side | 11 | 1..=16, and no more than the rows from the starting row to the edge hold |
 | Starting row distance from the centre | 3 | 1..=radius |
 | Hoplite attack / armor / maximum health | 1 / 0 / 4 | attack 1..=9, armor 0..=8, health 1..=20 |
+| Hoplite first step: the most tiles it may cover (3.6) | 2 | 1..=2 (1 means no two-tile step) |
 | Breadth: front armor for each flank with a wall partner | 1 | 0..=3 |
 | Depth: attack for each supporter, in half-points | 1 (that is, ½) | 0..=4 |
 | Centre bonus: attack for a piece on the centre tile, in half-points | 2 (that is, 1) | 0..=4 |
@@ -350,6 +367,7 @@ The codes are `N NE SE S SW NW`, for f = 0..5.
 ### 5.3 Actions
 
 - **Step:** `<from>-<to>:<facing>`, for example `g5-g6:NW`.
+- **Two-tile step:** written the same way, to the tile two away, for example `e3-f5:N`. The tile between is not written: whichever clear path the piece took, it ends in the same place facing the same way.
 - **Turn in place:** `<tile>:<facing>`, for example `g5:NE`.
 
 ### 5.4 Combat choices
@@ -369,7 +387,7 @@ The codes are `N NE SE S SW NW`, for f = 0..5.
   - `C`: the action has been played and combat choices are pending; the side named is the one that just moved.
   - `E`: the game is over. The position ends with ` = <result> <reason>`, where the result is `A`, `S` or `D`, for example ` = S centre`. `<side>` and `<turn>` are the turn in which the game ended and the side whose turn it was.
 - `<turn>`: 1..120.
-- `<piece>`: `<side><kind><tile><facing><health>`. The kind is `H` for hoplite. For example, `AHd4N3` is an Athenian hoplite on d4 facing N with 3 health.
+- `<piece>`: `<side><kind><tile><facing><health>`, then `*` if the piece has not yet stepped (3.6). The kind is `H` for hoplite. For example, `AHd4N3` is an Athenian hoplite on d4 facing N with 3 health, and `AHc2N4*` one on c2 that has not stepped. A position written without stars is one in which every piece has stepped.
 - Pieces are listed Athens first, then Sparta, each side in canonical tile order.
 
 - A phase-`M` position is the state **after** that turn's scoring moment, with the side about to act. This matches what `resolve_combat` returns.
@@ -451,7 +469,7 @@ The names are indicative; the behaviour is binding. Operations are methods on `R
 - `Ruleset::default()` and `Ruleset::new(params) -> Result<Ruleset, RulesetError>`.
 - `State::initial(&Ruleset) -> State`. A `State` is a small value that is cheap to copy. It holds the pieces, points, turn number, side to act, phase, and the result if the game has finished.
 - **Queries:**
-  - `legal_actions(&State) -> iterator of Action`, in increasing **absolute action index** (section 10.2);
+  - `legal_actions(&State) -> iterator of Action`: turns in place, steps and two-tile steps, in increasing **absolute action index** (section 10.2);
   - `strikers(&State) -> for each striker, its target options`, a query on the current board in any phase; in phase C it is the pending combat;
   - `walls(&State)`: every wall pair, each once, named left member first;
   - `supports(&State)`: each supporter with the piece it supports;
@@ -603,6 +621,7 @@ A clock mode is chosen for each game in the New game screen. It applies to games
   - The centre tile is tinted, with an inner ring in the strike colour.
 - **Type:** GFS Neohellenic for display, Commissioner for the body, IBM Plex Mono for numbers. The fonts are self-hosted, which their Open Font Licence allows, so the game needs no network.
 - **The board.** Flat vector hexes, drawn in SVG from computed geometry. **Athens is always at the bottom**, also when the human plays Sparta.
+- **Tile names.** Each empty tile shows its name, such as `e5`, at its centre in small monospace type in the secondary ink, beneath every other mark. The owner's call (2026-09-26): it helps to read the grid.
 - **Legend.** Under the board, a legend names the marks (walls, supports, strikes, stopped and possible strikes, the armor and attack chips, the damage badge) and states the damage rule in one line.
 - **Pieces.** A round shield with a wedge pointing at the faced corner, carrying α (Athens) or Λ (Sparta). A thick line links every wall pair. A dashed arrow runs from each supporter to the piece it supports.
 - **Chips.** A piece with a bonus shows it in small chips, at places fixed by the piece's centre. They are the same whatever it faces and for both sides (the owner's layout, 2026-09-26):
@@ -658,7 +677,7 @@ A clock mode is chosen for each game in the New game screen. It applies to games
 
 1. **Tap one of your pieces** to select it.
    - Its tile is highlighted and its legal step tiles glow.
-   - Every legal step tile, and the piece's own tile, shows **corner targets**: the sixth of the tile that points at each legal corner, with a small chevron.
+   - Every legal step tile, including the tiles two away that a two-tile step reaches, and the piece's own tile show **corner targets**: the sixth of the tile that points at each legal corner, with a small chevron.
 2. **Tap a corner target.** The piece moves to that tile and faces that corner; on its own tile it turns in place. The move is now **pending**:
    - a ghost on the destination;
    - the origin faded;
@@ -732,7 +751,7 @@ The owner plans AlphaGo-style training: self-play, search and networks. The engi
 
 - **Perspective.** The observation is always from the **acting side's** point of view. When Sparta acts, the state is first rotated 180°: tile `(q, r)` becomes `(−q, −r)` and facing `f` becomes `f + 3`. The acting side's pieces then always start at the bottom facing N.
 - **Grid.** A `(2R + 1) × (2R + 1)` grid for board radius `R`, indexed `[r + R][q + R]`: 9 × 9 in v1. The cells that are not on the board are zero; there are 20 of them in v1.
-- **Planes**, as `float32 [20, 9, 9]`:
+- **Planes**, as `float32 [22, 9, 9]`:
 
 | Planes | Content |
 |---|---|
@@ -746,30 +765,33 @@ The owner plans AlphaGo-style training: self-play, search and networks. The engi
 | 17 | opponent's points ÷ points to win |
 | 18 | turn ÷ (2 × round limit), which is turn ÷ 120 in v1 |
 | 19 | phase: 1 while assignment is pending, else 0 |
+| 20 | acting side's pieces that have not stepped (3.6) |
+| 21 | opponent's pieces that have not stepped |
 
 ### 10.2 Action indexing
 
-- **Moves.** A move's **absolute index** is `tile_index × 42 + slot × 6 + facing`, giving 42 per tile: **2,562** in v1.
+- **Moves.** A move's **absolute index** is `tile_index × 114 + slot × 6 + facing`, giving 114 per tile: **6,954** in v1.
   - `tile_index` (0..60) is the moving piece's tile, in canonical order.
-  - `slot` is 0 for a turn in place, or `1 + k` for a step in direction `k`.
+  - `slot` is 0 for a turn in place, `1 + k` for a step in direction `k`, or `7 + b` for a two-tile step to bearing `b`.
+  - The 12 **bearings** name the tiles two away, clockwise from east and 30° apart: bearing `2k` is two steps in direction `k`, and bearing `2k + 1` lies between directions `k` and `k + 1`, one step in each.
   - `facing` is 0..5.
 - The core's `legal_actions` lists actions in increasing absolute index.
 - **Perspective indices** are what training sees: the absolute index of the action after the perspective rotation of 10.1. They are the same as absolute indices when Athens acts.
-- A boolean **legal mask** over the 2,562 perspective indices is provided for every move decision.
+- A boolean **legal mask** over the 6,954 perspective indices is provided for every move decision.
 - **Assignments.** An assignment is one bit per acting-side striker that has two options: 0 means front-left and 1 means front-right. It is exposed as a mask and a choice vector over tiles, both length 61 and in the acting perspective.
 
 ### 10.3 Symmetries
 
 There are 12 transforms: `rotᵏ` and `mirror ∘ rotᵏ`, for `k = 0..5`.
 
-| Transform | Tiles | Direction k | Facing f |
-|---|---|---|---|
-| `rot` (60° clockwise) | `(q, r) → (−r, q + r)` | `k + 1` | `f + 1` |
-| `mirror` (left–right) | `(q, r) → (−q − r, r)` | `3 − k` | `6 − f` (N and S fixed) |
+| Transform | Tiles | Direction k | Facing f | Bearing b |
+|---|---|---|---|---|
+| `rot` (60° clockwise) | `(q, r) → (−r, q + r)` | `k + 1` | `f + 1` | `b + 2` |
+| `mirror` (left–right) | `(q, r) → (−q − r, r)` | `3 − k` | `6 − f` (N and S fixed) | `6 − b` |
 
-All indices are mod 6.
+Directions and facings are mod 6, and bearings mod 12.
 
-- The core provides permutation tables for tiles, the 2,562 move indices, and assignment bits under each transform. Training uses these to augment data 12-fold.
+- The core provides permutation tables for tiles, the 6,954 move indices, and assignment bits under each transform. Training uses these to augment data 12-fold.
 - **Equivariance** (section 3.10) is property-tested for all 12 transforms.
 
 ### 10.4 Python API (indicative)
@@ -777,8 +799,8 @@ All indices are mod 6.
 ```python
 import phalanx
 g = phalanx.Game(ruleset=None, seed=0)       # the default ruleset is phalanx-v2
-g.observation()        # np.float32 [20, 9, 9]
-g.legal_move_mask()    # np.bool_ [2562]
+g.observation()        # np.float32 [22, 9, 9]
+g.legal_move_mask()    # np.bool_ [6954]
 g.play_move(index)
 g.phase                # "move" | "assign" | "over"
 g.assignment_mask(side); g.assign(side, bits)
@@ -819,7 +841,7 @@ This follows the owner's global instructions. The owner's standing rule is that 
 
 | Suite | Content |
 |---|---|
-| Core rules | One exact-output test per rule clause in section 3. This includes every slot and group, both step directions, every legal facing, walls in all 216 cases, breadth, depth up to its maximum of 3, the centre bonus, the tally in every group with and without breadth, and simultaneous removal. It also covers the scoring moment, the contest, the 5-point win, annihilation, the double annihilation, round-limit adjudication with no scoring after turn 120, and the worked examples in 3.9. |
+| Core rules | One exact-output test per rule clause in section 3. This includes every slot and group, both step directions, every legal facing, the two-tile step from every facing (every bearing, a blocked tile between, the facings each clear path allows, and a step using it up where a turn does not), walls in all 216 cases, breadth, depth up to its maximum of 3, the centre bonus, the tally in every group with and without breadth, and simultaneous removal. It also covers the scoring moment, the contest, the 5-point win, annihilation, the double annihilation, round-limit adjudication with no scoring after turn 120, and the worked examples in 3.9. |
 | Core properties (`proptest`) | Symmetry equivariance for all 12 transforms: legal actions, `apply_action`, `resolve_combat`, the preview, and the formation queries (walls, supports and bonuses). Invariants: no two pieces share a tile, every piece is on the board, 0 < health ≤ maximum, points never decrease, every game ends by turn 120. Random-play fuzzing: no panic on any sequence of calls. |
 | Reference data | See the note below this table. |
 | Demo parity | Every board of `spec/explorations/v2-breadth-depth.html`, exactly as the page's rules code computes it: its strikes, damage ranges, bonuses and supports, and each defender's least and most tally. The page predates the centre bonus, so this suite sets it to 0. |
@@ -1042,6 +1064,18 @@ Still open for discussion: whether the weakest direction struck should apply (3.
 
 **v2.1 (2026-09-26): the centre tile gives +1 attack.** The owner added it while v2 was being built. A hoplite standing on the centre tile strikes with +1 attack, whether or not its side holds the centre (3.3). It ends the deadlock between two lone hoplites, and gives claiming the tile a reason beyond its points. The owner chose +1 attack, which armor still counts against, over +1 damage through armor. The worked examples change with it: e5 now strikes at 3, so e4 takes 1 (3.9). The ruleset gains the centre bonus parameter (4) and keeps the id `phalanx-v2`, since no game was saved under v2.0's numbers. The attack chip shows depth plus the centre bonus (9.1).
 
+**v2.2 (2026-09-26): the two-tile first step, and tile names.** The owner asked for each hoplite's first move to be able to cover two tiles, like a pawn, with the second step leaving from the first tile. We settled the details on `spec/explorations/first-step.html`.
+
+1. **The two-tile step** (3.6). A piece that has not yet stepped may take two steps without stopping, each into a front or side tile as it faced when it set off, through an empty tile, ending two tiles away: seven tiles, ahead of it or level with it. It then faces as after its second step, and where two paths reach a tile it may face as any clear one allows.
+2. **Using it up** (3.6). Any step uses the two-tile step up; turning in place does not.
+3. **The state** records whether each piece has stepped, and PPN marks a piece that has not with `*` (3.3, 5.5). The start has 221 legal actions (3.4).
+4. **Notation and drawing.** A two-tile step is written like a step, to the tile two away (5.3). The interface draws it like any step, with corner targets on the tiles two away and a straight path and glide (9.4).
+5. **The ruleset** gains the first step's reach, 2 by default, and keeps the id `phalanx-v2`, since no game has been saved under it (4).
+6. **Training.** The action index grows to 114 per tile, 6,954 on the default board, and the observation gains two planes (10).
+7. **Tile names.** Each empty tile shows its name (9.1).
+
+The owner chose the reach (the seven tiles, over only the three ahead or only the one straight ahead) and the facing rule, and accepted my recommendations for a tile in the way, what uses the step up, how it is drawn, and the notation and encodings. After seeing the demo's tile names, they asked for them on the board.
+
 ---
 
 ## Appendix A: decision provenance
@@ -1071,3 +1105,4 @@ Still open for discussion: whether the weakest direction struck should apply (3.
 | Rules v2: walls, breadth, depth, damage tallied per defender, eleven a side | owner, after playing milestone 2 (2026-09-26); `explorations/v2-breadth-depth.html` |
 | Chips in fixed places, the same for both sides; health at each piece's back | owner (2026-09-26) |
 | The centre tile gives +1 attack, chosen over +1 damage through armor | owner, while v2 was being built (2026-09-26) |
+| The two-tile first step: seven tiles two away, facing as after the second step, clear paths only; tile names on the board | owner (2026-09-26); `explorations/first-step.html` |

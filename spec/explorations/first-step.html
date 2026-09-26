@@ -1,0 +1,609 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<title>The First Step</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&family=GFS+Neohellenic:wght@400;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root {
+  --font-display: "GFS Neohellenic", "Gill Sans", "Optima", "Candara", "Segoe UI", sans-serif;
+  --font-body: "Commissioner", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --bg: #EDF0F2;
+  --panel: #F8FAFB;
+  --ink: #16212C;
+  --ink-2: #4E5C69;
+  --rule: #D6DDE2;
+  --rule-strong: #B9C4CC;
+  --grid: #A9B5BF;
+  --tile: #FFFFFF;
+  --halo: #FFFFFF;
+  --you: #1B5796;
+  --foe: #A4262E;
+  --shield-ink: #FFFFFF;
+  --strike: #94570A;
+  --you-soft: #E4EDF7;
+  --you-line: #BCD0E6;
+  --centre: #F6EAC9;
+  --legal: #DCE8F5;
+  --sel: #C6DAF0;
+  --kite-on: #1B579633;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0E1318;
+    --panel: #141B22;
+    --ink: #E3E9EE;
+    --ink-2: #9FADB9;
+    --rule: #26303A;
+    --rule-strong: #36424E;
+    --grid: #3F4B57;
+    --tile: #19212A;
+    --halo: #19212A;
+    --you: #6CA8EA;
+    --foe: #EC7880;
+    --shield-ink: #0E1318;
+    --strike: #F2B655;
+    --you-soft: #14253A;
+    --you-line: #25405F;
+    --centre: #2C2616;
+    --legal: #17293D;
+    --sel: #213E5E;
+    --kite-on: #6CA8EA40;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0E1318;
+  --panel: #141B22;
+  --ink: #E3E9EE;
+  --ink-2: #9FADB9;
+  --rule: #26303A;
+  --rule-strong: #36424E;
+  --grid: #3F4B57;
+  --tile: #19212A;
+  --halo: #19212A;
+  --you: #6CA8EA;
+  --foe: #EC7880;
+  --shield-ink: #0E1318;
+  --strike: #F2B655;
+  --you-soft: #14253A;
+  --you-line: #25405F;
+  --centre: #2C2616;
+  --legal: #17293D;
+  --sel: #213E5E;
+  --kite-on: #6CA8EA40;
+}
+
+body { background: var(--bg); color: var(--ink); font: 400 16px/1.55 var(--font-body); }
+.wrap { max-width: 1120px; margin-inline: auto; padding-inline: 20px; padding-block: 44px 80px; display: grid; gap: 48px; }
+.eyebrow { font: 600 .75rem/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 14px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(2.1rem, 1.3rem + 3.2vw, 3.3rem); line-height: 1.04; letter-spacing: -.01em; margin: 0; max-width: 18ch; text-wrap: balance; }
+.lead { font-size: 1.08rem; color: var(--ink-2); max-width: 66ch; margin: 18px 0 0; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 1.7rem; line-height: 1.1; margin: 0; text-wrap: balance; }
+h3 { font: 600 1.02rem/1.35 var(--font-body); margin: 0; }
+.h-small { font: 600 .74rem/1.2 var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); margin: 0; }
+.row-head { display: grid; gap: 8px; max-width: 68ch; }
+.row-head p { margin: 0; color: var(--ink-2); }
+code, .mono { font-family: var(--font-mono); font-size: .92em; }
+
+.decided { margin-top: 26px; max-width: 76ch; padding: 16px 18px; background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; display: grid; gap: 8px; }
+.decided ul { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; font-size: .93rem; color: var(--ink-2); }
+
+/* Controls */
+.controls-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--rule-strong); border-radius: 14px; }
+.ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ctl-lbl { font: 600 .7rem/1 var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 10px; }
+.seg input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.seg label { padding: 7px 10px; border-radius: 7px; font: 600 .8rem/1 var(--font-body); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.seg input:checked + label { background: var(--ink); color: var(--panel); }
+.seg input:focus-visible + label { outline: 2px solid var(--you); outline-offset: 2px; }
+
+/* Play area */
+.play { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px 22px; align-items: start; background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; padding: 16px; }
+.board { min-width: 0; display: flex; justify-content: center; }
+.board svg { display: block; width: 100%; max-width: 600px; height: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
+.side { min-width: 0; display: grid; gap: 14px; align-content: start; }
+.say { margin: 0; font-size: 1rem; line-height: 1.5; }
+.stats { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: .92rem; padding: 12px 14px; background: var(--bg); border: 1px solid var(--rule); border-radius: 10px; }
+.stats dt { color: var(--ink-2); }
+.stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+.stats .now { color: var(--ink-2); }
+.pending { margin: 0; font-size: .95rem; min-height: 1.5em; }
+.pending .mono { font-weight: 600; color: var(--you); }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { font: 600 .9rem/1 var(--font-body); padding: 10px 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--rule-strong); border-radius: 9px; cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--ink-2); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn:focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+.scenario { margin: 0; font-size: .9rem; color: var(--ink-2); border-top: 1px solid var(--rule); padding-top: 12px; }
+
+.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 22px; }
+.legend li { display: flex; align-items: center; gap: 8px; font-size: .86rem; color: var(--ink-2); }
+.lg { flex: none; width: 34px; height: 30px; display: grid; place-items: center; }
+.lg svg { width: 34px; height: 30px; display: block; }
+
+.table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; }
+.table-wrap table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: .9rem; }
+.table-wrap th, .table-wrap td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--rule); }
+.table-wrap thead th { font: 600 .7rem/1.3 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.table-wrap tbody th { font-weight: 600; width: 14em; }
+.table-wrap tbody tr:last-child > * { border-bottom: 0; }
+.table-wrap td { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.table-wrap td strong { color: var(--ink); }
+
+.calls { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; counter-reset: call; max-width: 80ch; }
+.calls > li { counter-increment: call; display: grid; grid-template-columns: 2.2em minmax(0, 1fr); gap: 4px 12px; padding: 16px 18px; background: var(--panel); border: 1px solid var(--rule); border-radius: 14px; }
+.calls > li::before { content: counter(call); grid-row: 1 / span 3; font: 700 1.5rem/1 var(--font-display); color: var(--you); }
+.calls p { margin: 0; color: var(--ink-2); }
+.calls .rec { color: var(--ink); }
+.calls .rec strong { color: var(--you); }
+
+.under { margin: 0; padding-left: 1.1em; display: grid; gap: 8px; max-width: 80ch; color: var(--ink-2); }
+.under strong { color: var(--ink); font-weight: 600; }
+
+.verdict { max-width: 76ch; padding: 20px 22px; background: var(--you-soft); border: 1px solid var(--you-line); border-radius: 14px; display: grid; gap: 10px; }
+.verdict h2 { font-size: 1.45rem; }
+.verdict p { margin: 0; }
+.verdict ul { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; }
+.verdict .next { color: var(--ink-2); }
+
+/* Board drawing, as in the game */
+.tile { fill: var(--tile); stroke: var(--grid); stroke-width: 1.2; }
+.tile.centre { fill: var(--centre); }
+.tile.legal { fill: var(--legal); stroke: var(--you); stroke-width: 1.8; }
+.tile.legal2 { fill: var(--legal); stroke: var(--you); stroke-width: 1.8; stroke-dasharray: 5 3.5; }
+.tile.sel { fill: var(--sel); }
+.centre-ring { fill: none; stroke: var(--strike); stroke-width: 1.3; stroke-opacity: .75; pointer-events: none; }
+.hot { cursor: pointer; }
+.shield { stroke: var(--halo); stroke-width: 2; }
+.wedge { stroke: var(--halo); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+.g-you .shield, .g-you .wedge { fill: var(--you); }
+.g-foe .shield, .g-foe .wedge { fill: var(--foe); }
+.rim { fill: none; stroke: var(--shield-ink); stroke-opacity: .5; stroke-width: 1.2; }
+.mark { font-family: var(--font-body); font-size: 12px; font-weight: 700; fill: var(--shield-ink); text-anchor: middle; }
+.faded { opacity: .3; }
+.ghost .shield { stroke: var(--you); stroke-dasharray: 3 2.2; }
+.path { fill: none; stroke: var(--you); stroke-width: 2; stroke-dasharray: 1.5 4.5; stroke-linecap: round; pointer-events: none; }
+.kite { fill: transparent; stroke: none; cursor: pointer; }
+.kite.on { fill: var(--kite-on); }
+.chev { fill: var(--you); stroke: var(--halo); stroke-width: 1; stroke-linejoin: round; paint-order: stroke; pointer-events: none; }
+.hp { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; fill: var(--ink); text-anchor: middle; paint-order: stroke; stroke: var(--halo); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.tname { font-family: var(--font-mono); font-size: 8px; fill: var(--ink-2); fill-opacity: .8; text-anchor: middle; pointer-events: none; }
+
+@media (max-width: 880px) {
+  .play { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .wrap { padding-inline: 16px; padding-block: 28px 56px; gap: 40px; }
+  .play { padding: 12px; }
+  .verdict, .calls > li { padding: 14px; }
+}
+</style>
+
+<main class="wrap">
+  <header>
+    <p class="eyebrow">Phalanx &middot; Rules &middot; The first step</p>
+    <h1>How far can a first step go?</h1>
+    <p class="lead">You asked for each hoplite&rsquo;s first move to reach two tiles, like a pawn, with the second step leaving from the first tile. Four details decide what that means on the board, and one more decides how the game shows it. Try the options below; my recommendation is at the end.</p>
+    <div class="decided">
+      <p class="h-small">Already decided</p>
+      <ul>
+        <li>A step goes into one of a hoplite&rsquo;s two front tiles or two side tiles, never a rear tile. Then it faces any corner except the two that point back where it came from.</li>
+        <li>Each hoplite&rsquo;s first move may cover two tiles, and the second step leaves from the first tile (your call).</li>
+        <li>One action per turn, then combat, as now.</li>
+      </ul>
+    </div>
+  </header>
+
+  <section aria-labelledby="h-try" style="display:grid;gap:18px">
+    <div class="row-head">
+      <h2 id="h-try">Try it</h2>
+      <p>Tap a blue hoplite to see its moves, and tap a corner to see how the game would draw that move. Here the tiles two away have a dashed outline so the new moves stand out.</p>
+    </div>
+
+    <div class="controls-bar" role="group" aria-label="Options">
+      <div class="ctl">
+        <span class="ctl-lbl" id="lbl-rule">Tiles two away</span>
+        <div class="seg" role="radiogroup" aria-labelledby="lbl-rule">
+          <input type="radio" name="rule" id="rule-fan" value="fan" checked><label for="rule-fan">Front fan</label>
+          <input type="radio" name="rule" id="rule-forward" value="forward"><label for="rule-forward">Forward three</label>
+          <input type="radio" name="rule" id="rule-ahead" value="ahead"><label for="rule-ahead">Straight ahead</label>
+        </div>
+      </div>
+      <div class="ctl">
+        <span class="ctl-lbl" id="lbl-facing">Facing afterwards</span>
+        <div class="seg" role="radiogroup" aria-labelledby="lbl-facing">
+          <input type="radio" name="facing" id="facing-step" value="step" checked><label for="facing-step">As after any step</label>
+          <input type="radio" name="facing" id="facing-keep" value="keep"><label for="facing-keep">Keeps its facing</label>
+        </div>
+      </div>
+      <div class="ctl">
+        <span class="ctl-lbl" id="lbl-scene">Position</span>
+        <div class="seg" role="radiogroup" aria-labelledby="lbl-scene">
+          <input type="radio" name="scene" id="scene-open" value="open" checked><label for="scene-open">In the open</label>
+          <input type="radio" name="scene" id="scene-start" value="start"><label for="scene-start">The start</label>
+          <input type="radio" name="scene" id="scene-block" value="block"><label for="scene-block">A tile in the way</label>
+        </div>
+      </div>
+      <div class="ctl">
+        <span class="ctl-lbl" id="lbl-names">Tile names</span>
+        <div class="seg" role="radiogroup" aria-labelledby="lbl-names">
+          <input type="radio" name="names" id="names-off" value="off" checked><label for="names-off">Off</label>
+          <input type="radio" name="names" id="names-on" value="on"><label for="names-on">On</label>
+        </div>
+      </div>
+    </div>
+
+    <div class="play">
+      <div class="board" id="board"></div>
+      <div class="side">
+        <p class="say" id="say" aria-live="polite"></p>
+        <dl class="stats" id="stats"></dl>
+        <p class="pending" id="pending"></p>
+        <div class="buttons"><button type="button" class="btn" id="btn-clear">Clear the move</button></div>
+        <p class="scenario" id="scenario"></p>
+      </div>
+    </div>
+
+    <ul class="legend" aria-label="Legend">
+      <li><span class="lg" data-lg="you"></span>Athens (&alpha;)</li>
+      <li><span class="lg" data-lg="foe"></span>Sparta (&Lambda;)</li>
+      <li><span class="lg" data-lg="one"></span>A tile one step away</li>
+      <li><span class="lg" data-lg="two"></span>A tile two steps away</li>
+      <li><span class="lg" data-lg="kite"></span>A corner it can face there</li>
+      <li><span class="lg" data-lg="centre"></span>Centre tile</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="h-compare" style="display:grid;gap:18px">
+    <div class="row-head">
+      <h2 id="h-compare">The three shapes side by side</h2>
+      <p>Counted on this page with the same rules as the board above. The first number lets it face as after any step; the second keeps its facing.</p>
+    </div>
+    <div class="table-wrap" id="compare"></div>
+  </section>
+
+  <section aria-labelledby="h-calls" style="display:grid;gap:18px">
+    <div class="row-head">
+      <h2 id="h-calls">Your calls</h2>
+      <p>Five decisions, each with what I recommend and why.</p>
+    </div>
+    <ol class="calls">
+      <li>
+        <h3>Which tiles two away can it reach?</h3>
+        <p>Front fan: two ordinary steps without stopping, each into a front or side tile as the hoplite faced when it set off, ending two tiles away (seven tiles). Forward three: both steps into front tiles (three tiles). Straight ahead: only the tile straight ahead, through either front tile (the pawn&rsquo;s move).</p>
+        <p class="rec"><strong>I recommend the front fan.</strong> It is the step rule you already have, taken twice, so there is nothing new to learn, and every tile it reaches is ahead of the hoplite or level with it, never behind. The cost is choice: Athens has 221 actions at the start instead of 103.</p>
+      </li>
+      <li>
+        <h3>Which way can it face afterwards?</h3>
+        <p>As after any step: any corner except the two pointing back at the tile it passed through; where two paths reach the same tile, it may face as either path allows. Or it keeps its facing, so a two-tile step is a straight advance that cannot turn.</p>
+        <p class="rec"><strong>I recommend facing as after any step.</strong> One facing rule for every step. Keeping the facing would be an exception, though it would cut the start to 131 actions.</p>
+      </li>
+      <li>
+        <h3>What if a tile is in the way?</h3>
+        <p>The hoplite walks through the first tile, so that tile must be empty: a friend blocks it as much as an enemy. Where two paths lead to the same tile, one clear path is enough. The tile it ends on must be empty, as for any step. The &ldquo;A tile in the way&rdquo; position shows it.</p>
+        <p class="rec"><strong>I recommend no passing through any hoplite.</strong> A hoplite cannot walk through a shield wall, friendly or not.</p>
+      </li>
+      <li>
+        <h3>What uses up the two-tile step?</h3>
+        <p>Its first step, of one tile or two. Turning in place could use it up too, or leave it alone.</p>
+        <p class="rec"><strong>I recommend that only a step uses it up.</strong> Moving means leaving its tile, like a pawn&rsquo;s first move. A hoplite keeps its two-tile step until it first leaves its tile, however often it has turned, so the back row keeps theirs until the front row has moved out of the way.</p>
+      </li>
+      <li>
+        <h3>How does the game show it?</h3>
+        <p>The tiles two away get corner targets like any other target. The pending move&rsquo;s dotted path and the glide run straight from where the hoplite stands to where it ends, as the board above draws them. The alternatives are a path bent through the tile it passes, or marking the tiles two away differently.</p>
+        <p class="rec"><strong>I recommend drawing them like any other move.</strong> The result never depends on the path, so a bent path would show a choice the player never made, and the corner targets already show every option.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="h-under" style="display:grid;gap:18px">
+    <div class="row-head">
+      <h2 id="h-under">What changes underneath</h2>
+      <p>You left notation and encodings to me, so these are my calls. Tell me if you want any of them different.</p>
+    </div>
+    <ul class="under">
+      <li><strong>Positions mark each hoplite that hasn&rsquo;t stepped yet</strong> with a star, as in <code>AHc2N4*</code>, so the start&rsquo;s notation gains 22 stars. A position written without stars means every hoplite has stepped, so every existing test position keeps its meaning.</li>
+      <li><strong>A two-tile step is written like any step</strong>, to the tile two away: <code>c2-d4:N</code>. The path is not written, since it never changes the result.</li>
+      <li><strong>The action index grows from 42 to 114 per tile</strong> (the 12 tiles two away, times 6 facings), 6,954 on the whole board, and the training observation gains planes for hoplites that haven&rsquo;t stepped. Spec section 10 changes with it.</li>
+      <li><strong>The first step&rsquo;s reach becomes a ruleset number</strong> (1 or 2 tiles, 2 by default), so self-play can measure what it does later. The ruleset keeps the id <code>phalanx-v2</code>, since no game has been saved under it yet.</li>
+      <li><strong>The engine&rsquo;s own games for the browser tests are played afresh</strong>, and the screenshots regenerated, since the start has new moves.</li>
+    </ul>
+  </section>
+
+  <section class="verdict" aria-labelledby="h-verdict">
+    <h2 id="h-verdict">My recommendation</h2>
+    <ul>
+      <li>The front fan: two ordinary steps without stopping, ending two tiles away.</li>
+      <li>It faces as after any step, never back at the tile it passed through.</li>
+      <li>Only through an empty tile; one clear path is enough.</li>
+      <li>Only a step uses it up; turning in place does not.</li>
+      <li>Drawn like any other move, with a straight path and glide.</li>
+    </ul>
+    <p class="next">Reply in the terminal. &ldquo;Go&rdquo; takes all five; otherwise name the ones to change. Nothing on this page is saved or submitted.</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  // Phalanx rules v2 movement, plus the candidate two-tile first steps, for this page only.
+  const S = 34, R3 = Math.sqrt(3), D2R = Math.PI / 180, RADIUS = 4;
+  // Neighbour directions k = 0..5, clockwise from east; facings f = 0..5, clockwise from straight up.
+  const DIRS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
+  const center = (q, r) => [S * R3 * (q + r / 2), S * 1.5 * r];
+  const FACING = f => (270 + 60 * f) % 360;
+  const CODES = ['N', 'NE', 'SE', 'S', 'SW', 'NW'];
+  const key = (q, r) => q + ',' + r;
+  const onBoard = (q, r) => Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= RADIUS;
+  const hexDist = (dq, dr) => Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr));
+  const tileName = (q, r) => String.fromCharCode(97 + q + RADIUS) + (RADIUS + 1 - r);
+  // The neighbour in direction k of a hoplite facing f sits in slot (k - f) mod 6: 4 and 5 are its
+  // front tiles, 0 and 3 its sides, 1 and 2 its rear.
+  const slot = (f, k) => (((k - f) % 6) + 6) % 6;
+  const isRear = (f, k) => slot(f, k) === 1 || slot(f, k) === 2;
+  const isFront = (f, k) => slot(f, k) === 4 || slot(f, k) === 5;
+  // After a step in direction k: the four facings that do not have the tile it came from in front.
+  const stepFacings = k => [0, 1, 2, 3].map(i => (k + i) % 6);
+  const tiles = (() => { const out = []; for (let r = -RADIUS; r <= RADIUS; r++) for (let q = -RADIUS; q <= RADIUS; q++) if (onBoard(q, r)) out.push({ q, r }); return out; })();
+
+  /** Every action of hoplite u: turns, one-tile steps and, while it has not stepped, two-tile steps. */
+  function actionsFor(units, u, opt) {
+    const at = new Map(units.map(x => [key(x.q, x.r), x]));
+    const empty = (q, r) => onBoard(q, r) && !at.has(key(q, r));
+    const out = [];
+    for (let f = 0; f < 6; f++) if (f !== u.f) out.push({ kind: 'turn', q: u.q, r: u.r, f, legs: 0, via: [] });
+    for (let k = 0; k < 6; k++) {
+      if (isRear(u.f, k)) continue;
+      const q = u.q + DIRS[k][0], r = u.r + DIRS[k][1];
+      if (!empty(q, r)) continue;
+      for (const f of stepFacings(k)) out.push({ kind: 'step', q, r, f, legs: 1, via: [] });
+    }
+    if (u.fresh && opt) {
+      const legOk = k => (opt.rule === 'fan' ? !isRear(u.f, k) : isFront(u.f, k));
+      const two = new Map();
+      for (let k1 = 0; k1 < 6; k1++) {
+        if (!legOk(k1)) continue;
+        const mq = u.q + DIRS[k1][0], mr = u.r + DIRS[k1][1];
+        if (!empty(mq, mr)) continue;
+        for (let k2 = 0; k2 < 6; k2++) {
+          if (!legOk(k2) || (opt.rule === 'ahead' && k2 === k1)) continue;
+          const q = mq + DIRS[k2][0], r = mr + DIRS[k2][1];
+          if (hexDist(q - u.q, r - u.r) !== 2 || !empty(q, r)) continue;
+          for (const f of opt.facing === 'step' ? stepFacings(k2) : [u.f]) {
+            const id = key(q, r) + ':' + f;
+            if (!two.has(id)) two.set(id, { kind: 'step', q, r, f, legs: 2, via: [] });
+            const a = two.get(id);
+            if (!a.via.some(v => v.q === mq && v.r === mr)) a.via.push({ q: mq, r: mr });
+          }
+        }
+      }
+      out.push(...two.values());
+    }
+    return out;
+  }
+  const sideTotal = (units, opt) => units.filter(u => u.team === 'athens').reduce((n, u) => n + actionsFor(units, u, opt).length, 0);
+
+  // ---------- positions ----------
+  function start() {
+    const out = [];
+    for (let q = -4; q <= 1; q++) out.push({ team: 'athens', q, r: 3, f: 0, fresh: true });
+    for (let q = -4; q <= 0; q++) out.push({ team: 'athens', q, r: 4, f: 0, fresh: true });
+    for (let q = -1; q <= 4; q++) out.push({ team: 'sparta', q, r: -3, f: 3, fresh: true });
+    for (let q = 0; q <= 4; q++) out.push({ team: 'sparta', q, r: -4, f: 3, fresh: true });
+    return out;
+  }
+  const SCENES = {
+    open: {
+      units: [{ team: 'athens', q: 0, r: 2, f: 0, fresh: true }, { team: 'sparta', q: 0, r: -3, f: 3, fresh: true }],
+      sel: key(0, 2),
+      note: 'A hoplite that hasn’t stepped yet, alone in the open and facing up the board. It is a made-up position, to show the shape of each option.'
+    },
+    start: {
+      units: start(),
+      sel: key(-2, 3),
+      note: 'The standard start, Athens to move. Only the front row can take a two-tile step, since the back row is boxed in. Tap another hoplite to compare.'
+    },
+    block: {
+      units: [{ team: 'athens', q: 0, r: 2, f: 0, fresh: true }, { team: 'athens', q: 0, r: 1, f: 0, fresh: false }, { team: 'sparta', q: 0, r: -3, f: 3, fresh: true }],
+      sel: key(0, 2),
+      note: 'A friend stands on the tile up-left of the hoplite that hasn’t stepped. That closes every path through it: the centre is out of reach, and a tile that another path still reaches keeps only the facings that path allows. The friend has already stepped, so it has one-tile steps only; tap it to see.'
+    }
+  };
+  for (const s of Object.values(SCENES)) s.units.forEach((u, i) => { u.id = 'u' + i; u.hp = 4; });
+
+  const ui = { rule: 'fan', facing: 'step', scene: 'open', names: false, sel: null, pending: null, hover: null };
+  const opt = () => ({ rule: ui.rule, facing: ui.facing });
+  const units = () => SCENES[ui.scene].units;
+  const selected = () => units().find(u => key(u.q, u.r) === ui.sel) || null;
+
+  // ---------- drawing ----------
+  const n2 = v => Math.round(v * 100) / 100;
+  const polar = (x, y, deg, d) => [x + d * Math.cos(deg * D2R), y + d * Math.sin(deg * D2R)];
+  const pts = list => list.map(p => n2(p[0]) + ',' + n2(p[1])).join(' ');
+  const hexPts = (cx, cy, s = S) => { const out = []; for (let i = 0; i < 6; i++) out.push(polar(cx, cy, 60 * i - 30, s)); return pts(out); };
+  const B = (() => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const t of tiles) { const [cx, cy] = center(t.q, t.r); x0 = Math.min(x0, cx - S * R3 / 2); x1 = Math.max(x1, cx + S * R3 / 2); y0 = Math.min(y0, cy - S); y1 = Math.max(y1, cy + S); }
+    return { x: x0 - 10, y: y0 - 10, w: x1 - x0 + 20, h: y1 - y0 + 20 };
+  })();
+  function glyph(u, cls = '', extra = '') {
+    const [cx, cy] = center(u.q, u.r), phi = FACING(u.f);
+    const b = 40 * D2R, br = 10.5, bx = n2(br * Math.cos(b)), by = n2(br * Math.sin(b));
+    const mark = u.team === 'sparta' ? '&#923;' : '&#945;';
+    return `<g class="glyph g-${u.team === 'sparta' ? 'foe' : 'you'} ${cls}" transform="translate(${n2(cx)} ${n2(cy)})" ${extra}>` +
+      `<g class="aim" transform="rotate(${phi})"><path class="wedge" d="M 23 0 L ${bx} ${by} L ${bx} ${-by} Z"/>` +
+      `<circle class="shield" r="12.5"/><circle class="rim" r="8.3"/></g>` +
+      `<text class="mark" y="4.2">${mark}</text></g>`;
+  }
+  // Health at the hoplite's back, 17 out opposite its spear, as in the game.
+  function hpText(u) {
+    const [cx, cy] = center(u.q, u.r), [x, y] = polar(cx, cy, FACING(u.f) + 180, 17);
+    return `<text class="hp" x="${n2(x)}" y="${n2(y + 3.6)}">${u.hp}</text>`;
+  }
+  function kiteSvg(a, on) {
+    const [cx, cy] = center(a.q, a.r), phi = FACING(a.f), m = S * R3 / 2;
+    const shape = pts([[cx, cy], polar(cx, cy, phi - 30, m), polar(cx, cy, phi, S), polar(cx, cy, phi + 30, m)]);
+    const tip = polar(cx, cy, phi, S * .86), l = polar(cx, cy, phi - 9, S * .63), r = polar(cx, cy, phi + 9, S * .63);
+    return `<polygon class="kite${on ? ' on' : ''}" points="${shape}" data-kind="kite" data-q="${a.q}" data-r="${a.r}" data-f="${a.f}"/>` +
+      `<polygon class="chev" points="${pts([tip, l, r])}"/>`;
+  }
+  const same = (a, b) => !!a && !!b && a.q === b.q && a.r === b.r && a.f === b.f;
+
+  function boardSvg() {
+    const us = units(), me = selected(), acts = me ? actionsFor(us, me, opt()) : [];
+    const one = new Set(), two = new Set();
+    for (const a of acts) if (a.kind === 'step') (a.legs === 2 ? two : one).add(key(a.q, a.r));
+    const at = new Set(us.map(u => key(u.q, u.r)));
+    let base = '', lit = '', lit2 = '', names = '';
+    for (const t of tiles) {
+      const k = key(t.q, t.r), [cx, cy] = center(t.q, t.r), centre = t.q === 0 && t.r === 0 ? ' centre' : '';
+      if (one.has(k)) lit += `<polygon class="tile legal hot${centre}" points="${hexPts(cx, cy)}" data-q="${t.q}" data-r="${t.r}"/>`;
+      else if (two.has(k)) lit2 += `<polygon class="tile legal2 hot${centre}" points="${hexPts(cx, cy)}" data-q="${t.q}" data-r="${t.r}"/>`;
+      else base += `<polygon class="tile${centre}${k === ui.sel ? ' sel' : ''}" points="${hexPts(cx, cy)}" data-q="${t.q}" data-r="${t.r}"/>`;
+      if (ui.names && !at.has(k)) names += `<text class="tname" x="${n2(cx)}" y="${n2(cy + 3)}">${tileName(t.q, t.r)}</text>`;
+    }
+    const [ccx, ccy] = center(0, 0);
+    const ring = `<polygon class="centre-ring" points="${hexPts(ccx, ccy, S - 6)}"/>`;
+    const shown = ui.hover || ui.pending;
+    let body = '', hp = '', path = '', ghost = '';
+    for (const u of us) {
+      const moving = shown && me && u.id === me.id;
+      const hot = u.team === 'athens' ? 'hot' : '';
+      if (moving && shown.kind === 'step') body += glyph(u, 'faded ' + hot, `data-q="${u.q}" data-r="${u.r}"`);
+      else if (!moving) { body += glyph(u, hot, `data-q="${u.q}" data-r="${u.r}"`); hp += hpText(u); }
+    }
+    if (shown && me) {
+      const g = Object.assign({}, me, { q: shown.q, r: shown.r, f: shown.f });
+      if (shown.kind === 'step') {
+        const p1 = center(me.q, me.r), p2 = center(g.q, g.r);
+        path = `<line class="path" x1="${n2(p1[0])}" y1="${n2(p1[1])}" x2="${n2(p2[0])}" y2="${n2(p2[1])}"/>`;
+      }
+      ghost = glyph(g, 'ghost', `data-kind="ghost" data-q="${g.q}" data-r="${g.r}"`);
+      hp += hpText(g);
+    }
+    const kites = acts.map(a => kiteSvg(a, same(a, ui.hover) || same(a, ui.pending))).join('');
+    const label = me ? `The board. The selected hoplite on ${tileName(me.q, me.r)} has ${acts.length} actions.` : 'The board.';
+    return `<svg viewBox="${n2(B.x)} ${n2(B.y)} ${n2(B.w)} ${n2(B.h)}" role="img" aria-label="${label}">` +
+      base + lit + lit2 + ring + names + body + path + ghost + kites + hp + '</svg>';
+  }
+
+  // ---------- words ----------
+  const RULE_SAY = {
+    fan: 'Front fan: two ordinary steps without stopping, each into a front or side tile as the hoplite faced when it set off, ending two tiles away. Seven tiles, all ahead of it or level with it.',
+    forward: 'Forward three: both steps into front tiles. The two tiles along each front direction, and the one straight ahead.',
+    ahead: 'Straight ahead: through either front tile to the tile straight ahead. The pawn’s double step, and nothing more.'
+  };
+  const FACING_SAY = {
+    step: ' Afterwards it faces as after any step, never back at the tile it passed through; where two paths reach a tile, it may face as either allows.',
+    keep: ' Afterwards it keeps the facing it had.'
+  };
+  function actionText(me, a) {
+    const from = tileName(me.q, me.r);
+    return a.kind === 'turn' ? `${from}:${CODES[a.f]}` : `${from}-${tileName(a.q, a.r)}:${CODES[a.f]}`;
+  }
+  function render() {
+    const us = units(), me = selected();
+    document.getElementById('board').innerHTML = boardSvg();
+    document.getElementById('say').textContent = RULE_SAY[ui.rule] + FACING_SAY[ui.facing];
+    const stats = document.getElementById('stats');
+    if (me) {
+      const acts = actionsFor(us, me, opt()), today = actionsFor(us, me, null).length;
+      const c = legs => acts.filter(a => a.kind === 'step' && a.legs === legs).length;
+      const rows = [
+        ['Hoplite', `${tileName(me.q, me.r)}, ${me.fresh ? 'hasn’t stepped yet' : 'has stepped'}`],
+        ['Turns in place', String(acts.filter(a => a.kind === 'turn').length)],
+        ['One-tile steps', String(c(1))],
+        ['Two-tile steps', String(c(2))],
+        ['Its actions', `${acts.length} <span class="now">(${today} today)</span>`],
+        ['Athens’ actions', `${sideTotal(us, opt())} <span class="now">(${sideTotal(us, null)} today)</span>`]
+      ];
+      stats.innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    } else {
+      stats.innerHTML = `<dt>Athens’ actions</dt><dd>${sideTotal(us, opt())} <span class="now">(${sideTotal(us, null)} today)</span></dd>`;
+    }
+    const shown = ui.hover || ui.pending, pend = document.getElementById('pending');
+    if (shown && me) {
+      const how = shown.kind === 'turn' ? 'a turn in place' : shown.legs === 1 ? 'one tile' : `two tiles, through ${shown.via.map(v => tileName(v.q, v.r)).join(' or ')}`;
+      pend.innerHTML = `<span class="mono">${actionText(me, shown)}</span> &middot; ${how}`;
+    } else {
+      pend.textContent = me ? 'Tap a corner to see a move.' : 'Tap a blue hoplite.';
+    }
+    document.getElementById('btn-clear').disabled = !ui.pending;
+    document.getElementById('scenario').textContent = SCENES[ui.scene].note;
+  }
+
+  // ---------- the comparison table ----------
+  function compare() {
+    const cols = [['fan', 'Front fan'], ['forward', 'Forward three'], ['ahead', 'Straight ahead']];
+    const openU = SCENES.open.units, lone = openU[0], st = SCENES.start.units;
+    const reach = rule => new Set(actionsFor(openU, lone, { rule, facing: 'step' }).filter(a => a.legs === 2).map(a => key(a.q, a.r))).size;
+    const both = f => cols.map(([rule]) => `<td><strong>${f({ rule, facing: 'step' })}</strong>, or ${f({ rule, facing: 'keep' })}</td>`).join('');
+    const PLAY = {
+      fan: 'The most freedom: a fast advance, or a quick shift along the line.',
+      forward: 'A charge straight at the enemy; no sideways reach.',
+      ahead: 'A pawn&rsquo;s double step: one quick push up the board.'
+    };
+    document.getElementById('compare').innerHTML =
+      `<table><thead><tr><th scope="col"></th>${cols.map(([, n]) => `<th scope="col">${n}</th>`).join('')}</tr></thead><tbody>` +
+      `<tr><th scope="row">Tiles two away it can reach, in the open</th>${cols.map(([rule]) => `<td><strong>${reach(rule)}</strong></td>`).join('')}</tr>` +
+      `<tr><th scope="row">Its actions in the open (${actionsFor(openU, lone, null).length} today)</th>${both(o => actionsFor(openU, lone, o).length)}</tr>` +
+      `<tr><th scope="row">Athens&rsquo; actions at the start (${sideTotal(st, null)} today)</th>${both(o => sideTotal(st, o))}</tr>` +
+      `<tr><th scope="row">How it plays</th>${cols.map(([rule]) => `<td>${PLAY[rule]}</td>`).join('')}</tr>` +
+      `</tbody></table>`;
+  }
+
+  // ---------- input ----------
+  const board = document.getElementById('board');
+  board.addEventListener('click', e => {
+    const el = e.target.closest('[data-q]');
+    if (!el) { ui.pending = null; render(); return; }
+    const q = +el.dataset.q, r = +el.dataset.r, me = selected();
+    if (el.dataset.kind === 'kite' && me) {
+      const a = actionsFor(units(), me, opt()).find(x => x.q === q && x.r === r && x.f === +el.dataset.f);
+      ui.pending = a || null; ui.hover = null; render(); return;
+    }
+    const u = units().find(x => x.q === q && x.r === r);
+    if (u && u.team === 'athens' && el.dataset.kind !== 'ghost') { ui.sel = key(q, r); ui.pending = null; ui.hover = null; render(); return; }
+    ui.pending = null; render();
+  });
+  board.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    const el = e.target.closest('[data-kind="kite"]'), me = selected();
+    const next = el && me ? actionsFor(units(), me, opt()).find(x => x.q === +el.dataset.q && x.r === +el.dataset.r && x.f === +el.dataset.f) || null : null;
+    if (!same(next, ui.hover) && !(next === null && ui.hover === null)) { ui.hover = next; render(); }
+  });
+  board.addEventListener('pointerleave', () => { if (ui.hover) { ui.hover = null; render(); } });
+  document.getElementById('btn-clear').addEventListener('click', () => { ui.pending = null; render(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { ui.pending = null; render(); } });
+  document.querySelectorAll('input[type=radio]').forEach(inp => inp.addEventListener('change', () => {
+    if (!inp.checked) return;
+    if (inp.name === 'rule') ui.rule = inp.value;
+    if (inp.name === 'facing') ui.facing = inp.value;
+    if (inp.name === 'names') ui.names = inp.value === 'on';
+    if (inp.name === 'scene') { ui.scene = inp.value; ui.sel = SCENES[ui.scene].sel; }
+    ui.pending = null; ui.hover = null;
+    render();
+  }));
+
+  // ---------- legend ----------
+  const lg = {
+    you: `<svg viewBox="-26 -26 52 52" aria-hidden="true">${glyph({ q: 0, r: 0, f: 0, team: 'athens' })}</svg>`,
+    foe: `<svg viewBox="-26 -26 52 52" aria-hidden="true">${glyph({ q: 0, r: 0, f: 3, team: 'sparta' })}</svg>`,
+    one: `<svg viewBox="-36 -38 72 76" aria-hidden="true"><polygon class="tile legal" points="${hexPts(0, 0)}"/></svg>`,
+    two: `<svg viewBox="-36 -38 72 76" aria-hidden="true"><polygon class="tile legal2" points="${hexPts(0, 0)}"/></svg>`,
+    kite: `<svg viewBox="-36 -38 72 76" aria-hidden="true"><polygon class="tile legal" points="${hexPts(0, 0)}"/>${kiteSvg({ q: 0, r: 0, f: 0 }, true)}</svg>`,
+    centre: `<svg viewBox="-36 -38 72 76" aria-hidden="true"><polygon class="tile centre" points="${hexPts(0, 0)}"/><polygon class="centre-ring" points="${hexPts(0, 0, S - 6)}"/></svg>`
+  };
+  document.querySelectorAll('[data-lg]').forEach(el => { el.innerHTML = lg[el.dataset.lg] || ''; });
+
+  ui.sel = SCENES[ui.scene].sel;
+  compare();
+  render();
+})();
+</script>
+
+</body></html>
