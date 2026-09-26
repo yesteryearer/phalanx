@@ -1,8 +1,8 @@
 //! The game in progress: its record, and the stage that says who may act (design-m2-m3 section 1.1).
 
 use phalanx_core::{
-    Action, Assignment, CombatReport, Labels, LegalActions, Outcome, Record, RecordErrorKind,
-    Ruleset, Side, State,
+    Action, Assignment, CombatReport, Labels, LegalActions, Outcome, Preview, Record,
+    RecordErrorKind, Ruleset, Side, State,
 };
 
 use crate::error::{ConfigError, SessionError};
@@ -120,6 +120,26 @@ impl Session {
     pub fn legal_actions(&self) -> Result<LegalActions<'_>, SessionError> {
         match self.stage {
             Stage::Move(_) => Ok(self.record.rules().legal_actions(self.record.state())),
+            _ => Err(self.refusal()),
+        }
+    }
+
+    /// The rules.
+    pub const fn rules(&self) -> &Ruleset {
+        self.record.rules()
+    }
+
+    /// What an action by the side to move would lead to (spec 6.3), for the interface's preview.
+    ///
+    /// # Errors
+    /// `WrongStage` unless an action is owed, and `Action` with the core's reason for an illegal one.
+    pub fn preview(&self, action: Action) -> Result<Preview, SessionError> {
+        match self.stage {
+            Stage::Move(_) => self
+                .record
+                .rules()
+                .preview(self.record.state(), action)
+                .map_err(SessionError::Action),
             _ => Err(self.refusal()),
         }
     }

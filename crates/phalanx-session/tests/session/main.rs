@@ -2,6 +2,7 @@
 
 mod actions;
 mod assign;
+mod authority;
 mod laws;
 mod over;
 mod secrecy;

@@ -6,6 +6,7 @@ use phalanx_core::{Action, Board, Side, State, Tile};
 /// Each piece's identifier: numbered from 0 in canonical order at the start of the game, Athens first
 /// and each side by tile, then following the piece wherever it moves.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[must_use]
 pub struct Ids(Vec<(Tile, u8)>);
 
 impl Ids {
@@ -21,6 +22,14 @@ impl Ids {
     pub fn of(&self, tile: Tile) -> Option<u8> {
         let at = self.0.binary_search_by_key(&tile, |&(t, _)| t).ok()?;
         Some(self.0[at].1)
+    }
+
+    /// The identifiers on the board just after `action`, before any damage: the moving piece takes its
+    /// identifier to its new tile.
+    pub fn after(&self, action: Action, board: &Board) -> Ids {
+        let mut ids = self.clone();
+        ids.played(action, board);
+        ids
     }
 
     /// Follows the piece that `action` moves.
