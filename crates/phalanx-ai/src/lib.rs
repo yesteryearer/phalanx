@@ -13,12 +13,14 @@
 )]
 
 mod eval;
+mod game;
 mod one_move;
 mod player;
 mod stand_in;
 mod uniform;
 
 pub use eval::{Terms, evaluate, score, terms};
+pub use game::Phalanx;
 pub use one_move::{OneMove, pick};
 pub use player::Player;
 pub use stand_in::stand_in;

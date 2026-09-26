@@ -1,10 +1,14 @@
-//! Laws the players obey on random positions (design-search A2, A4): picks always fit, and both sides are
-//! treated alike.
+//! Laws the players and the adapter obey on random positions (design-search A2, A4, B3): picks always fit,
+//! both sides are treated alike, and the adapter's joint picks cover every combination of both sides'
+//! picks.
 
 use std::fmt::Write as _;
 
-use phalanx_ai::{OneMove, Player, stand_in};
-use phalanx_core::{Facing, Phase, Piece, Ruleset, Side, State, Sym, Symmetric};
+use phalanx_ai::{OneMove, Phalanx, Player, stand_in};
+use phalanx_core::{
+    Assignment, Facing, Options, Phase, Pick, Piece, Ruleset, Side, State, Sym, Symmetric,
+};
+use phalanx_search::{Game, Node};
 use proptest::prelude::*;
 
 /// A position under the default rules, written as PPN: `tiles` in canonical order are split between the
@@ -82,6 +86,109 @@ fn flip(rules: &Ruleset, s: &State) -> State {
     rules.parse(&text).unwrap_or_else(|e| panic!("{text}: {e:?}"))
 }
 
+/// Every assignment of `side` for the combat pending in `s`, by trying each of its two-option strikers'
+/// two targets, in no particular order.
+fn every_assignment(rules: &Ruleset, s: &State, side: Side) -> Vec<Assignment> {
+    let mut all = vec![Assignment::new()];
+    for st in rules.strikers(s).choosers(side) {
+        if let Options::Two { left, right } = st.options {
+            all = all
+                .into_iter()
+                .flat_map(|picks| {
+                    [left, right].map(|target| {
+                        let mut more = picks;
+                        assert!(more.insert(Pick { striker: st.tile, target }));
+                        more
+                    })
+                })
+                .collect();
+        }
+    }
+    all
+}
+
+/// Checks the joint pick at `s`: each combination of both sides' options reaches the position its
+/// assignments resolve to, between them the options reach exactly what every pair of assignments does,
+/// and an option past either side's count is refused.
+fn every_combination_resolves(rules: &Ruleset, s: &State) -> Result<(), String> {
+    let game = Phalanx::new(rules.clone());
+    let Node::Joint([athens, sparta]) = game.node(s) else {
+        return Err("not a joint pick".into());
+    };
+    let [every_a, every_s] = Side::BOTH.map(|side| every_assignment(rules, s, side));
+    let counts = [athens, sparta].map(|n| usize::try_from(n).unwrap_or(usize::MAX));
+    if [every_a.len(), every_s.len()] != counts {
+        return Err(format!(
+            "{counts:?} options for {} and {} assignments",
+            every_a.len(),
+            every_s.len()
+        ));
+    }
+    let mut reached = Vec::new();
+    for a in 0..athens {
+        for b in 0..sparta {
+            let next =
+                game.play_joint(s, [a, b]).ok_or(format!("options {a}, {b} were refused"))?;
+            if !matches!(next.phase(), Phase::Move | Phase::Over(_)) {
+                return Err(format!("options {a}, {b} left the combat pending"));
+            }
+            reached.push(rules.show(&next).to_string());
+        }
+    }
+    let mut expected = Vec::new();
+    for picks_a in &every_a {
+        for picks_s in &every_s {
+            let (next, _) =
+                rules.resolve_combat(s, picks_a, picks_s).map_err(|e| format!("{e:?}"))?;
+            expected.push(rules.show(&next).to_string());
+        }
+    }
+    reached.sort_unstable();
+    expected.sort_unstable();
+    if reached != expected {
+        return Err("the options reach other positions than the assignments do".into());
+    }
+    if game.play_joint(s, [athens, 0]).is_some() || game.play_joint(s, [0, sparta]).is_some() {
+        return Err("an option past a side's count was accepted".into());
+    }
+    Ok(())
+}
+
+/// The reference games (spec 11.2) hold 18 combats in which both sides choose, where random positions
+/// almost never do (3 in 1,000): at each, every combination of both sides' picks is tried. The games
+/// began from v1's start, six a side, and their positions follow the simulator's v1 rules, so only their
+/// geometry matters here, which is what decides who chooses.
+#[test]
+fn every_combination_where_both_sides_choose_in_the_reference_games() {
+    const V1_START: &str = "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4";
+    let rules = Ruleset::default();
+    let game = Phalanx::new(rules.clone());
+    let mut before = V1_START.to_string();
+    let (mut current, mut both) = ("", 0);
+    for line in
+        include_str!("../../../tests/reference/games.tsv").lines().filter(|l| !l.starts_with('#'))
+    {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols[0] != current {
+            current = cols[0];
+            before = V1_START.to_string();
+        }
+        if !cols[4].is_empty() && !cols[5].is_empty() {
+            let s: State = rules.parse(&before).expect("a recorded position");
+            let joint =
+                game.play(&s, rules.parse(cols[3]).expect("a recorded action")).expect("legal");
+            let Node::Joint([athens, sparta]) = game.node(&joint) else {
+                panic!("{line}: no joint pick")
+            };
+            assert!(athens > 1 && sparta > 1, "{line}: both sides choose");
+            every_combination_resolves(&rules, &joint).unwrap_or_else(|e| panic!("{line}: {e}"));
+            both += 1;
+        }
+        before = cols[7].to_string();
+    }
+    assert_eq!(both, 18);
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
 
@@ -93,6 +200,44 @@ proptest! {
             let picks = stand_in(&rules, &s, side);
             prop_assert_eq!(rules.validate_assignment(&s, side, &picks), Ok(()));
             prop_assert_eq!(stand_in(&rules, &flipped, side.other()), picks.map(Sym::ROT180, rules.board()));
+        }
+    }
+
+    #[test]
+    fn every_combination_of_both_sides_picks_reaches_its_own_position(s in arb_position(true)) {
+        let game = Phalanx::default();
+        let Node::Joint([athens, sparta]) = game.node(&s) else {
+            return Err(TestCaseError::fail("a position with its combat pending is a joint pick"));
+        };
+        prop_assume!(u64::from(athens) * u64::from(sparta) <= 4096, "too many combinations to try");
+        prop_assert_eq!(every_combination_resolves(&Ruleset::default(), &s), Ok(()));
+    }
+
+    #[test]
+    fn the_adapter_moves_as_the_core_does(s in arb_position(false)) {
+        let rules = Ruleset::default();
+        let game = Phalanx::new(rules.clone());
+        let mut actions = Vec::new();
+        game.actions(&s, &mut actions);
+        prop_assert!(actions.windows(2).all(|w| w[0].index() < w[1].index()), "in index order");
+        prop_assert_eq!(actions.len(), rules.legal_actions(&s).count());
+        for &a in &actions {
+            let Some(next) = game.play(&s, a) else {
+                return Err(TestCaseError::fail("a listed action was refused"));
+            };
+            let combat = rules.apply_action(&s, a).expect("a legal action");
+            match game.node(&next) {
+                // Picks are owed exactly when some striker has two options.
+                Node::Joint(counts) => {
+                    prop_assert_eq!(next, combat);
+                    prop_assert!(counts != [1, 1], "a joint pick has something to pick");
+                }
+                Node::Move(_) | Node::Over(_) => {
+                    prop_assert!(Side::BOTH.iter().all(|&side| rules.strikers(&combat).choosers(side).next().is_none()));
+                    let none = Assignment::new();
+                    prop_assert_eq!(Ok(next), rules.resolve_combat(&combat, &none, &none).map(|(n, _)| n));
+                }
+            }
         }
     }
 }
