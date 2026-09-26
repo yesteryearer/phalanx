@@ -1,10 +1,11 @@
-//! Laws the players and the adapter obey on random positions (design-search A2, A4, B3): picks always fit,
-//! both sides are treated alike, and the adapter's joint picks cover every combination of both sides'
-//! picks.
+//! Laws the players, the adapter and the leaf value obey on random positions (design-search A2, A4, B3,
+//! B4): picks always fit, both sides are treated alike, and the adapter's joint picks cover every
+//! combination of both sides' picks.
+#![allow(clippy::float_cmp, reason = "negation is exact, so the values must be equal exactly")]
 
 use std::fmt::Write as _;
 
-use phalanx_ai::{OneMove, Phalanx, Player, stand_in};
+use phalanx_ai::{Heuristic, OneMove, Phalanx, Player, stand_in};
 use phalanx_core::{
     Assignment, Facing, Options, Phase, Pick, Piece, Ruleset, Side, State, Sym, Symmetric,
 };
@@ -201,6 +202,14 @@ proptest! {
             prop_assert_eq!(rules.validate_assignment(&s, side, &picks), Ok(()));
             prop_assert_eq!(stand_in(&rules, &flipped, side.other()), picks.map(Sym::ROT180, rules.board()));
         }
+    }
+
+    #[test]
+    fn the_heuristic_value_is_zero_sum(s in arb_position(false)) {
+        let rules = Ruleset::default();
+        let value = Heuristic::default().value(&rules, &s);
+        prop_assert!(value > -1.0 && value < 1.0, "{value}");
+        prop_assert_eq!(Heuristic::default().value(&rules, &flip(&rules, &s)), -value);
     }
 
     #[test]
