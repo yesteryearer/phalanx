@@ -1,6 +1,7 @@
 //! Shared test support.
 
 pub mod rng;
+pub mod strategies;
 
 #[test]
 fn splitmix64_matches_its_reference_outputs() {

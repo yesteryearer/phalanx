@@ -337,3 +337,49 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod laws {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    const IDS: [&str; 2] = [
+        "phalanx-v1",
+        "phalanx-custom:radius=5,pieces=7,row=4,attack=3,armor=2,health=4,wall=1,points=5,rounds=60",
+    ];
+
+    proptest! {
+        #[test]
+        fn anything_that_parses_prints_back_byte_for_byte(
+            v in (0u8..=10, 0u8..=20, 0u8..=10, 0u8..=10, 0u8..=9, 0u8..=21, 0u8..=4, 0u8..=21, 0u16..=260),
+            zero in any::<bool>(),
+        ) {
+            let (radius, pieces, row, attack, armor, health, wall, points, rounds) = v;
+            let pad = if zero { "0" } else { "" };
+            let text = format!(
+                "phalanx-custom:radius={pad}{radius},pieces={pieces},row={row},attack={attack},armor={armor},health={health},wall={wall},points={points},rounds={rounds}"
+            );
+            if let Ok(r) = text.parse::<Ruleset>() {
+                prop_assert_eq!(r.to_string(), text);
+            }
+        }
+
+        #[test]
+        fn arbitrary_text_never_panics(text in "\\PC{0,120}") {
+            let _ = text.parse::<Ruleset>();
+        }
+
+        #[test]
+        fn mutated_ids_never_panic(base in 0usize..2, at in any::<usize>(), byte in any::<u8>(), cut in any::<bool>()) {
+            let mut bytes = IDS[base].as_bytes().to_vec();
+            let at = at % bytes.len();
+            if cut { bytes.remove(at); } else { bytes[at] = byte; }
+            if let Ok(text) = String::from_utf8(bytes)
+                && let Ok(r) = text.parse::<Ruleset>()
+            {
+                prop_assert_eq!(r.to_string(), text);
+            }
+        }
+    }
+}

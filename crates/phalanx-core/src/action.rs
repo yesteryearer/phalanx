@@ -571,5 +571,31 @@ mod laws {
                 }
             }
         }
+
+        #[test]
+        fn anything_that_parses_prints_back_byte_for_byte(text in "[a-j][0-9]{1,2}(-[a-j][0-9]{1,2})?:(N|NE|SE|S|SW|NW|X)") {
+            let rules = Ruleset::default();
+            if let Ok(a) = rules.parse::<Action>(&text) {
+                prop_assert_eq!(rules.show(&a).to_string(), text);
+            }
+        }
+
+        #[test]
+        fn arbitrary_text_never_panics(text in "\\PC{0,24}") {
+            let _ = Ruleset::default().parse::<Action>(&text);
+        }
+
+        #[test]
+        fn mutated_actions_never_panic(i in 0..INDICES, at in any::<usize>(), byte in any::<u8>(), cut in any::<bool>()) {
+            let rules = Ruleset::default();
+            let mut bytes = rules.show(&Action::from_index(rules.board(), i).unwrap()).to_string().into_bytes();
+            let at = at % bytes.len();
+            if cut { bytes.remove(at); } else { bytes[at] = byte; }
+            if let Ok(text) = String::from_utf8(bytes)
+                && let Ok(a) = rules.parse::<Action>(&text)
+            {
+                prop_assert_eq!(rules.show(&a).to_string(), text);
+            }
+        }
     }
 }

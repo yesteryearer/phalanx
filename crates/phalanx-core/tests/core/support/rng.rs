@@ -69,3 +69,19 @@ pub fn random_plies(rules: &Ruleset, seed: u64, plies: usize, mut visit: impl Fn
         state = if ply.after.outcome().is_some() { rules.initial() } else { ply.after };
     }
 }
+
+/// Plays one uniformly random game from the start, handing each ply to `visit`, for at most twice the
+/// round limit in plies. Returns the last position, which has an outcome unless the game outlasted
+/// its limit.
+pub fn random_game(rules: &Ruleset, rng: &mut SplitMix64, mut visit: impl FnMut(&Ply)) -> State {
+    let mut state = rules.initial();
+    for _ in 0..2 * usize::from(rules.params().round_limit) {
+        if state.outcome().is_some() {
+            break;
+        }
+        let ply = random_ply(rules, &state, rng);
+        visit(&ply);
+        state = ply.after;
+    }
+    state
+}
