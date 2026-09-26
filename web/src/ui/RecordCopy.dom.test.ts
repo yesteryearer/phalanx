@@ -47,6 +47,8 @@ describe('copy game record (W13, spec 9.7)', () => {
       await flushPromises();
       const box = copy.find('textarea').element;
       expect([box.value, box.selectionStart, box.selectionEnd]).toEqual([RECORD, 0, RECORD.length]);
+      // Focused too, as not every browser focuses a text box it selects, so that copying takes it.
+      expect(document.activeElement).toBe(box);
       expect(copy.find('[role="status"]').exists()).toBe(false);
       copy.unmount();
       Reflect.deleteProperty(navigator, 'clipboard');

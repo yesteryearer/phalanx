@@ -22,6 +22,7 @@ async function copy(): Promise<void> {
     copied.value = false;
     fallback.value = text;
     await nextTick();
+    box.value?.focus();
     box.value?.select();
   }
 }
