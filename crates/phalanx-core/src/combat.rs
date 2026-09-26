@@ -6,7 +6,7 @@ use crate::board::{Board, Tile};
 use crate::hex::Group;
 use crate::list::List;
 use crate::ruleset::Ruleset;
-use crate::state::{MAX_PIECES, Outcome, Phase, Side, State};
+use crate::state::{MAX_PIECES, Occupancy, Outcome, Phase, Side, State};
 use crate::symmetry::{Sym, Symmetric};
 
 /// All the strikes on one defender in a combat, tallied (spec 3.3).
@@ -170,12 +170,18 @@ impl Ruleset {
     /// Every piece with an enemy in a front tile, and its options (spec 3.7), in tile order. In phase C
     /// this is the pending combat; it is a plain query on the board in any phase.
     pub fn strikers(&self, s: &State) -> Strikers {
+        self.strikers_in(&Occupancy::new(s))
+    }
+
+    /// The strikers of the board whose occupancy is `occ`: [`Ruleset::strikers`] without building it
+    /// again.
+    pub(crate) fn strikers_in(&self, occ: &Occupancy<'_>) -> Strikers {
         let board = self.board();
         let mut out = List::new();
         for side in Side::BOTH {
-            for p in s.pieces(side) {
+            for p in occ.state().pieces(side) {
                 let enemy =
-                    |d| board.neighbour(p.tile, d).filter(|&t| owner(s, t) == Some(side.other()));
+                    |d| board.neighbour(p.tile, d).filter(|&t| occ.owner(t) == Some(side.other()));
                 let [left, right] = p.facing.front_dirs().map(enemy);
                 let options = match (left, right) {
                     (Some(left), Some(right)) => Options::Two { left, right },
@@ -194,9 +200,19 @@ impl Ruleset {
     /// the centre's bonus. `None` unless they are enemies and the defender stands in one of the
     /// attacker's front tiles.
     pub fn strike(&self, s: &State, attacker: Tile, defender: Tile) -> Option<Strike> {
+        self.strike_in(&Occupancy::new(s), attacker, defender)
+    }
+
+    /// The strike from `attacker` at `defender` on the board whose occupancy is `occ`.
+    pub(crate) fn strike_in(
+        &self,
+        occ: &Occupancy<'_>,
+        attacker: Tile,
+        defender: Tile,
+    ) -> Option<Strike> {
         let board = self.board();
-        let (side, a) = s.piece_at(attacker)?;
-        let (other, d) = s.piece_at(defender)?;
+        let (side, a) = occ.piece_at(attacker)?;
+        let (other, d) = occ.piece_at(defender)?;
         if other == side {
             return None;
         }
@@ -206,27 +222,24 @@ impl Ruleset {
             .into_iter()
             .find(|&k| board.neighbour(attacker, k) == Some(defender))?;
         let group = d.facing.slot_of(dir.opposite()).group();
-        let attack = 2 * self.params().hoplite.attack + self.attack_bonus(s, side, a);
+        let attack = 2 * self.params().hoplite.attack + self.attack_bonus(occ, side, a);
         Some(Strike { attacker, defender, group, attack })
     }
 
-    /// The hit that `strikes`, all on the piece on `defender`, make on `s`'s board (spec 3.3), with
-    /// the defender's armor and its breadth there. `None` without strikes or a defender.
+    /// The hit that `strikes`, all on the piece on `defender`, make on the board whose occupancy is
+    /// `occ` (spec 3.3), with the defender's armor and its breadth there. `None` without strikes or a
+    /// defender.
     pub(crate) fn hit(
         &self,
-        s: &State,
+        occ: &Occupancy<'_>,
         defender: Tile,
         strikes: impl IntoIterator<Item = Strike>,
     ) -> Option<Hit> {
-        let (side, d) = s.piece_at(defender)?;
+        let (side, d) = occ.piece_at(defender)?;
         let p = self.params();
-        let breadth = self.partnered_flanks(s, side, d) * p.breadth;
+        let breadth = self.partnered_flanks(occ, side, d) * p.breadth;
         tally(defender, strikes.into_iter().map(|x| (x.group, x.attack)), p.hoplite.armor, breadth)
     }
-}
-
-fn owner(s: &State, t: Tile) -> Option<Side> {
-    s.piece_at(t).map(|(side, _)| side)
 }
 
 /// Why an assignment was refused.
@@ -332,7 +345,8 @@ impl Ruleset {
         if s.phase() != Phase::Combat {
             return Err(AssignmentError::WrongPhase);
         }
-        let attackers = self.strikers(s);
+        let occ = Occupancy::new(s);
+        let attackers = self.strikers_in(&occ);
         let picks = [athens, sparta];
         for (side, assignment) in Side::BOTH.into_iter().zip(picks) {
             check(&attackers, side, assignment)?;
@@ -344,7 +358,7 @@ impl Ruleset {
                 Options::Two { .. } => picks[st.side.index()].target_of(st.tile),
             };
             // Judged on `s`, so every strike sees the board as it was before any damage.
-            if let Some(strike) = target.and_then(|t| self.strike(s, st.tile, t)) {
+            if let Some(strike) = target.and_then(|t| self.strike_in(&occ, st.tile, t)) {
                 let _ = strikes.push(strike);
             }
         }
@@ -353,7 +367,8 @@ impl Ruleset {
         let mut next = *s;
         let mut hits = List::new();
         for run in by_defender.as_slice().chunk_by(|a, b| a.defender == b.defender) {
-            let Some(hit) = run.first().and_then(|x| self.hit(s, x.defender, run.iter().copied()))
+            let Some(hit) =
+                run.first().and_then(|x| self.hit(&occ, x.defender, run.iter().copied()))
             else {
                 continue;
             };

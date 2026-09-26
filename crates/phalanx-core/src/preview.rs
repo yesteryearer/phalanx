@@ -5,7 +5,7 @@ use crate::board::{Board, Tile};
 use crate::combat::{Options, Strike};
 use crate::list::List;
 use crate::ruleset::Ruleset;
-use crate::state::{MAX_PIECES, State};
+use crate::state::{MAX_PIECES, Occupancy, State};
 use crate::symmetry::{Sym, Symmetric};
 
 /// A striker with two options: the strike at each. Both strikes have the same attacker.
@@ -100,12 +100,13 @@ impl Ruleset {
     /// defender's damage range. In phase C it is the pending combat; it is a plain query on the board
     /// in any phase, like [`Ruleset::strikers`].
     pub fn pending(&self, s: &State) -> Preview {
+        let occ = Occupancy::new(s);
         let mut preview =
             Preview { certain: List::new(), possible: List::new(), ranges: List::new() };
         // Every strike that may land, and whether it is certain.
         let mut all: List<(Strike, bool), { 4 * MAX_PIECES }> = List::new();
-        for st in self.strikers(s).as_slice() {
-            let strike = |target| self.strike(s, st.tile, target);
+        for st in self.strikers_in(&occ).as_slice() {
+            let strike = |target| self.strike_in(&occ, st.tile, target);
             match st.options {
                 Options::One(t) => {
                     if let Some(x) = strike(t) {
@@ -129,7 +130,7 @@ impl Ruleset {
             let Some(&(first, _)) = run.first() else { continue };
             let damage = |certain_only: bool| {
                 let strikes = run.iter().filter(|x| x.1 || !certain_only).map(|x| x.0);
-                self.hit(s, first.defender, strikes).map_or(0, |h| h.damage)
+                self.hit(&occ, first.defender, strikes).map_or(0, |h| h.damage)
             };
             let _ = preview.ranges.push(Range {
                 defender: first.defender,

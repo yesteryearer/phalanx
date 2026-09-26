@@ -2,6 +2,32 @@
 
 The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`, and those of the calls the search makes (spec 6.7) in `crates/phalanx-ai/benches/plumbing.rs`.
 
+## Optimising the engine for the search (design-search 4)
+
+**How each change is measured.** The machine's load drifts while a benchmark runs, so criterion's comparisons between runs can mislead. Its first comparison here showed calls that had not changed as 4 to 24% slower.
+- So each change is measured A/B: one harness is built against the engine before the change and another against the engine after. The two run alternately, five times each, and the table gives each one's median.
+- The harness is a scratch program outside the repository. Its workloads are:
+  - a random ply of the engine benchmark (count the legal actions, take one, apply it, pick targets at random, resolve);
+  - a uniform playout of a whole game through `Phalanx`;
+  - `play` of every action of 2,000 positions met in random games, as in an expansion;
+  - the heuristic value of those positions;
+  - a one-move decision in 200 of them.
+- A change is kept only if the digest of 1,000 random games (`crates/phalanx-core/tests/core/digest.rs`) and the whole suite stay unchanged.
+
+**1. Lookups in a table built once per query.** The combat and formation queries used to find each piece by binary search of both armies, dozens of times per ply: design-m1 kept the state free of any auxiliary grid.
+- They now build a 256-entry tile table once per query, in about 20 ns, and look everything up in it.
+- `State` itself is unchanged, so it grows no bigger in a search tree.
+- The profile before: `piece_at` took 29% of a playout, 64% of an expansion and 48% of a one-move decision.
+- Measured under load averages of 6.6 to 7.2:
+
+| Workload | Before | After | Change |
+|---|---|---|---|
+| Random ply | 4,096 ns | 3,319 ns | −19% |
+| Uniform playout of a whole game | 318 µs | 223 µs | −30% |
+| `play` in an expansion | 1,391 ns | 457 ns | −67% |
+| Heuristic value | 3,686 ns | 2,387 ns | −35% |
+| One-move decision | 597 µs | 267 µs | −55% |
+
 ## The search plumbing, before any optimisation: 2026-09-27, commit 8c137ac
 
 - **Machine, build and command:** as for rules v1, below, plus `nice -n 19 cargo bench -p phalanx-ai --bench plumbing`.
