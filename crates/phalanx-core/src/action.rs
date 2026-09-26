@@ -1,17 +1,18 @@
-//! Actions (spec 3.6, 5.3, 10.2): a step or a turn in place, their notation and their indices.
+//! Actions (spec 3.6, 5.3, 10.2): a step, a two-tile step or a turn in place, their notation and their
+//! indices.
 
 use core::fmt;
 
 use crate::board::{Board, Tile};
 use crate::cursor::Cursor;
-use crate::hex::{Dir, Facing, Group};
+use crate::hex::{Bearing, Dir, Facing, Group};
 use crate::notation::{Notation, ParseError, ParseErrorKind};
 use crate::ruleset::Ruleset;
 use crate::state::{Kind, Phase, Piece, Side, State};
 use crate::symmetry::{Sym, Symmetric};
 
-/// What a side does on its turn. In notation (spec 5.3) a step reads `from-to:facing`, and a turn in
-/// place `tile:facing`.
+/// What a side does on its turn. In notation (spec 5.3) a step reads `from-to:facing`, a two-tile step
+/// the same with the tile two away, and a turn in place `tile:facing`.
 ///
 /// ```
 /// use phalanx_core::{Action, Facing, Ruleset};
@@ -40,32 +41,58 @@ pub enum Action {
         /// The facing on the new tile.
         facing: Facing,
     },
+    /// Take two steps without stopping, from `from` to the tile two away at `bearing`, then face
+    /// `facing`: a two-tile step (spec 3.6).
+    Stride {
+        /// Where the piece starts.
+        from: Tile,
+        /// Where it ends, two tiles away.
+        bearing: Bearing,
+        /// The facing on the new tile.
+        facing: Facing,
+    },
 }
 
-/// Actions per tile in the index space: 7 slots (turn, or a step in one of 6 directions) × 6 facings.
-const PER_TILE: u16 = 42;
+/// Actions per tile in the index space: 19 slots (a turn, a step in one of 6 directions, or a two-tile
+/// step to one of 12 bearings) × 6 facings.
+const PER_TILE: u16 = 114;
 
 impl Action {
     /// The tile of the acting piece.
     pub const fn piece(self) -> Tile {
         match self {
-            Action::Turn { tile, .. } | Action::Step { from: tile, .. } => tile,
+            Action::Turn { tile, .. }
+            | Action::Step { from: tile, .. }
+            | Action::Stride { from: tile, .. } => tile,
         }
     }
 
     /// The facing after the action.
     pub const fn facing(self) -> Facing {
         match self {
-            Action::Turn { facing, .. } | Action::Step { facing, .. } => facing,
+            Action::Turn { facing, .. }
+            | Action::Step { facing, .. }
+            | Action::Stride { facing, .. } => facing,
         }
     }
 
-    /// The absolute index (spec 10.2): `tile × 42 + slot × 6 + facing`, where slot 0 is a turn and
-    /// `1 + k` a step in direction `k`.
+    /// The tile the piece ends on: its own for a turn in place, or the tile it steps to, if that is on
+    /// `board`.
+    pub fn to(self, board: &Board) -> Option<Tile> {
+        match self {
+            Action::Turn { tile, .. } => board.contains(tile).then_some(tile),
+            Action::Step { from, dir, .. } => board.neighbour(from, dir),
+            Action::Stride { from, bearing, .. } => board.two_away(from, bearing),
+        }
+    }
+
+    /// The absolute index (spec 10.2): `tile × 114 + slot × 6 + facing`, where slot 0 is a turn, `1 + k`
+    /// a step in direction `k`, and `7 + b` a two-tile step to bearing `b`.
     pub const fn index(self) -> u16 {
         let (tile, slot, facing) = match self {
             Action::Turn { tile, facing } => (tile, 0, facing),
             Action::Step { from, dir, facing } => (from, 1 + dir.index(), facing),
+            Action::Stride { from, bearing, facing } => (from, 7 + bearing.index(), facing),
         };
         tile.index() as u16 * PER_TILE + slot as u16 * 6 + facing.index() as u16
     }
@@ -75,11 +102,11 @@ impl Action {
     pub fn from_index(board: &Board, index: u16) -> Option<Action> {
         let tile = board.tile_at(u8::try_from(index / PER_TILE).ok()?)?;
         let facing = Facing::new(u8::try_from(index % 6).ok()?);
-        Some(match (index % PER_TILE) / 6 {
+        let slot = u8::try_from((index % PER_TILE) / 6).ok()?;
+        Some(match slot {
             0 => Action::Turn { tile, facing },
-            slot => {
-                Action::Step { from: tile, dir: Dir::new(u8::try_from(slot - 1).ok()?), facing }
-            }
+            1..=6 => Action::Step { from: tile, dir: Dir::new(slot - 1), facing },
+            _ => Action::Stride { from: tile, bearing: Bearing::new(slot - 7), facing },
         })
     }
 
@@ -102,6 +129,11 @@ impl Symmetric for Action {
             Action::Step { from, dir, facing } => {
                 Action::Step { from: from.map(g, board), dir: g.dir(dir), facing: g.facing(facing) }
             }
+            Action::Stride { from, bearing, facing } => Action::Stride {
+                from: from.map(g, board),
+                bearing: g.bearing(bearing),
+                facing: g.facing(facing),
+            },
         }
     }
 }
@@ -111,41 +143,53 @@ impl Notation for Action {
         let board = rules.board();
         match *self {
             Action::Turn { tile, facing } => write!(out, "{}:{}", board.name(tile), facing.code()),
-            Action::Step { from, dir, facing } => match board.neighbour(from, dir) {
-                Some(to) => {
-                    write!(out, "{}-{}:{}", board.name(from), board.name(to), facing.code())
+            Action::Step { from, facing, .. } | Action::Stride { from, facing, .. } => {
+                match self.to(board) {
+                    Some(to) => {
+                        write!(out, "{}-{}:{}", board.name(from), board.name(to), facing.code())
+                    }
+                    None => write!(out, "{}-?:{}", board.name(from), facing.code()),
                 }
-                None => write!(out, "{}-?:{}", board.name(from), facing.code()),
-            },
+            }
         }
     }
 
     fn parse(rules: &Ruleset, text: &str) -> Result<Action, ParseError> {
-        use ParseErrorKind::{Expected, NotAdjacent, UnknownTile};
+        use ParseErrorKind::{Expected, OutOfReach, UnknownTile};
         let board = rules.board();
         let mut c = Cursor::new(text);
         let (from, used) = board.parse_tile_prefix(c.rest()).ok_or(c.error(UnknownTile))?;
         c.advance(used);
-        let step = if c.eat(b'-') {
+        let reach = if c.eat(b'-') {
             let to_at = c.at();
             let (to, used) = board.parse_tile_prefix(c.rest()).ok_or(c.error(UnknownTile))?;
             c.advance(used);
-            let dir = Dir::ALL
-                .into_iter()
-                .find(|&d| board.neighbour(from, d) == Some(to))
-                .ok_or(Cursor::error_at(to_at, NotAdjacent))?;
-            Some(dir)
+            let one = Dir::ALL.into_iter().find(|&d| board.neighbour(from, d) == Some(to));
+            let two = Bearing::ALL.into_iter().find(|&b| board.two_away(from, b) == Some(to));
+            match (one, two) {
+                (Some(dir), _) => Reach::One(dir),
+                (None, Some(bearing)) => Reach::Two(bearing),
+                (None, None) => return Err(Cursor::error_at(to_at, OutOfReach)),
+            }
         } else {
-            None
+            Reach::Here
         };
         c.expect(b':', ":")?;
         let code = core::str::from_utf8(c.rest()).unwrap_or("");
         let facing = Facing::from_code(code).ok_or(c.error(Expected("facing")))?;
-        Ok(match step {
-            Some(dir) => Action::Step { from, dir, facing },
-            None => Action::Turn { tile: from, facing },
+        Ok(match reach {
+            Reach::Here => Action::Turn { tile: from, facing },
+            Reach::One(dir) => Action::Step { from, dir, facing },
+            Reach::Two(bearing) => Action::Stride { from, bearing, facing },
         })
     }
+}
+
+/// Where a parsed action takes its piece: nowhere, or to the tile named after the dash, one or two away.
+enum Reach {
+    Here,
+    One(Dir),
+    Two(Bearing),
 }
 
 /// A hoplite's candidate actions for each facing, in increasing index order: the five turns (slot 0),
@@ -282,8 +326,8 @@ mod legal_tests {
             "a2:NE a2:SE a2:S a2:SW a2:NW a2-a3:N a2-a3:NE a2-a3:SW a2-a3:NW a2-b3:N a2-b3:NE a2-b3:SE a2-b3:NW"
         );
         let indices: Vec<u16> = actions[25..38].iter().map(|a| a.index()).collect();
-        assert_eq!(indices, [211, 212, 213, 214, 215, 240, 241, 244, 245, 246, 247, 248, 251]);
-        assert_eq!((names(102..103).join(""), actions[102].index()), ("f2-g3:NW".into(), 461));
+        assert_eq!(indices, [571, 572, 573, 574, 575, 600, 601, 604, 605, 606, 607, 608, 611]);
+        assert_eq!((names(102..103).join(""), actions[102].index()), ("f2-g3:NW".into(), 1181));
         assert!(actions.windows(2).all(|w| w[0].index() < w[1].index()));
     }
 
@@ -365,6 +409,7 @@ impl Ruleset {
                 }
                 (1 + dir.index(), to)
             }
+            Action::Stride { .. } => return Err(ActionError::IllegalStep),
         };
         let table = match piece.kind {
             Kind::Hoplite => &HOPLITE[usize::from(piece.facing.index())],
@@ -465,6 +510,7 @@ mod apply_tests {
         assert_eq!(apply(SIX, "d8-d7:S"), Err(NoPiece), "Sparta's piece on Athens' turn");
         assert_eq!(apply(Q39, "b3-c4:N"), Err(IllegalStep), "c4 is occupied");
         assert_eq!(apply(SIX, "a2-a1:S"), Err(IllegalStep), "a1 is behind");
+        assert_eq!(apply(SIX, "c2-d4:N"), Err(IllegalStep), "c2 has stepped: no two-tile step");
         assert_eq!(apply(SIX, "c2-c3:S"), Err(IllegalFacing));
         assert_eq!(
             apply(Q39, "g5-h5:NW"),
@@ -492,7 +538,7 @@ mod apply_tests {
             let s: State = rules.parse(ppn).unwrap();
             let legal: std::collections::BTreeSet<u16> =
                 rules.legal_actions(&s).map(Action::index).collect();
-            for i in 0..2562 {
+            for i in 0..61 * PER_TILE {
                 let a = Action::from_index(b, i).unwrap();
                 assert_eq!(
                     rules.apply_action(&s, a).is_ok(),
@@ -508,7 +554,8 @@ mod apply_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::notation::ParseErrorKind::{Expected, NotAdjacent, UnknownTile};
+    use crate::hex::Bearing;
+    use crate::notation::ParseErrorKind::{Expected, OutOfReach, UnknownTile};
 
     fn act(text: &str) -> Action {
         Ruleset::default().parse(text).unwrap_or_else(|e| panic!("{text}: {e:?}"))
@@ -524,7 +571,16 @@ mod tests {
             Action::Step { from: g5, dir: Dir::new(4), facing: Facing::NW }
         );
         assert_eq!(act("g5:NE"), Action::Turn { tile: g5, facing: Facing::NE });
-        for text in ["g5-g6:NW", "g5:NE", "a2-b3:SE", "e5-e4:S"] {
+        let e3 = b.parse_tile("e3").unwrap();
+        assert_eq!(
+            act("e3-f5:N"),
+            Action::Stride { from: e3, bearing: Bearing::new(9), facing: Facing::N },
+            "a two-tile step names the tile two away"
+        );
+        for text in [
+            "g5-g6:NW", "g5:NE", "a2-b3:SE", "e5-e4:S", "e3-f5:N", "c2-d4:NW", "g5-g7:SW",
+            "a1-c1:S",
+        ] {
             assert_eq!(rules.show(&act(text)).to_string(), text);
         }
     }
@@ -535,7 +591,9 @@ mod tests {
         let fails = |text: &str, at: usize, kind| {
             assert_eq!(rules.parse::<Action>(text), Err(ParseError { at, kind }), "{text}");
         };
-        fails("g5-g7:N", 3, NotAdjacent);
+        fails("g5-g8:N", 3, OutOfReach);
+        fails("e3-e6:N", 3, OutOfReach);
+        fails("g5-g5:N", 3, OutOfReach);
         fails("g5-g6", 5, Expected(":"));
         fails("j5:N", 0, UnknownTile);
         fails("g5:X", 3, Expected("facing"));
@@ -548,18 +606,30 @@ mod tests {
     fn indices() {
         let rules = Ruleset::default();
         let b = rules.board();
-        for (text, index) in
-            [("a2:NE", 211), ("a2-a3:N", 240), ("a2-b3:NW", 251), ("f2-g3:NW", 461), ("e5:S", 1263)]
-        {
+        for (text, index) in [
+            ("a2:NE", 571),
+            ("a2-a3:N", 600),
+            ("a2-b3:NW", 611),
+            ("f2-g3:NW", 1181),
+            ("e5:S", 3423),
+            ("a1-c1:N", 42),
+            ("e3-f5:N", 1806),
+            ("e3-c3:NW", 1793),
+        ] {
             assert_eq!(act(text).index(), index, "{text}");
             assert_eq!(Action::from_index(b, index), Some(act(text)));
         }
-        assert!(Action::from_index(b, 2561).is_some());
-        assert_eq!(Action::from_index(b, 2562), None);
-        // Sparta's d8-d7:S, seen from Sparta's side, is Athens' f2-f3:N.
+        let i9 = b.parse_tile("i9").unwrap();
+        assert_eq!(
+            Action::from_index(b, 6953),
+            Some(Action::Stride { from: i9, bearing: Bearing::new(11), facing: Facing::NW })
+        );
+        assert_eq!(Action::from_index(b, 6954), None);
+        // Sparta's d8-d7:S, seen from Sparta's side, is Athens' f2-f3:N, and its e7-d5:S is e3-f5:N.
         assert_eq!(act("d8-d7:S").perspective_index(b, Side::Sparta), act("f2-f3:N").index());
-        assert_eq!(act("f2-f3:N").perspective_index(b, Side::Athens), 450);
-        assert_eq!(act("f2-f3:N").index(), 450);
+        assert_eq!(act("f2-f3:N").perspective_index(b, Side::Athens), 1170);
+        assert_eq!(act("f2-f3:N").index(), 1170);
+        assert_eq!(act("e7-d5:S").perspective_index(b, Side::Sparta), 1806);
     }
 
     #[test]
@@ -577,8 +647,7 @@ mod tests {
             for i in 0..total {
                 let a = Action::from_index(b, i).expect("in range");
                 assert_eq!(a.index(), i);
-                let on_board = !matches!(a, Action::Step { from, dir, .. } if b.neighbour(from, dir).is_none());
-                if on_board {
+                if a.to(b).is_some() {
                     let text = rules.show(&a).to_string();
                     assert_eq!(rules.parse::<Action>(&text), Ok(a), "{text}");
                 }
@@ -592,11 +661,38 @@ mod tests {
         let rules = Ruleset::default();
         let b = rules.board();
         for g in Sym::ALL {
-            for i in 0..2562 {
+            for i in 0..61 * PER_TILE {
                 let a = Action::from_index(b, i).unwrap();
                 assert_eq!(a.map(g, b).map(g.inverse(), b), a);
             }
         }
+        // The two-tile step e3-f5:N, a sixth of a turn round and in the mirror.
+        assert_eq!(act("e3-f5:N").map(Sym::new(1, false), b), act("c3-e4:NE"));
+        assert_eq!(act("e3-f5:N").map(Sym::MIRROR, b), act("c3-d5:N"));
+    }
+
+    #[test]
+    fn where_each_action_ends() {
+        let rules = Ruleset::default();
+        let b = rules.board();
+        let t = |name: &str| b.parse_tile(name);
+        assert_eq!(act("g5:NE").to(b), t("g5"), "a turn stays put");
+        assert_eq!(act("g5-g6:NW").to(b), t("g6"));
+        assert_eq!(act("e3-f5:N").to(b), t("f5"));
+        let a1 = t("a1").unwrap();
+        let (n, s) = (Facing::N, Facing::S);
+        assert_eq!(
+            Action::Step { from: a1, dir: Dir::new(1), facing: n }.to(b),
+            None,
+            "off the board"
+        );
+        assert_eq!(Action::Stride { from: a1, bearing: Bearing::new(2), facing: s }.to(b), None);
+        assert_eq!(
+            rules
+                .show(&Action::Stride { from: a1, bearing: Bearing::new(2), facing: s })
+                .to_string(),
+            "a1-?:S"
+        );
     }
 }
 

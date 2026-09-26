@@ -136,7 +136,7 @@ enum Call {
 }
 
 fn arb_call() -> impl Strategy<Value = Call> {
-    let index = 0u16..217 * 42;
+    let index = 0u16..217 * 114;
     let tile = 0u8..217;
     let picks = proptest::collection::vec((tile.clone(), tile.clone()), 0..4);
     prop_oneof![

@@ -427,8 +427,8 @@ fn actions_are_refused_with_their_reason() {
     let mut a = game(None);
     assert_eq!(a.submit_action("zzz"), refused("bad-notation", r#""zzz" is not an action"#));
     assert_eq!(
-        a.preview("c2-c4:N", None),
-        refused("bad-notation", r#""c2-c4:N" is not an action"#)
+        a.preview("c2-c5:N", None),
+        refused("bad-notation", r#""c2-c5:N" is not an action"#)
     );
     let illegal = refused("illegal-action", "the action is not legal");
     assert_eq!(a.submit_action("c2-c3:S"), illegal);

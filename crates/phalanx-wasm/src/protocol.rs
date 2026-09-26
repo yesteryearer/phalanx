@@ -33,10 +33,7 @@ const fn result(outcome: Outcome) -> &'static str {
 
 /// The tile an action ends on: the one it steps to, or the piece's own for a turn in place.
 fn destination(rules: &Ruleset, action: Action) -> Tile {
-    match action {
-        Action::Turn { tile, .. } => tile,
-        Action::Step { from, dir, .. } => rules.board().neighbour(from, dir).unwrap_or(from),
-    }
+    action.to(rules.board()).unwrap_or(action.piece())
 }
 
 /// A tile's name.

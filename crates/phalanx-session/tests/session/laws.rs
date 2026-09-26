@@ -21,7 +21,7 @@ enum Call {
 fn arb_call() -> impl Strategy<Value = Call> {
     prop_oneof![
         3 => any::<u16>().prop_map(Call::Play),
-        1 => (0u16..61 * 42).prop_map(Call::Act),
+        1 => (0u16..61 * 114).prop_map(Call::Act),
         3 => Just(Call::Done),
         2 => any::<u32>().prop_map(Call::Choose),
         1 => (any::<bool>(), proptest::collection::vec((0u8..61, 0u8..61), 0..3)).prop_map(|(a, p)| Call::Assign(a, p)),
