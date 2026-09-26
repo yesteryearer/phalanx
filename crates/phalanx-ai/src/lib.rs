@@ -12,6 +12,7 @@
     clippy::unreachable
 )]
 
+mod arena;
 mod eval;
 mod game;
 mod one_move;
@@ -20,6 +21,7 @@ mod stand_in;
 mod uniform;
 mod value;
 
+pub use arena::{Arena, ArenaError, ArenaErrorKind, Factory, GameResult, Report, Tally, elo};
 pub use eval::{Terms, evaluate, score, terms};
 pub use game::Phalanx;
 pub use one_move::{OneMove, pick};
