@@ -77,6 +77,30 @@ impl Ruleset {
         })
     }
 
+    /// How many of the piece's flanks hold a wall partner (spec 3.3): 0, 1 or 2.
+    #[cfg_attr(not(test), expect(dead_code, reason = "wired in by the combat switch"))]
+    pub(crate) fn partnered_flanks(&self, s: &State, side: Side, p: Piece) -> u8 {
+        let partnered = |flank: [Slot; 2]| {
+            flank.into_iter().any(|slot| self.wall_partner(s, side, p, slot).is_some())
+        };
+        u8::from(partnered([Slot::Right, Slot::FrontRight]))
+            + u8::from(partnered([Slot::Left, Slot::FrontLeft]))
+    }
+
+    /// How many friends support the piece (spec 3.3): its supporters, and the distinct friends that
+    /// support those, one rank further back. At most 6.
+    #[cfg_attr(not(test), expect(dead_code, reason = "wired in by the combat switch"))]
+    pub(crate) fn supporter_count(&self, s: &State, side: Side, p: Piece) -> u8 {
+        let first = self.supporters(s, side, p);
+        let [right, left] = first.map(|o| {
+            o.map_or([None; 2], |o| self.supporters(s, side, o).map(|q| q.map(|q| q.tile)))
+        });
+        // Only the tile directly behind the piece, two back, can support both first-rank supporters.
+        let shared = left.iter().filter(|&t| t.is_some() && right.contains(t)).count();
+        let behind = right.iter().flatten().count() + left.iter().flatten().count() - shared;
+        u8::try_from(first.iter().flatten().count() + behind).unwrap_or(u8::MAX)
+    }
+
     /// The friend in the piece's `slot`, if the two form a wall.
     fn wall_partner(&self, s: &State, side: Side, p: Piece, slot: Slot) -> Option<Tile> {
         let dir = p.facing.dir_of(slot);
@@ -232,6 +256,110 @@ mod tests {
             supports_of("A M 1 0-0 AHe5N4 AHe6S4 SHe9S4").is_empty(),
             "a friend in front does not"
         );
+    }
+
+    /// Each piece with a partnered flank or a supporter, as `tile:flanks/supporters`.
+    fn bonuses_of(ppn: &str) -> Vec<String> {
+        let rules = rules();
+        let s: State = rules.parse(ppn).expect("position");
+        let b = rules.board();
+        let mut out = Vec::new();
+        for side in Side::BOTH {
+            for &p in s.pieces(side) {
+                let flanks = rules.partnered_flanks(&s, side, p);
+                let supporters = rules.supporter_count(&s, side, p);
+                if flanks + supporters > 0 {
+                    out.push(format!("{}:{flanks}/{supporters}", b.name(p.tile)));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_flank_counts_once() {
+        // e5 has both e4 and f5 on its right flank, and e4 has a partner on each flank.
+        assert_eq!(
+            bonuses_of("A M 1 0-0 AHe4N4 AHe5NE4 AHf5NW4 SHe9S4"),
+            ["e4:2/0", "e5:1/0", "f5:1/0"]
+        );
+        assert!(bonuses_of("A M 1 0-0 AHe5N4 AHf5NE4 SHe9S4").is_empty(), "turned away");
+    }
+
+    #[test]
+    fn bonuses_at_the_start() {
+        let rules = rules();
+        let start = rules.show(&rules.initial()).to_string();
+        assert_eq!(
+            bonuses_of(&start),
+            [
+                "a1:1/0", "b1:2/0", "c1:2/0", "d1:2/0", "e1:1/0", "a2:1/1", "b2:2/2", "c2:2/2",
+                "d2:2/2", "e2:2/2", "f2:1/1", "d8:1/1", "e8:2/2", "f8:2/2", "g8:2/2", "h8:2/2",
+                "i8:1/1", "e9:1/0", "f9:2/0", "g9:2/0", "h9:2/0", "i9:1/0"
+            ]
+        );
+    }
+
+    #[test]
+    fn supporters_count_two_ranks() {
+        // d5 has c4 and d4 behind it, and those share c3 behind them: 2 + 3.
+        assert_eq!(
+            bonuses_of("A M 1 0-0 AHb3N4 AHc3N4 AHd3N4 AHc4N4 AHd4N4 AHd5N4 SHe9S4"),
+            ["b3:1/0", "c3:2/0", "d3:1/0", "c4:1/2", "d4:1/2", "d5:0/5"]
+        );
+        // With both supporters turned in, nothing behind them is shared: 2 + 4, the most there can be.
+        assert_eq!(
+            bonuses_of("A M 1 0-0 AHc3N4 AHe3N4 AHc4NE4 AHd4NE4 AHe4NW4 AHf4NW4 AHe5N4 SHe9S4"),
+            ["c3:1/0", "e3:1/0", "c4:1/0", "d4:1/2", "e4:1/2", "f4:1/0", "e5:0/6"]
+        );
+        // A supporter turned in still supports; turned away, it does not.
+        assert_eq!(
+            bonuses_of("A M 1 0-0 AHd4N4 AHe4NW4 AHe5N4 SHe6S4"),
+            ["d4:1/0", "e4:1/0", "e5:0/2"]
+        );
+        assert_eq!(bonuses_of("A M 1 0-0 AHd4N4 AHe4NE4 AHe5N4 SHe6S4"), ["e5:0/1"]);
+        // A column: h5 has g4 and h4 behind it, then f3 and g3, which both of those share.
+        assert_eq!(
+            bonuses_of("A M 1 0-0 AHf3N4 AHg3N4 AHg4N4 AHh4N4 AHh5N4 SHe9S4"),
+            ["f3:1/0", "g3:1/0", "g4:1/2", "h4:1/1", "h5:0/4"]
+        );
+    }
+
+    /// The demo's rule also excludes the piece itself and its other supporter from the rank behind, but
+    /// neither can happen: both stand in a supporter's front or on its side, never in its rear.
+    #[test]
+    fn a_supporters_supporter_is_never_the_piece_or_its_other_supporter() {
+        use crate::list::List;
+        use crate::state::{Kind, Phase};
+        let rules = rules();
+        let b = rules.board();
+        let t = |n: &str| b.parse_tile(n).unwrap();
+        let piece =
+            |tile, f| Piece { tile, facing: Facing::new(f), health: 4, kind: Kind::Hoplite };
+        let mut both = 0;
+        for (fp, f1, f2) in
+            (0..6).flat_map(|a| (0..6).flat_map(move |b| (0..6).map(move |c| (a, b, c))))
+        {
+            let p = piece(t("e5"), fp);
+            let [t1, t2] = [Slot::RearRight, Slot::RearLeft]
+                .map(|slot| b.neighbour(p.tile, p.facing.dir_of(slot)).unwrap());
+            let mut armies = [List::new(), List::new()];
+            for q in [p, piece(t1, f1), piece(t2, f2)] {
+                assert!(armies[0].push(q));
+            }
+            armies[0].as_mut_slice().sort_unstable_by_key(|q| q.tile);
+            assert!(armies[1].push(piece(t("e9"), 3)));
+            let s = State { armies, points: [0, 0], turn: 1, phase: Phase::Move };
+            let first = rules.supporters(&s, Side::Athens, p);
+            both += usize::from(first.iter().all(Option::is_some));
+            for o in first.into_iter().flatten() {
+                let other = if o.tile == t1 { t2 } else { t1 };
+                for q in rules.supporters(&s, Side::Athens, o).into_iter().flatten() {
+                    assert!(q.tile != p.tile && q.tile != other, "facings {fp} {f1} {f2}");
+                }
+            }
+        }
+        assert_eq!(both, 24, "both face the piece in 2 × 2 of their facings, for each of its 6");
     }
 
     #[test]
