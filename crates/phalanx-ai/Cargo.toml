@@ -12,3 +12,6 @@ workspace = true
 [dependencies]
 phalanx-core = { path = "../phalanx-core" }
 phalanx-search = { path = "../phalanx-search" }
+# Deterministic exp and log10 (spec 6.2, 7): the platform's maths library may differ in the last bit
+# between native and WebAssembly builds, and the one-move player's choices must not.
+libm = "0.2"

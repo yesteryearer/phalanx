@@ -13,9 +13,11 @@
 )]
 
 mod eval;
+mod one_move;
 mod player;
 mod stand_in;
 
 pub use eval::{Terms, evaluate, score, terms};
+pub use one_move::pick;
 pub use player::Player;
 pub use stand_in::stand_in;
