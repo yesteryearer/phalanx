@@ -16,4 +16,4 @@ mod error;
 mod session;
 
 pub use error::{ConfigError, SessionError};
-pub use session::{Config, Session, Stage};
+pub use session::{Config, Next, Played, Session, Stage, Update};

@@ -1,15 +1,16 @@
 //! The session's behaviour through its public API (design-m2-m3 section 1.5).
 
+mod actions;
 mod start;
 
 use phalanx_core::{Labels, Ruleset};
 use phalanx_session::Config;
 
 /// The worked example (spec 3.9), Athens to move.
-pub const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
+pub(crate) const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
 
 /// A local test game under v1 rules, from the start.
-pub fn local() -> Config {
+pub(crate) fn local() -> Config {
     Config {
         rules: Ruleset::default(),
         labels: Labels {
@@ -21,4 +22,9 @@ pub fn local() -> Config {
         position: None,
         undo: true,
     }
+}
+
+/// An action in notation.
+pub(crate) fn act(text: &str) -> phalanx_core::Action {
+    Ruleset::default().parse(text).unwrap_or_else(|e| panic!("{text}: {e:?}"))
 }

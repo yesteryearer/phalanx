@@ -1,6 +1,9 @@
 //! The game in progress: its record, and the stage that says who may act (design-m2-m3 section 1.1).
 
-use phalanx_core::{Labels, LegalActions, Record, Ruleset, Side, State};
+use phalanx_core::{
+    Action, Assignment, CombatReport, Labels, LegalActions, Record, RecordErrorKind, Ruleset, Side,
+    State,
+};
 
 use crate::error::{ConfigError, SessionError};
 
@@ -22,6 +25,40 @@ pub struct Config {
 pub enum Stage {
     /// The side owes an action.
     Move(Side),
+    /// The interface is showing what just happened. Nothing else is accepted until it is done, so no
+    /// animation runs inside a decision window.
+    Presenting(Next),
+}
+
+/// What comes after the interface has shown what happened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Next {
+    /// The sides choose their targets.
+    Assign,
+    /// The next side moves.
+    Move,
+}
+
+/// An action just played, and the board it left, before any damage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Played {
+    /// Who played it.
+    pub side: Side,
+    /// The action.
+    pub action: Action,
+    /// The board after the action, with its combat pending.
+    pub board: State,
+}
+
+/// What a request changed, for the interface to show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Update {
+    /// The action just played.
+    pub played: Option<Played>,
+    /// What the combat did, revealed to both sides together.
+    pub revealed: Option<CombatReport>,
+    /// The sides whose decision window just opened: Athens, then Sparta.
+    pub windows: Option<[bool; 2]>,
 }
 
 /// A game in progress.
@@ -64,11 +101,50 @@ impl Session {
     pub fn legal_actions(&self) -> Result<LegalActions<'_>, SessionError> {
         match self.stage {
             Stage::Move(_) => Ok(self.record.rules().legal_actions(self.record.state())),
+            Stage::Presenting(_) => Err(SessionError::WrongStage),
         }
+    }
+
+    /// Plays the side to move's action.
+    ///
+    /// # Errors
+    /// `WrongStage` unless an action is owed, and `Action` with the core's reason for an illegal one.
+    pub fn submit_action(&mut self, action: Action) -> Result<Update, SessionError> {
+        let Stage::Move(side) = self.stage else { return Err(SessionError::WrongStage) };
+        let rules = self.record.rules();
+        let board =
+            rules.apply_action(self.record.state(), action).map_err(SessionError::Action)?;
+        // With nobody owing a choice the combat resolves at once; otherwise it waits for the picks.
+        let revealed = self.record.push(action, [Assignment::new(); 2]).map_err(refused)?;
+        let next = if revealed.is_some() { Next::Move } else { Next::Assign };
+        self.stage = Stage::Presenting(next);
+        Ok(Update { played: Some(Played { side, action, board }), revealed, ..Update::default() })
+    }
+
+    /// Says the interface has finished showing what happened, which opens the next decision windows.
+    ///
+    /// # Errors
+    /// `WrongStage` unless the interface was showing something.
+    pub fn presentation_done(&mut self) -> Result<Update, SessionError> {
+        let Stage::Presenting(next) = self.stage else { return Err(SessionError::WrongStage) };
+        let side = self.record.state().to_act();
+        match next {
+            Next::Move => self.stage = Stage::Move(side),
+            Next::Assign => return Err(SessionError::WrongStage),
+        }
+        Ok(Update { windows: Some(Side::BOTH.map(|s| s == side)), ..Update::default() })
     }
 
     /// The game record so far (spec 5.6).
     pub fn record(&self) -> String {
         self.record.to_string()
+    }
+}
+
+/// The session's reason for a refusal the record reports.
+fn refused(kind: RecordErrorKind) -> SessionError {
+    match kind {
+        RecordErrorKind::Action(e) => SessionError::Action(e),
+        _ => SessionError::WrongStage,
     }
 }

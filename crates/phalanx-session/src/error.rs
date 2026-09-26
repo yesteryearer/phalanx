@@ -1,6 +1,6 @@
 //! Why a game could not start, and why a request was refused.
 
-use phalanx_core::{ParseError, RecordErrorKind};
+use phalanx_core::{ActionError, ParseError, RecordErrorKind};
 
 /// Why a game could not start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,4 +16,6 @@ pub enum ConfigError {
 pub enum SessionError {
     /// The game is not at a stage that accepts this request.
     WrongStage,
+    /// The action is not legal.
+    Action(ActionError),
 }
