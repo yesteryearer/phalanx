@@ -23,7 +23,7 @@ jobs:
       - run: cargo test --workspace
       - name: Benchmark smoke run (each benchmark once)
         run: cargo bench -p phalanx-core --bench engine -- --test
-      - run: cargo build -p phalanx-core -p phalanx-session --target wasm32-unknown-unknown
+      - run: cargo build -p phalanx-core -p phalanx-session -p phalanx-wasm --target wasm32-unknown-unknown
 
   coverage:
     runs-on: ubuntu-latest

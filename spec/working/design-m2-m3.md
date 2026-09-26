@@ -256,7 +256,7 @@ export type Stage = { kind: 'move'; side: Side }
   | { kind: 'assign'; owes: [boolean, boolean]; locked: [boolean, boolean]; commits: [Pair[] | null, Pair[] | null]; combat: Preview }
   | { kind: 'presenting' } | { kind: 'over'; result: Side | 'D'; reason: Reason };
 export interface View extends Board { you: Side | 'both'; radius: number; roundLimit: number; pointsToWin: number;
-  turn: number; toAct: Side; points: [number, number]; stage: Stage; last: { piece: number; from: string; to: string } | null;
+  turn: number; toAct: Side; points: [number, number]; stage: Stage; last: { from: string; to: string } | null;
   moves: string[]; undoable: boolean }
 export type Request = { id: number } & ({ type: 'newGame'; config: GameConfig } | { type: 'legalActions' }
   | { type: 'preview'; action: string } | { type: 'submitAction'; action: string }
@@ -275,6 +275,11 @@ export interface GameConfig { mode: 'local' | 'computer'; human?: Side; seed?: n
 - A typed `Replies` map gives each request its reply type: `legalActions` → `LegalAction[]`, `preview` → `Preview`, `exportRecord` and `snapshot` → `string`, all others → `null`.
 - **Error codes** (one exhaustive `match`, one test per variant): `bad-request` (from the TS host), `no-game`, `bad-config`, `bad-notation`, `illegal-action`, `wrong-stage`, `not-your-side`, `nothing-to-assign`, `already-locked`, `bad-assignment`, `game-over`, `undo-unavailable`, `nothing-to-undo`, `bad-snapshot`, `incompatible-snapshot`.
 - `clocks` carries no authority timestamp (approved). The client counts down from when it receives the message.
+- **As built in M2 (2026-09-26):**
+  - `last` names only the tiles. Spec 9.6 outlines the last move's origin and destination tiles, and the moved piece may have fallen in its combat, leaving no identifier to name it.
+  - The exports take the wire's own values: `newGame(date, position?)` (local test games, clock off), `legalActions()`, `preview(n)`, `submitAction(n)`, `submitAssignment(side, pairs)` with the pairs flattened to `[striker, target, …]`, `presentationDone()`, `undo()` and `exportRecord()`.
+  - Each export returns one JSON text, `{"ok":…,"events":[…]}` or `{"err":{"code":…,"message":…},"events":[…]}`. The host adds `re`, posts the reply, then posts each event in order.
+  - Rust itself answers `bad-request` for a side letter other than `A` or `S`, or for an odd number of identifiers, so the authority is safe even without the host's guard.
 
 ### 3.3 Hosting the session and the AI
 

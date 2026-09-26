@@ -1,0 +1,17 @@
+[package]
+name = "phalanx-wasm"
+version = "0.1.0"
+description = "The Phalanx authority for the browser: a game session behind a message API, built for WebAssembly."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+phalanx-core = { path = "../phalanx-core" }
+phalanx-session = { path = "../phalanx-session" }
