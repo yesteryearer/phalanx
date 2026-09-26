@@ -1,0 +1,13 @@
+//! The Phalanx computer players and the plumbing for the owner's search (spec 6.6, 6.7, 7): the player
+//! interface, section 7's one-move and uniform players, Phalanx as a game for the search, in which the
+//! assignment step is a joint pick of both sides, a leaf value, and the arena where players meet.
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::unreachable
+)]

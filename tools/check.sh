@@ -8,5 +8,6 @@ run() { echo "== $*"; nice -n 19 "$@"; }
 run cargo fmt --all --check
 run cargo clippy --workspace --all-targets -- -D warnings
 run cargo test --workspace
-run cargo build -p phalanx-core -p phalanx-session -p phalanx-wasm --target wasm32-unknown-unknown
+run cargo build -p phalanx-core -p phalanx-session -p phalanx-wasm -p phalanx-search -p phalanx-ai --lib \
+  --target wasm32-unknown-unknown
 echo "== all checks passed"

@@ -1,0 +1,10 @@
+[package]
+name = "phalanx-search"
+version = "0.1.0"
+description = "Search for two-player games of moves and blind simultaneous picks: the game interface, SplitMix64, toy games with known answers, and the search."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

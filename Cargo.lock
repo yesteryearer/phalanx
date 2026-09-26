@@ -257,12 +257,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "phalanx-ai"
+version = "0.1.0"
+dependencies = [
+ "phalanx-core",
+ "phalanx-search",
+]
+
+[[package]]
 name = "phalanx-core"
 version = "0.1.0"
 dependencies = [
  "criterion",
  "proptest",
 ]
+
+[[package]]
+name = "phalanx-search"
+version = "0.1.0"
 
 [[package]]
 name = "phalanx-session"
