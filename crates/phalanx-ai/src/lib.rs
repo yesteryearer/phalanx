@@ -11,3 +11,9 @@
     clippy::unimplemented,
     clippy::unreachable
 )]
+
+mod player;
+mod stand_in;
+
+pub use player::Player;
+pub use stand_in::stand_in;
