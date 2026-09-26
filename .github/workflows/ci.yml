@@ -87,5 +87,35 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      - name: Logic and component tests, with at least 90% line coverage (spec 11.3)
+        run: npm run coverage
       - run: npm run test:contract
+      - run: npm run build
+      - name: Size check, at most 400,000 bytes gzipped
+        run: npm run size
+
+  e2e:
+    needs: [wasm, web]
+    runs-on: ubuntu-latest
+    # The browsers of the pinned Playwright, matching web/package-lock.json.
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkg
+          path: web/pkg
+      - run: npm ci
+      - name: End-to-end tests on the production build
+        run: npm run e2e
+        env:
+          # Firefox refuses a home directory that root does not own.
+          HOME: /root
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report

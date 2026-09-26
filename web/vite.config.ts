@@ -7,6 +7,14 @@ export default defineConfig({
   test: {
     // The owner uses this machine while tests run: at most two workers, and never a watch mode.
     maxWorkers: 2,
+    // Spec 11.3: at least 90% of the lines of the logic modules. The worker's entry and the app's start
+    // run only in a browser, where the end-to-end tests cover them.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/authority/worker.ts', 'src/main.ts', 'src/env.d.ts'],
+      thresholds: { lines: 90 },
+    },
     projects: [
       {
         extends: true,

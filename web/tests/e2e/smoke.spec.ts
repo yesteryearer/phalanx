@@ -1,0 +1,30 @@
+// The game starts and plays in every browser on the list (spec 9.8).
+import { expect, test } from '@playwright/test';
+
+import { open, play, waitForMove } from './support';
+
+test('starts a local game and plays a move @smoke', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Local test game' }).click();
+  await waitForMove(page, 'Athens');
+  await expect(page.locator('.board g.glyph')).toHaveCount(12);
+  await page.locator('.board g.glyph[data-piece][data-tile="c2"]').click();
+  await expect(page.locator('.board polygon.kite')).toHaveCount(13);
+  await page.locator('.board polygon.kite[data-action="c2-c3:N"]').click();
+  await page.getByRole('button', { name: 'End turn' }).click();
+  await waitForMove(page, 'Sparta');
+  await expect(page.locator('.move-list li')).toHaveText(['1. c2-c3:N']);
+  await expect(page.locator('.board polygon.last')).toHaveCount(2);
+});
+
+test('starts from a position in the address, and ends the game @smoke', async ({ page }) => {
+  await open(page, `/?ppn=${encodeURIComponent('A M 7 0-0 AHe6N4 SHe5S2')}`);
+  await waitForMove(page, 'Athens');
+  await play(page, 'e6:S');
+  await expect(page.getByRole('dialog').getByRole('heading')).toHaveText(
+    'Athens destroyed Sparta’s last hoplite',
+  );
+  await page.getByRole('button', { name: 'Look over the game' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.move-list li')).toHaveText(['7. e6:S']);
+});

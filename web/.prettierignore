@@ -8,3 +8,5 @@ src/styles/board.css
 src/styles/base.css
 # Written by tests/contract from the real authority, and compared with it on every run.
 tests/fixtures/
+test-results
+playwright-report
