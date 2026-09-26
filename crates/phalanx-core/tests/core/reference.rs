@@ -1,8 +1,10 @@
-//! The engine against the simulator's recorded data (`tests/reference`, spec/working/design-m1.md §5).
+//! The engine against the simulator's recorded data (`tests/reference`, spec 11.2). The simulator plays
+//! v1's rules, so its combat outcomes are no longer checked; its legal-action sets and its plies' positions,
+//! actions and picks depend only on movement and targeting, which rules v2 left unchanged.
 
 use std::collections::BTreeSet;
 
-use phalanx_core::{Action, Assignment, CombatReport, Group, Ruleset, Side, State, Sym, Symmetric};
+use phalanx_core::{Action, Assignment, Ruleset, Side, State, Sym, Symmetric};
 
 use crate::laws;
 use crate::support::rng::Ply;
@@ -58,7 +60,7 @@ fn assignment(rules: &Ruleset, text: &str, side: Side, line: usize) -> Assignmen
 }
 
 /// Every recorded turn, played through the engine with the recorded picks: its line, and the ply.
-pub(crate) fn recorded(rules: &Ruleset) -> impl Iterator<Item = (usize, Ply)> + '_ {
+fn recorded(rules: &Ruleset) -> impl Iterator<Item = (usize, Ply)> + '_ {
     turns(rules).map(|(line, before, cols)| {
         let action: Action = rules.parse(cols[3]).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
         let combat =
@@ -119,85 +121,4 @@ fn every_reference_ply_obeys_the_laws() {
     // Counted independently in games.tsv, so the laws cannot pass vacuously: the rows, the rows with
     // strikes, and the rows with each side's picks.
     assert_eq!((plies, striking, choosing), (15_341, 10_397, [475, 486]));
-}
-
-/// A combat's strikes in the reference format, `att>def:<F|S|R><damage>`, in attacker order.
-fn strikes_text(rules: &Ruleset, report: &CombatReport) -> String {
-    let b = rules.board();
-    let group = |g| match g {
-        Group::Front => 'F',
-        Group::Side => 'S',
-        Group::Rear => 'R',
-    };
-    let strikes: Vec<String> = report
-        .strikes()
-        .iter()
-        .map(|s| {
-            format!("{}>{}:{}{}", b.name(s.attacker), b.name(s.defender), group(s.group), s.damage)
-        })
-        .collect();
-    strikes.join(" ")
-}
-
-/// The end-to-end proof (design-m1 §5): every turn of the 250 reference games replays through the
-/// engine exactly, from the legal-action count and the notation of every action and pick to each
-/// strike and the position after.
-#[test]
-fn reference_games_replay_exactly() {
-    let rules = Ruleset::default();
-    let mut failures: Vec<String> = Vec::new();
-    // Each game with its number of turns and its last recorded position.
-    let mut games: Vec<(&str, usize, &str)> = Vec::new();
-    for (line, before, cols) in turns(&rules) {
-        let [game, turn, legal, action, athens, sparta, strikes, after] = cols[..] else {
-            panic!("line {line}: columns");
-        };
-        match games.last_mut() {
-            Some((g, n, last)) if *g == game => {
-                *n += 1;
-                *last = after;
-            }
-            _ => games.push((game, 1, after)),
-        }
-        let played = games.last().map_or(0, |&(_, n, _)| n);
-        let mut check = |what: &str, expected: &str, actual: String| {
-            if actual != expected {
-                failures.push(format!(
-                    "line {line} ({game}, turn {turn}), {what}: expected {expected:?}, got {actual:?}"
-                ));
-            }
-        };
-        check("turn", turn, played.to_string());
-        check("legal actions", legal, rules.legal_actions(&before).count().to_string());
-        let parsed: Action = rules.parse(action).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
-        check("action notation", action, rules.show(&parsed).to_string());
-        let [athens, sparta] = [(athens, Side::Athens), (sparta, Side::Sparta)]
-            .map(|(text, side)| assignment(&rules, text, side, line));
-        match rules
-            .apply_action(&before, parsed)
-            .map(|c| rules.resolve_combat(&c, &athens, &sparta))
-        {
-            Ok(Ok((next, report))) => {
-                check("strikes", strikes, strikes_text(&rules, &report));
-                check("position", after, rules.show(&next).to_string());
-            }
-            Ok(Err(e)) => check("resolve", "", format!("{e:?}")),
-            Err(e) => check("apply", "", format!("{e:?}")),
-        }
-        let recorded: State = rules.parse(after).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
-        check("position notation", after, rules.show(&recorded).to_string());
-    }
-    let shown = failures.len().min(20);
-    assert!(
-        failures.is_empty(),
-        "{} failures; the first {shown}:\n{}",
-        failures.len(),
-        failures[..shown].join("\n")
-    );
-    // Counted independently in games.tsv: games, each profile, turns, and how the games ended.
-    let profile = |p: char| games.iter().filter(|g| g.0.starts_with(p)).count();
-    let played: usize = games.iter().map(|g| g.1).sum();
-    assert_eq!((games.len(), profile('c'), profile('a'), played), (250, 125, 125, 15_341));
-    let ended = |reason: &str| games.iter().filter(|g| g.2.ends_with(reason)).count();
-    assert_eq!((ended(" centre"), ended(" annihilation")), (109, 141), "every game ends");
 }
