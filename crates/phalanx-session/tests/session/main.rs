@@ -1,0 +1,24 @@
+//! The session's behaviour through its public API (design-m2-m3 section 1.5).
+
+mod start;
+
+use phalanx_core::{Labels, Ruleset};
+use phalanx_session::Config;
+
+/// The worked example (spec 3.9), Athens to move.
+pub const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
+
+/// A local test game under v1 rules, from the start.
+pub fn local() -> Config {
+    Config {
+        rules: Ruleset::default(),
+        labels: Labels {
+            date: "2026-09-26".into(),
+            athens: "Human".into(),
+            sparta: "Human".into(),
+            clock: "off".into(),
+        },
+        position: None,
+        undo: true,
+    }
+}

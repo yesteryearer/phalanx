@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/phalanx-core"]
+members = ["crates/phalanx-core", "crates/phalanx-session"]
 
 [workspace.package]
 edition = "2024"

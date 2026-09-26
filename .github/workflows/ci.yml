@@ -23,7 +23,7 @@ jobs:
       - run: cargo test --workspace
       - name: Benchmark smoke run (each benchmark once)
         run: cargo bench -p phalanx-core --bench engine -- --test
-      - run: cargo build -p phalanx-core --target wasm32-unknown-unknown
+      - run: cargo build -p phalanx-core -p phalanx-session --target wasm32-unknown-unknown
 
   coverage:
     runs-on: ubuntu-latest
@@ -35,6 +35,8 @@ jobs:
       - uses: taiki-e/install-action@cargo-llvm-cov
       - name: Line coverage of phalanx-core, at least 95% (spec 11.3)
         run: cargo llvm-cov -p phalanx-core --fail-under-lines 95
+      - name: Line coverage of phalanx-session, at least 95% (spec 11.3)
+        run: cargo llvm-cov -p phalanx-session --fail-under-lines 95
 
   web:
     runs-on: ubuntu-latest

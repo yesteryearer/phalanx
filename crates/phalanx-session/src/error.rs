@@ -1,0 +1,19 @@
+//! Why a game could not start, and why a request was refused.
+
+use phalanx_core::{ParseError, RecordErrorKind};
+
+/// Why a game could not start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfigError {
+    /// The start position is not valid notation.
+    Position(ParseError),
+    /// The labels or the start position do not make a valid record.
+    Record(RecordErrorKind),
+}
+
+/// Why a request was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionError {
+    /// The game is not at a stage that accepts this request.
+    WrongStage,
+}
