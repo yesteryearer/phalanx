@@ -12,6 +12,10 @@ use crate::support::rng::Ply;
 const POSITIONS: &str = include_str!("../../../../tests/reference/positions.tsv");
 const GAMES: &str = include_str!("../../../../tests/reference/games.tsv");
 
+/// v1's start, six a side, where every reference game began.
+const V1_START: &str =
+    "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4";
+
 /// Every data row, with its 1-based line number and its tab-separated columns.
 fn rows(data: &'static str, columns: usize) -> impl Iterator<Item = (usize, Vec<&'static str>)> {
     data.lines().enumerate().filter(|(_, line)| !line.starts_with('#')).map(move |(i, line)| {
@@ -31,14 +35,15 @@ fn positions(rules: &Ruleset) -> Vec<(usize, State, &'static str)> {
 }
 
 /// Every recorded turn of the reference games, with the position it starts from: the previous row's
-/// recorded position, or the start for a game's first row.
+/// recorded position, or v1's start for a game's first row.
 fn turns(rules: &Ruleset) -> impl Iterator<Item = (usize, State, Vec<&'static str>)> + '_ {
+    let start: State = rules.parse(V1_START).unwrap_or_else(|e| panic!("v1's start: {e:?}"));
     let mut game = "";
-    let mut before = rules.initial();
+    let mut before = start;
     rows(GAMES, 8).map(move |(line, cols)| {
         if cols[0] != game {
             game = cols[0];
-            before = rules.initial();
+            before = start;
         }
         let start = before;
         before = rules.parse(cols[7]).unwrap_or_else(|e| panic!("line {line}: {e:?}"));

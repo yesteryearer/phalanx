@@ -417,10 +417,12 @@ mod tests {
     #[test]
     fn the_start_view_names_every_piece_and_wall() {
         let s = session(None);
-        let pieces: Vec<String> = ["a2", "b2", "c2", "d2", "e2", "f2"]
+        let athens = ["a1", "b1", "c1", "d1", "e1", "a2", "b2", "c2", "d2", "e2", "f2"];
+        let sparta = ["d8", "e8", "f8", "g8", "h8", "i8", "e9", "f9", "g9", "h9", "i9"];
+        let pieces: Vec<String> = athens
             .iter()
             .map(|t| ("A", *t, 0))
-            .chain(["d8", "e8", "f8", "g8", "h8", "i8"].iter().map(|t| ("S", *t, 3)))
+            .chain(sparta.iter().map(|t| ("S", *t, 3)))
             .zip(0..)
             .map(|((side, tile, facing), id)| {
                 format!(
@@ -431,7 +433,8 @@ mod tests {
         let expected = format!(
             concat!(
                 r#"{{"you":"both","radius":4,"roundLimit":60,"pointsToWin":5,"turn":1,"toAct":"A","points":[0,0],"#,
-                r#""pieces":[{}],"walls":[[0,1],[1,2],[2,3],[3,4],[4,5],[7,6],[8,7],[9,8],[10,9],[11,10]],"#,
+                r#""pieces":[{}],"walls":[[0,1],[1,2],[2,3],[3,4],[5,6],[6,7],[7,8],[8,9],[9,10],"#,
+                r#"[12,11],[13,12],[14,13],[15,14],[16,15],[18,17],[19,18],[20,19],[21,20]],"#,
                 r#""stage":{{"kind":"move","side":"A"}},"last":null,"moves":[],"#,
                 r#""tree":{{"nodes":[{{"parent":null,"line":null}}],"main":[0]}},"undoable":false}}"#
             ),
@@ -448,9 +451,9 @@ mod tests {
         let s = session(None);
         let v = s.view(Viewer::Both);
         let text = legal_actions(s.rules(), &v.ids, s.legal_actions().unwrap());
-        assert!(text.starts_with(r#"[{"n":"a2:NE","piece":0,"to":"a2","facing":1},"#), "{text}");
-        assert_eq!(text.matches(r#"{"n":"#).count(), 78);
-        assert!(text.ends_with(r#"{"n":"f2-g3:NW","piece":5,"to":"g3","facing":5}]"#), "{text}");
+        assert!(text.starts_with(r#"[{"n":"a1:NE","piece":0,"to":"a1","facing":1},"#), "{text}");
+        assert_eq!(text.matches(r#"{"n":"#).count(), 103);
+        assert!(text.ends_with(r#"{"n":"f2-g3:NW","piece":10,"to":"g3","facing":5}]"#), "{text}");
     }
 
     #[test]

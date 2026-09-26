@@ -5,8 +5,8 @@ use phalanx_session::{Config, Session, SessionError, Stage, Update};
 
 use crate::{Q39, act, local, picks};
 
-const START: &str =
-    "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4";
+const START: &str = "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
+     SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4";
 
 #[test]
 fn undo_takes_back_one_action_at_a_time() {

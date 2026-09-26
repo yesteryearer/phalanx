@@ -205,9 +205,10 @@ impl Ruleset {
     /// let start = rules.initial();
     /// assert_eq!(
     ///     rules.show(&start).to_string(),
-    ///     "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4"
+    ///     "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
+    ///      SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4"
     /// );
-    /// assert_eq!(rules.legal_actions(&start).count(), 78);
+    /// assert_eq!(rules.legal_actions(&start).count(), 103);
     /// ```
     pub fn initial(&self) -> State {
         let p = self.params();
@@ -270,9 +271,11 @@ mod tests {
 
     #[test]
     fn the_standard_start() {
+        // Eleven a side, filling the two rows nearest each side's edge (spec 3.4).
         assert_eq!(
             start(Params::default()),
-            "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4"
+            "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 \
+             SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4"
         );
     }
 

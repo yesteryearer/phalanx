@@ -45,7 +45,8 @@ fn fields(pieces: &[String], walls: &str) -> String {
     format!(r#""pieces":[{}],"walls":{walls}"#, pieces.join(","))
 }
 
-/// A view event for both sides under v1 rules: the board's fields, then `rest` from the stage on.
+/// A view event for both sides under the standard rules: the board's fields, then `rest` from the stage
+/// on.
 fn view(turn: u16, to_act: &str, points: &str, board: &str, rest: &str) -> String {
     format!(
         concat!(
@@ -63,17 +64,25 @@ fn tree(lines: &[&str], main: &str) -> String {
     format!(r#""tree":{{"nodes":[{}],"main":{main}}}"#, nodes.join(","))
 }
 
-/// The start: Athens on a2 to f2 facing N, Sparta on d8 to i8 facing S, each side one wall.
+/// Every wall at the start: each of the four rows, Athens' and then Sparta's, links its neighbours.
+const START_WALLS: &str = concat!(
+    "[[0,1],[1,2],[2,3],[3,4],[5,6],[6,7],[7,8],[8,9],[9,10],",
+    "[12,11],[13,12],[14,13],[15,14],[16,15],[18,17],[19,18],[20,19],[21,20]]"
+);
+
+/// The start: Athens on a1 to e1 and a2 to f2 facing N, Sparta on d8 to i8 and e9 to i9 facing S.
 fn start() -> String {
-    let athens = ["a2", "b2", "c2", "d2", "e2", "f2"].map(|t| ("A", t, 0));
-    let sparta = ["d8", "e8", "f8", "g8", "h8", "i8"].map(|t| ("S", t, 3));
+    let athens =
+        ["a1", "b1", "c1", "d1", "e1", "a2", "b2", "c2", "d2", "e2", "f2"].map(|t| ("A", t, 0));
+    let sparta =
+        ["d8", "e8", "f8", "g8", "h8", "i8", "e9", "f9", "g9", "h9", "i9"].map(|t| ("S", t, 3));
     let pieces: Vec<String> = athens
         .iter()
         .chain(&sparta)
         .zip(0..)
         .map(|(&(s, t, f), id)| piece(id, s, t, f, 4))
         .collect();
-    fields(&pieces, "[[0,1],[1,2],[2,3],[3,4],[4,5],[7,6],[8,7],[9,8],[10,9],[11,10]]")
+    fields(&pieces, START_WALLS)
 }
 
 /// Athens in the worked example after `g5-g6:NW`: g5's identifier, 5, is now on g6.
@@ -156,13 +165,18 @@ fn a_game_that_cannot_start_leaves_the_current_one() {
 #[test]
 fn a_quiet_action_is_played_revealed_and_viewed() {
     let mut a = game(None);
-    let athens = [(0, "a2"), (1, "b2"), (3, "d2"), (4, "e2"), (5, "f2"), (2, "c3")]
-        .map(|(id, t)| piece(id, "A", t, 0, 4));
-    let sparta = [(6, "d8"), (7, "e8"), (8, "f8"), (9, "g8"), (10, "h8"), (11, "i8")]
-        .map(|(id, t)| piece(id, "S", t, 3, 4));
-    // c2 has left the wall: b2 and d2 no longer stand side by side.
-    let board =
-        fields(&[athens, sparta].concat(), "[[0,1],[3,4],[4,5],[7,6],[8,7],[9,8],[10,9],[11,10]]");
+    let athens = ["a1", "b1", "c1", "d1", "e1", "a2", "b2"]
+        .into_iter()
+        .zip(0..)
+        .chain([("d2", 8), ("e2", 9), ("f2", 10), ("c3", 7)])
+        .map(|(t, id)| piece(id, "A", t, 0, 4));
+    let sparta = ["d8", "e8", "f8", "g8", "h8", "i8", "e9", "f9", "g9", "h9", "i9"]
+        .into_iter()
+        .zip(11..)
+        .map(|(t, id)| piece(id, "S", t, 3, 4));
+    // c2 (7) has left its row: b2 and d2 no longer stand side by side.
+    let walls = START_WALLS.replace("[6,7],[7,8],", "");
+    let board = fields(&athens.chain(sparta).collect::<Vec<_>>(), &walls);
     let moved = format!(
         r#""last":{{"from":"c2","to":"c3"}},"moves":["1. c2-c3:N"],{},"undoable":true"#,
         tree(&["1. c2-c3:N"], "[0,1]")
@@ -173,7 +187,7 @@ fn a_quiet_action_is_played_revealed_and_viewed() {
             "null",
             vec![
                 format!(
-                    r#"{{"type":"played","side":"A","action":"c2-c3:N","piece":2,"board":{{{board}}}}}"#
+                    r#"{{"type":"played","side":"A","action":"c2-c3:N","piece":7,"board":{{{board}}}}}"#
                 ),
                 format!(
                     r#"{{"type":"reveal","strikes":[],"removed":[],"scored":null,"board":{{{board}}}}}"#
@@ -202,7 +216,7 @@ fn a_quiet_action_is_played_revealed_and_viewed() {
         )
     );
     let actions = a.legal_actions(None).reply.unwrap();
-    assert_eq!(actions.matches(r#"{"n":"#).count(), 78, "Sparta's start mirrors Athens'");
+    assert_eq!(actions.matches(r#"{"n":"#).count(), 103, "Sparta's start mirrors Athens'");
 }
 
 #[test]

@@ -61,11 +61,12 @@ fn every_assignment(state: &State, side: Side) -> Vec<Assignment> {
 }
 
 /// Random play almost never has both sides choosing at once, but the reference games do: 18 of their
-/// 15,341 combats. In each, whatever one side locks in, the other side's view stays the same.
+/// 15,341 combats. In each, whatever one side locks in, the other side's view stays the same. The games
+/// began from v1's start, six a side.
 #[test]
 fn no_view_depends_on_the_others_pending_picks() {
-    let rules = Ruleset::default();
-    let mut before = rules.show(&rules.initial()).to_string();
+    const V1_START: &str = "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4";
+    let mut before = V1_START.to_string();
     let (mut game, mut checked) = ("", 0);
     for line in include_str!("../../../../tests/reference/games.tsv")
         .lines()
@@ -74,7 +75,7 @@ fn no_view_depends_on_the_others_pending_picks() {
         let cols: Vec<&str> = line.split('\t').collect();
         if cols[0] != game {
             game = cols[0];
-            before = rules.show(&rules.initial()).to_string();
+            before = V1_START.to_string();
         }
         if !cols[4].is_empty() && !cols[5].is_empty() {
             let mut s = Session::new(Config { position: Some(before.clone()), ..local() }).unwrap();

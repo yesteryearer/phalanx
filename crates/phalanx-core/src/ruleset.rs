@@ -22,8 +22,8 @@ pub struct KindStats {
 pub struct Params {
     /// Board radius: 4 by default, validated to `2..=8`.
     pub radius: u8,
-    /// Pieces per side: 6 by default, at most 16 and at most what the rows from the starting row to the
-    /// edge hold.
+    /// Pieces per side: 11 by default, filling two rows; at most 16, and at most what the rows from the
+    /// starting row to the edge hold.
     pub pieces_per_side: u8,
     /// Distance of each starting row from the centre: 3 by default, validated to `1..=radius`.
     pub start_row: u8,
@@ -43,7 +43,7 @@ impl Default for Params {
     fn default() -> Params {
         Params {
             radius: 4,
-            pieces_per_side: 6,
+            pieces_per_side: 11,
             start_row: 3,
             hoplite: KindStats { attack: 1, armor: 0, max_health: 4 },
             breadth: 1,
@@ -222,7 +222,7 @@ mod tests {
                 p.points_to_win,
                 p.round_limit
             ),
-            (4, 6, 3, 1, 1, 5, 60)
+            (4, 11, 3, 1, 1, 5, 60)
         );
         assert_eq!(p.hoplite, KindStats { attack: 1, armor: 0, max_health: 4 });
         assert_eq!(r.board().tile_count(), 61);
@@ -322,7 +322,7 @@ mod tests {
     #[test]
     fn non_canonical_and_malformed_ids_are_rejected() {
         use RulesetError as E;
-        let default_long = "phalanx-custom:radius=4,pieces=6,row=3,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60";
+        let default_long = "phalanx-custom:radius=4,pieces=11,row=3,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60";
         assert_eq!(default_long.parse::<Ruleset>(), Err(E::NotCanonical));
         let leading_zero = "phalanx-custom:radius=05,pieces=7,row=4,attack=1,armor=0,health=4,breadth=1,depth=1,points=5,rounds=60";
         assert_eq!(leading_zero.parse::<Ruleset>(), Err(E::NotCanonical));
