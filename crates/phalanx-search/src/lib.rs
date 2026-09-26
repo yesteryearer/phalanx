@@ -15,6 +15,9 @@
     clippy::unreachable
 )]
 
+mod game;
 mod rng;
+pub mod toys;
 
+pub use game::{Game, Node, Player};
 pub use rng::SplitMix64;
