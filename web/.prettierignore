@@ -1,0 +1,8 @@
+dist
+pkg
+coverage
+package-lock.json
+# Verbatim copies of the prototype's CSS, held equal to it by tests/style-parity.test.ts.
+src/styles/tokens.css
+src/styles/board.css
+src/styles/base.css
