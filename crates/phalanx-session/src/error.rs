@@ -30,4 +30,8 @@ pub enum SessionError {
     UndoDisabled,
     /// There is no action to take back.
     NothingToUndo,
+    /// No position of the move tree has that number.
+    NoNode,
+    /// A game against the computer cannot branch until it is over.
+    LiveGame,
 }

@@ -41,13 +41,23 @@ impl Phalanx {
 
     /// See [`Authority::legal_actions`].
     #[wasm_bindgen(js_name = legalActions)]
-    pub fn legal_actions(&self) -> String {
-        self.0.legal_actions().json()
+    pub fn legal_actions(&self, node: Option<u32>) -> String {
+        self.0.legal_actions(node).json()
     }
 
     /// See [`Authority::preview`].
-    pub fn preview(&self, action: &str) -> String {
-        self.0.preview(action).json()
+    pub fn preview(&self, action: &str, node: Option<u32>) -> String {
+        self.0.preview(action, node).json()
+    }
+
+    /// See [`Authority::position`].
+    pub fn position(&self, node: u32) -> String {
+        self.0.position(node).json()
+    }
+
+    /// See [`Authority::explore`].
+    pub fn explore(&mut self, node: u32, action: &str, athens: &[u32], sparta: &[u32]) -> String {
+        self.0.explore(node, action, athens, sparta).json()
     }
 
     /// See [`Authority::submit_action`].
@@ -90,18 +100,22 @@ mod tests {
     #[test]
     fn each_export_answers_with_the_authoritys_json() {
         let (mut js, mut rust) = (Phalanx::new(), Authority::default());
-        assert_eq!(js.legal_actions(), rust.legal_actions().json(), "no game yet");
+        assert_eq!(js.legal_actions(None), rust.legal_actions(None).json(), "no game yet");
         assert_eq!(
             js.new_game(DATE.into(), Some(Q39.into())),
             rust.new_game(DATE.into(), Some(Q39.into())).json()
         );
-        assert_eq!(js.legal_actions(), rust.legal_actions().json());
-        assert_eq!(js.preview("g5-g6:NW"), rust.preview("g5-g6:NW").json());
+        assert_eq!(js.legal_actions(None), rust.legal_actions(None).json());
+        assert_eq!(js.preview("g5-g6:NW", None), rust.preview("g5-g6:NW", None).json());
         assert_eq!(js.submit_action("g5-g6:NW"), rust.submit_action("g5-g6:NW").json());
         assert_eq!(js.presentation_done(), rust.presentation_done().json());
         assert_eq!(js.submit_assignment("A", &[5, 9]), rust.submit_assignment("A", &[5, 9]).json());
         assert_eq!(js.submit_assignment("S", &[6, 4]), rust.submit_assignment("S", &[6, 4]).json());
         assert_eq!(js.export_record(), rust.export_record().json());
+        assert_eq!(js.position(1), rust.position(1).json());
+        assert_eq!(js.legal_actions(Some(0)), rust.legal_actions(Some(0)).json());
+        assert_eq!(js.preview("g5-h6:N", Some(0)), rust.preview("g5-h6:N", Some(0)).json());
+        assert_eq!(js.explore(0, "g5-h6:N", &[], &[]), rust.explore(0, "g5-h6:N", &[], &[]).json());
         assert_eq!(js.undo(), rust.undo().json());
         assert_eq!(js.new_game(DATE.into(), None), rust.new_game(DATE.into(), None).json());
         assert!(

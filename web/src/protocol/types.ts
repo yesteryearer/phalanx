@@ -72,6 +72,28 @@ export type Stage =
     }
   | { readonly kind: 'over'; readonly result: Result; readonly reason: Reason };
 
+/** A position of the move tree (spec 9.3): the turn that reached it, as the record writes it. */
+export interface TreeNode {
+  readonly parent: number | null;
+  readonly line: string | null;
+}
+
+/** Every position the game reached and every variation tried, with the game's own line through them. */
+export interface Tree {
+  readonly nodes: readonly TreeNode[];
+  /** The positions of the game as played, the start first. */
+  readonly main: readonly number[];
+}
+
+/** A position of the move tree as it stands. */
+export interface Position extends Board {
+  readonly turn: number;
+  readonly toAct: Side;
+  readonly points: readonly [number, number];
+  readonly last: { readonly from: string; readonly to: string } | null;
+  readonly over: { readonly result: Result; readonly reason: Reason } | null;
+}
+
 export interface View extends Board {
   readonly you: Side | 'both';
   readonly radius: number;
@@ -85,6 +107,7 @@ export interface View extends Board {
   readonly last: { readonly from: string; readonly to: string } | null;
   /** The game record's turn lines. */
   readonly moves: readonly string[];
+  readonly tree: Tree;
   readonly undoable: boolean;
 }
 
@@ -122,7 +145,9 @@ export type ErrorCode =
   | 'bad-assignment'
   | 'game-over'
   | 'undo-unavailable'
-  | 'nothing-to-undo';
+  | 'nothing-to-undo'
+  | 'no-node'
+  | 'live-game';
 
 /** A local test game: its date for the record, and a start position in PPN if not the standard one. */
 export interface GameConfig {
@@ -133,8 +158,17 @@ export interface GameConfig {
 /** What the interface can ask of the authority. */
 export type Call =
   | { readonly type: 'newGame'; readonly config: GameConfig }
-  | { readonly type: 'legalActions' }
-  | { readonly type: 'preview'; readonly action: string }
+  /** The legal actions in the game, or at a position of the move tree. */
+  | { readonly type: 'legalActions'; readonly node?: number }
+  | { readonly type: 'preview'; readonly action: string; readonly node?: number }
+  | { readonly type: 'position'; readonly node: number }
+  /** A variation from a position: the action, then Athens' picks and Sparta's. */
+  | {
+      readonly type: 'explore';
+      readonly node: number;
+      readonly action: string;
+      readonly pairs: readonly [readonly Pair[], readonly Pair[]];
+    }
   | { readonly type: 'submitAction'; readonly action: string }
   | { readonly type: 'submitAssignment'; readonly side: Side; readonly pairs: readonly Pair[] }
   | { readonly type: 'presentationDone' }
@@ -146,6 +180,9 @@ export interface Replies {
   readonly newGame: null;
   readonly legalActions: readonly LegalAction[];
   readonly preview: Preview;
+  readonly position: Position;
+  /** The number of the position the variation reached. */
+  readonly explore: number;
   readonly submitAction: null;
   readonly submitAssignment: null;
   readonly presentationDone: null;

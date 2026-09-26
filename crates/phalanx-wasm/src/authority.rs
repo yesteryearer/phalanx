@@ -3,7 +3,7 @@
 //! interface applies them: played, reveal, view, then gameOver.
 
 use phalanx_core::{Action, Assignment, Labels, Pick, RecordErrorKind, Ruleset, Side};
-use phalanx_session::{Config, ConfigError, Ids, Session, SessionError, Update, Viewer};
+use phalanx_session::{Config, ConfigError, Ids, Node, Session, SessionError, Update, Viewer};
 
 use crate::json::Json;
 use crate::protocol;
@@ -71,27 +71,65 @@ impl Authority {
         }
     }
 
-    /// The legal actions of the side to move.
-    pub fn legal_actions(&self) -> Out {
+    /// The legal actions of the side to move in the game, or at the position `node` of the move tree.
+    pub fn legal_actions(&self, node: Option<u32>) -> Out {
         self.read(|game| {
-            let actions = game.legal_actions().map_err(refusal)?;
-            Ok(protocol::legal_actions(game.rules(), game.ids(), actions))
+            let rules = game.rules();
+            match node {
+                None => {
+                    let actions = game.legal_actions().map_err(refusal)?;
+                    Ok(protocol::legal_actions(rules, game.ids(), actions))
+                }
+                Some(at) => {
+                    let (at, node) = node_at(game, at)?;
+                    let actions = game.node_actions(at).map_err(refusal)?;
+                    Ok(protocol::legal_actions(rules, &node.ids, actions))
+                }
+            }
         })
     }
 
-    /// What `action`, in notation, would lead to.
-    pub fn preview(&self, action: &str) -> Out {
+    /// What `action`, in notation, would lead to in the game, or from the position `node` of the move
+    /// tree.
+    pub fn preview(&self, action: &str, node: Option<u32>) -> Out {
         self.read(|game| {
             let action = parse(game, action)?;
-            let preview = game.preview(action).map_err(refusal)?;
+            let (state, ids, preview) = match node {
+                None => (*game.state(), game.ids(), game.preview(action).map_err(refusal)?),
+                Some(at) => {
+                    let (at, node) = node_at(game, at)?;
+                    (node.state, &node.ids, game.node_preview(at, action).map_err(refusal)?)
+                }
+            };
             let rules = game.rules();
             // The session has just accepted the action, so the core applies it too.
-            let board = rules
-                .apply_action(game.state(), action)
-                .map_err(|e| refusal(SessionError::Action(e)))?;
-            let ids = game.ids().after(action, rules.board());
-            Ok(protocol::preview(rules, &board, &ids, &preview))
+            let board =
+                rules.apply_action(&state, action).map_err(|e| refusal(SessionError::Action(e)))?;
+            Ok(protocol::preview(rules, &board, &ids.after(action, rules.board()), &preview))
         })
+    }
+
+    /// The position `node` of the move tree (spec 9.3).
+    pub fn position(&self, node: u32) -> Out {
+        self.read(|game| Ok(protocol::position(game.rules(), node_at(game, node)?.1)))
+    }
+
+    /// Plays `action`, in notation, and each side's picks from the position `node` of the move tree, as
+    /// a variation: the game itself is untouched. The reply is the number of the position reached.
+    pub fn explore(&mut self, node: u32, action: &str, athens: &[u32], sparta: &[u32]) -> Out {
+        let reached = self.game.as_mut().ok_or_else(no_game).and_then(|game| {
+            let action = parse(game, action)?;
+            let (at, node) = node_at(game, node)?;
+            // The picks name the pieces as they stand after the action, as its preview does.
+            let ids = node.ids.after(action, game.rules().board());
+            let picks = [assignment(&ids, athens)?, assignment(&ids, sparta)?];
+            let reached = game.explore(at, action, picks).map_err(refusal)?;
+            Ok((reached, vec![view(game)]))
+        });
+        match reached {
+            Ok((node, events)) => Out { reply: Ok(node.to_string()), events },
+            Err(refusal) => refused(refusal),
+        }
     }
 
     /// Plays `action`, in notation, for the side to move.
@@ -186,9 +224,22 @@ fn view(game: &Session) -> String {
     let mut j = Json::new();
     j.object(|o| {
         o.key("type").str("view");
-        o.key("view").raw(&protocol::view(game.rules(), &game.view(VIEWER), VIEWER));
+        let seen = game.view(VIEWER);
+        o.key("view").raw(&protocol::view(
+            game.rules(),
+            &seen,
+            VIEWER,
+            game.tree(),
+            game.main_line(),
+        ));
     });
     j.finish()
+}
+
+/// The position numbered `at` in the move tree.
+fn node_at(game: &Session, at: u32) -> Result<(usize, &Node), Refusal> {
+    let at = usize::try_from(at).map_err(|_| refusal(SessionError::NoNode))?;
+    game.tree().node(at).map(|node| (at, node)).ok_or_else(|| refusal(SessionError::NoNode))
 }
 
 /// An action in the game's notation.
@@ -272,6 +323,10 @@ fn refusal(e: SessionError) -> Refusal {
         SessionError::NothingToUndo => {
             ("nothing-to-undo", "there is no action to take back".into())
         }
+        SessionError::NoNode => ("no-node", "no position of the move tree has that number".into()),
+        SessionError::LiveGame => {
+            ("live-game", "a game against the computer can branch only once it is over".into())
+        }
     };
     refuse(code, message)
 }
@@ -317,6 +372,12 @@ mod tests {
                 "moves cannot be taken back in this game",
             ),
             (SessionError::NothingToUndo, "nothing-to-undo", "there is no action to take back"),
+            (SessionError::NoNode, "no-node", "no position of the move tree has that number"),
+            (
+                SessionError::LiveGame,
+                "live-game",
+                "a game against the computer can branch only once it is over",
+            ),
         ];
         for (e, code, message) in cases {
             assert_eq!(refusal(e), refuse(code, message.into()), "{e:?}");

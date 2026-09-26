@@ -15,9 +15,11 @@
 mod error;
 mod ids;
 mod session;
+mod tree;
 mod view;
 
 pub use error::{ConfigError, SessionError};
 pub use ids::Ids;
 pub use session::{Config, Next, Played, Session, Stage, Update};
+pub use tree::{Node, Tree, TreeError};
 pub use view::{Seen, View, Viewer};

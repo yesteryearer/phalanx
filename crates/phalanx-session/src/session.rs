@@ -7,6 +7,7 @@ use phalanx_core::{
 
 use crate::error::{ConfigError, SessionError};
 use crate::ids::Ids;
+use crate::tree::{Tree, TreeError};
 
 /// How a game is set up.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,6 +85,10 @@ pub struct Session {
     pub(crate) ids: Ids,
     /// The position before the last action, for the preview of its combat.
     pub(crate) before: State,
+    /// Every position reached, and every variation tried.
+    pub(crate) tree: Tree,
+    /// The tree's positions of the game as played, the start first.
+    pub(crate) main: Vec<usize>,
 }
 
 impl Session {
@@ -100,7 +105,15 @@ impl Session {
             Record::new(config.rules, config.labels, position).map_err(ConfigError::Record)?;
         let start = *record.state();
         let stage = Stage::Move(start.to_act());
-        Ok(Session { record, stage, undo: config.undo, ids: Ids::start(&start), before: start })
+        Ok(Session {
+            record,
+            stage,
+            undo: config.undo,
+            ids: Ids::start(&start),
+            before: start,
+            tree: Tree::new(start),
+            main: vec![0],
+        })
     }
 
     /// Where the game stands.
@@ -163,8 +176,9 @@ impl Session {
         let revealed = self.record.push(action, [Assignment::new(); 2]).map_err(refused)?;
         self.before = before;
         self.ids.played(action, self.record.rules().board());
-        if let Some(report) = &revealed {
+        if let Some(report) = revealed {
             self.ids.removed(report.removed());
+            self.adopt(report);
         }
         let over = if revealed.is_some() {
             self.after_combat()
@@ -213,6 +227,7 @@ impl Session {
         let picks = commits.map(Option::unwrap_or_default);
         let revealed = self.record.assign(picks).map_err(refused)?;
         self.ids.removed(revealed.removed());
+        self.adopt(revealed);
         let over = self.after_combat();
         Ok(Update { revealed: Some(revealed), over, ..update })
     }
@@ -266,6 +281,8 @@ impl Session {
             ids.removed(report.as_ref().map_or(&[], |r| r.removed()));
         }
         let side = record.state().to_act();
+        // The turn taken back stays in the tree, as a variation.
+        self.main.truncate(record.turns().len() + 1);
         (self.record, self.ids, self.before) = (record, ids, before);
         self.stage = Stage::Move(side);
         Ok(Update { windows: Some(Side::BOTH.map(|s| s == side)), ..Update::default() })
@@ -274,6 +291,65 @@ impl Session {
     /// The game record so far (spec 5.6).
     pub fn record(&self) -> String {
         self.record.to_string()
+    }
+
+    /// Every position reached, and every variation tried (spec 9.3).
+    pub const fn tree(&self) -> &Tree {
+        &self.tree
+    }
+
+    /// The positions of the game as played, the start first.
+    pub fn main_line(&self) -> &[usize] {
+        &self.main
+    }
+
+    /// Plays `action` and then `picks` from the position numbered `at`, as a variation: the game itself
+    /// is untouched.
+    ///
+    /// # Errors
+    /// `LiveGame` in a game against the computer that is not over, `NoNode` for a number no position has,
+    /// and the core's reason for an illegal action or ill-fitting picks.
+    pub fn explore(
+        &mut self,
+        at: usize,
+        action: Action,
+        picks: [Assignment; 2],
+    ) -> Result<usize, SessionError> {
+        if !self.undo && !matches!(self.stage, Stage::Over(_)) {
+            return Err(SessionError::LiveGame);
+        }
+        self.tree.play(self.record.rules(), at, action, picks).map_err(|e| match e {
+            TreeError::NoNode => SessionError::NoNode,
+            TreeError::Action(e) => SessionError::Action(e),
+            TreeError::Assignment(e) => SessionError::Assignment(e),
+        })
+    }
+
+    /// The legal actions from the position numbered `at`.
+    ///
+    /// # Errors
+    /// `NoNode` for a number no position has.
+    pub fn node_actions(&self, at: usize) -> Result<LegalActions<'_>, SessionError> {
+        let node = self.tree.node(at).ok_or(SessionError::NoNode)?;
+        Ok(self.record.rules().legal_actions(&node.state))
+    }
+
+    /// What `action` would lead to from the position numbered `at`.
+    ///
+    /// # Errors
+    /// `NoNode` for a number no position has, and the core's reason for an illegal action.
+    pub fn node_preview(&self, at: usize, action: Action) -> Result<Preview, SessionError> {
+        let node = self.tree.node(at).ok_or(SessionError::NoNode)?;
+        self.record.rules().preview(&node.state, action).map_err(SessionError::Action)
+    }
+
+    /// Adds the turn just resolved to the main line, as the record holds it.
+    fn adopt(&mut self, report: CombatReport) {
+        let (Some(&turn), Some(&tip)) = (self.record.turns().last(), self.main.last()) else {
+            return;
+        };
+        let node = self.tree.follow(tip, turn, report, *self.record.state(), self.ids.clone());
+        self.main.push(node);
     }
 
     /// The stage after a combat has resolved: over if the rules ended the game, otherwise showing it.

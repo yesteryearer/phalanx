@@ -253,6 +253,22 @@ export default [
       "moves": [
         "23. g5-g6:NW [A: g6>f6] [S: e5>e4]"
       ],
+      "tree": {
+        "nodes": [
+          {
+            "parent": null,
+            "line": null
+          },
+          {
+            "parent": 0,
+            "line": "23. g5-g6:NW [A: g6>f6] [S: e5>e4]"
+          }
+        ],
+        "main": [
+          0,
+          1
+        ]
+      },
       "undoable": true
     }
   }

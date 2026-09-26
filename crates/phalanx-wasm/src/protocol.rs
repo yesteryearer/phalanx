@@ -1,10 +1,12 @@
 //! The messages the authority sends (design-m2-m3 section 3.2), as JSON. Pieces are named by their
 //! identifiers and tiles by their names; the interface computes no rule from them.
 
+use core::fmt::Write;
+
 use phalanx_core::{
-    Action, CombatReport, Group, Outcome, Preview, Ruleset, Side, State, Strike, Tile,
+    Action, CombatReport, Group, Outcome, Phase, Preview, Ruleset, Side, State, Strike, Tile,
 };
-use phalanx_session::{Ids, Seen, View, Viewer};
+use phalanx_session::{Ids, Node, Seen, Tree, View, Viewer};
 
 use crate::json::Json;
 
@@ -42,8 +44,41 @@ fn name(rules: &Ruleset, tile: Tile) -> String {
     rules.board().name(tile).to_string()
 }
 
-/// The view a viewer receives after every change.
-pub(crate) fn view(rules: &Ruleset, v: &View, viewer: Viewer) -> String {
+/// A count or a node's number, as JSON writes it.
+fn number(n: usize) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
+}
+
+/// Writes a move as its origin and destination tiles. The last move is outlined by its tiles (spec
+/// 9.6), which stay meaningful if its piece fell.
+fn moved<'j>(j: &'j mut Json, rules: &Ruleset, action: Action) -> &'j mut Json {
+    j.object(|l| {
+        l.key("from").str(&name(rules, action.piece()));
+        l.key("to").str(&name(rules, destination(rules, action)));
+    })
+}
+
+/// A node's turn as the record writes it (spec 5.6): its number, the action, then each side's picks.
+fn line(rules: &Ruleset, tree: &Tree, node: &Node) -> Option<String> {
+    let (turn, _) = node.turn?;
+    let number = tree.node(node.parent?)?.state.turn();
+    let mut text = format!("{number}. {}", rules.show(&turn.action));
+    for (side, picks) in Side::BOTH.into_iter().zip(turn.picks) {
+        if !picks.picks().is_empty() {
+            let _ = write!(text, " [{}]", rules.show(&(side, picks)));
+        }
+    }
+    Some(text)
+}
+
+/// The view a viewer receives after every change, with the move tree and the game's line through it.
+pub(crate) fn view(
+    rules: &Ruleset,
+    v: &View,
+    viewer: Viewer,
+    tree: &Tree,
+    main: &[usize],
+) -> String {
     let p = rules.params();
     let s = &v.state;
     let mut j = Json::new();
@@ -65,13 +100,9 @@ pub(crate) fn view(rules: &Ruleset, v: &View, viewer: Viewer) -> String {
         board(o, rules, s, &v.ids);
         o.key("stage");
         stage(o, rules, v);
-        // The last move is outlined by its tiles (spec 9.6), which stay meaningful if its piece fell.
         o.key("last");
         match v.last {
-            Some((_, action)) => o.object(|l| {
-                l.key("from").str(&name(rules, action.piece()));
-                l.key("to").str(&name(rules, destination(rules, action)));
-            }),
+            Some((_, action)) => moved(o, rules, action),
             None => o.null(),
         };
         o.key("moves").array(|a| {
@@ -79,7 +110,61 @@ pub(crate) fn view(rules: &Ruleset, v: &View, viewer: Viewer) -> String {
                 a.str(line);
             }
         });
+        o.key("tree").object(|t| {
+            t.key("nodes").array(|a| {
+                for node in tree.nodes() {
+                    a.object(|n| {
+                        n.key("parent");
+                        match node.parent {
+                            Some(parent) => n.int(number(parent)),
+                            None => n.null(),
+                        };
+                        n.key("line");
+                        match line(rules, tree, node) {
+                            Some(text) => n.str(&text),
+                            None => n.null(),
+                        };
+                    });
+                }
+            });
+            t.key("main").array(|a| {
+                for &at in main {
+                    a.int(number(at));
+                }
+            });
+        });
         o.key("undoable").bool(v.undoable);
+    });
+    j.finish()
+}
+
+/// A position of the move tree: its board, whose turn it is, the score, the move that led there, and how
+/// the game ended there, if it did.
+pub(crate) fn position(rules: &Ruleset, node: &Node) -> String {
+    let s = &node.state;
+    let mut j = Json::new();
+    j.object(|o| {
+        o.key("turn").int(s.turn().into());
+        o.key("toAct").str(letter(s.to_act()));
+        o.key("points").array(|a| {
+            for side in Side::BOTH {
+                a.int(s.points(side).into());
+            }
+        });
+        board(o, rules, s, &node.ids);
+        o.key("last");
+        match node.turn {
+            Some((turn, _)) => moved(o, rules, turn.action),
+            None => o.null(),
+        };
+        o.key("over");
+        match s.phase() {
+            Phase::Over(outcome) => o.object(|e| {
+                e.key("result").str(result(outcome));
+                e.key("reason").str(outcome.reason.code());
+            }),
+            _ => o.null(),
+        };
     });
     j.finish()
 }
@@ -347,11 +432,15 @@ mod tests {
             concat!(
                 r#"{{"you":"both","radius":4,"roundLimit":60,"pointsToWin":5,"turn":1,"toAct":"A","points":[0,0],"#,
                 r#""pieces":[{}],"walls":[[0,1],[1,2],[2,3],[3,4],[4,5],[7,6],[8,7],[9,8],[10,9],[11,10]],"#,
-                r#""stage":{{"kind":"move","side":"A"}},"last":null,"moves":[],"undoable":false}}"#
+                r#""stage":{{"kind":"move","side":"A"}},"last":null,"moves":[],"#,
+                r#""tree":{{"nodes":[{{"parent":null,"line":null}}],"main":[0]}},"undoable":false}}"#
             ),
             pieces.join(",")
         );
-        assert_eq!(view(s.rules(), &s.view(Viewer::Both), Viewer::Both), expected);
+        assert_eq!(
+            view(s.rules(), &s.view(Viewer::Both), Viewer::Both, s.tree(), s.main_line()),
+            expected
+        );
     }
 
     #[test]
@@ -372,7 +461,7 @@ mod tests {
         s.presentation_done().unwrap();
         let (side, picks) = rules.parse::<(Side, phalanx_core::Assignment)>("A: g6>f6").unwrap();
         s.submit_assignment(side, picks).unwrap();
-        let seen = |viewer| view(&rules, &s.view(viewer), viewer);
+        let seen = |viewer| view(&rules, &s.view(viewer), viewer, s.tree(), s.main_line());
         let sparta = seen(Viewer::Side(Side::Sparta));
         assert!(sparta.starts_with(r#"{"you":"S","#), "{sparta}");
         assert!(sparta.contains(concat!(

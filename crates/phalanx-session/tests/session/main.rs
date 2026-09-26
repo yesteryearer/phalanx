@@ -7,6 +7,7 @@ mod laws;
 mod over;
 mod secrecy;
 mod start;
+mod tree;
 mod undo;
 mod view;
 

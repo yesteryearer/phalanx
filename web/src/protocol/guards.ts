@@ -14,6 +14,11 @@ const isPieceId = (x: unknown): boolean =>
 
 const isPair = (x: unknown): boolean => Array.isArray(x) && x.length === 2 && x.every(isPieceId);
 
+const isPairs = (x: unknown): boolean => Array.isArray(x) && x.every(isPair);
+
+/** A position of the move tree, as the module numbers it: a whole number that fits in 32 bits. */
+const isNode = isPieceId;
+
 /** The id a reply to `message` carries: its own when it has a usable one, otherwise -1. */
 export const replyId = (message: unknown): number =>
   isRecord(message) && isId(message.id) ? (message.id as number) : -1;
@@ -31,15 +36,25 @@ export function isRequest(message: unknown): message is Request {
       );
     }
     case 'preview':
+      return (
+        typeof message.action === 'string' && (message.node === undefined || isNode(message.node))
+      );
     case 'submitAction':
       return typeof message.action === 'string';
-    case 'submitAssignment':
-      return (
-        (message.side === 'A' || message.side === 'S') &&
-        Array.isArray(message.pairs) &&
-        message.pairs.every(isPair)
-      );
     case 'legalActions':
+      return message.node === undefined || isNode(message.node);
+    case 'position':
+      return isNode(message.node);
+    case 'explore':
+      return (
+        isNode(message.node) &&
+        typeof message.action === 'string' &&
+        Array.isArray(message.pairs) &&
+        message.pairs.length === 2 &&
+        message.pairs.every(isPairs)
+      );
+    case 'submitAssignment':
+      return (message.side === 'A' || message.side === 'S') && isPairs(message.pairs);
     case 'presentationDone':
     case 'undo':
     case 'exportRecord':

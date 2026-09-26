@@ -97,6 +97,28 @@ describe('the real authority, through the worker host (X4)', () => {
     );
   });
 
+  it('looks back at any position of the game, and branches from one', async () => {
+    const send = authority();
+    send({ type: 'newGame', config: { date: DATE, position: Q39 } });
+    send({ type: 'submitAction', action: 'g5-g6:NW' });
+    send({ type: 'presentationDone' });
+    send({ type: 'submitAssignment', side: 'A', pairs: [[5, 9]] });
+    send({ type: 'submitAssignment', side: 'S', pairs: [[6, 4]] });
+    const start = send({ type: 'position', node: 0 }).value;
+    await expect(fixture('Position', start)).toMatchFileSnapshot(file('q39.position'));
+    // g6 strikes g7 and e5 strikes d4 instead: a second branch from the start, after the game's own.
+    const explored = send({
+      type: 'explore',
+      node: 0,
+      action: 'g5-g6:NW',
+      pairs: [[[5, 10]], [[6, 3]]],
+    });
+    expect(explored.value).toBe(2);
+    await expect(fixture('View', viewIn(explored.events))).toMatchFileSnapshot(
+      file('q39.explored'),
+    );
+  });
+
   it('ends a game with its result after the final view', async () => {
     const send = authority();
     send({ type: 'newGame', config: { date: DATE, position: 'A M 7 0-0 AHe6N4 SHe5S2' } });

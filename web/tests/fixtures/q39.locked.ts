@@ -330,5 +330,16 @@ export default {
   "moves": [
     "23. g5-g6:NW"
   ],
+  "tree": {
+    "nodes": [
+      {
+        "parent": null,
+        "line": null
+      }
+    ],
+    "main": [
+      0
+    ]
+  },
   "undoable": true
 } as const satisfies View;

@@ -402,6 +402,22 @@ export default [
       "moves": [
         "1. c2-c3:N"
       ],
+      "tree": {
+        "nodes": [
+          {
+            "parent": null,
+            "line": null
+          },
+          {
+            "parent": 0,
+            "line": "1. c2-c3:N"
+          }
+        ],
+        "main": [
+          0,
+          1
+        ]
+      },
       "undoable": true
     }
   }

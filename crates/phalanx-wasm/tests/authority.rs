@@ -56,6 +56,13 @@ fn view(turn: u16, to_act: &str, points: &str, board: &str, rest: &str) -> Strin
     )
 }
 
+/// The move tree as views carry it: each node's parent and turn line, then the game's line through it.
+fn tree(lines: &[&str], main: &str) -> String {
+    let mut nodes = vec![r#"{"parent":null,"line":null}"#.to_string()];
+    nodes.extend(lines.iter().map(|line| format!(r#"{{"parent":0,"line":"{line}"}}"#)));
+    format!(r#""tree":{{"nodes":[{}],"main":{main}}}"#, nodes.join(","))
+}
+
 /// The start: Athens on a2 to f2 facing N, Sparta on d8 to i8 facing S, each side one wall.
 fn start() -> String {
     let athens = ["a2", "b2", "c2", "d2", "e2", "f2"].map(|t| ("A", t, 0));
@@ -99,8 +106,10 @@ fn q39_played() -> String {
 fn every_request_needs_a_game() {
     let mut a = Authority::default();
     let none = refused("no-game", "no game has started");
-    assert_eq!(a.legal_actions(), none);
-    assert_eq!(a.preview("c2-c3:N"), none);
+    assert_eq!(a.legal_actions(None), none);
+    assert_eq!(a.preview("c2-c3:N", None), none);
+    assert_eq!(a.position(0), none);
+    assert_eq!(a.explore(0, "c2-c3:N", &[], &[]), none);
     assert_eq!(a.submit_action("c2-c3:N"), none);
     assert_eq!(a.submit_assignment("A", &[5, 9]), none);
     assert_eq!(a.presentation_done(), none);
@@ -111,13 +120,11 @@ fn every_request_needs_a_game() {
 #[test]
 fn a_new_game_sends_its_view_and_opens_its_record() {
     let mut a = Authority::default();
-    let first = view(
-        1,
-        "A",
-        "[0,0]",
-        &start(),
-        r#""stage":{"kind":"move","side":"A"},"last":null,"moves":[],"undoable":false"#,
+    let rest = format!(
+        r#""stage":{{"kind":"move","side":"A"}},"last":null,"moves":[],{},"undoable":false"#,
+        tree(&[], "[0]")
     );
+    let first = view(1, "A", "[0,0]", &start(), &rest);
     assert_eq!(a.new_game(DATE.into(), None), ok("null", vec![first]));
     let record = concat!(
         r#""[Game \"Phalanx\"]\n[Ruleset \"phalanx-v1\"]\n[Date \"2026-09-26\"]\n"#,
@@ -156,7 +163,10 @@ fn a_quiet_action_is_played_revealed_and_viewed() {
     // c2 has left the wall: b2 and d2 no longer stand side by side.
     let board =
         fields(&[athens, sparta].concat(), "[[0,1],[3,4],[4,5],[7,6],[8,7],[9,8],[10,9],[11,10]]");
-    let moved = r#""last":{"from":"c2","to":"c3"},"moves":["1. c2-c3:N"],"undoable":true"#;
+    let moved = format!(
+        r#""last":{{"from":"c2","to":"c3"}},"moves":["1. c2-c3:N"],{},"undoable":true"#,
+        tree(&["1. c2-c3:N"], "[0,1]")
+    );
     assert_eq!(
         a.submit_action("c2-c3:N"),
         ok(
@@ -191,7 +201,7 @@ fn a_quiet_action_is_played_revealed_and_viewed() {
             )]
         )
     );
-    let actions = a.legal_actions().reply.unwrap();
+    let actions = a.legal_actions(None).reply.unwrap();
     assert_eq!(actions.matches(r#"{"n":"#).count(), 78, "Sparta's start mirrors Athens'");
 }
 
@@ -219,7 +229,12 @@ fn a_preview_shows_the_board_after_the_action_and_its_combat() {
         r#"{{{},"strikes":[{strikes}],"options":[{options}],"ranges":[{ranges}]}}"#,
         q39_played()
     );
-    assert_eq!(a.preview("g5-g6:NW"), ok(&preview, Vec::new()));
+    assert_eq!(a.preview("g5-g6:NW", None), ok(&preview, Vec::new()));
+    assert_eq!(
+        a.preview("g5-g6:NW", Some(0)),
+        ok(&preview, Vec::new()),
+        "the game is at its start"
+    );
 }
 
 #[test]
@@ -282,7 +297,8 @@ fn a_combat_waits_for_the_picks_then_reveals_them_together() {
                     "[1,2]",
                     &after,
                     &format!(
-                        r#""stage":{{"kind":"presenting"}},"last":{{"from":"g5","to":"g6"}},"moves":["{line}"],"undoable":true"#
+                        r#""stage":{{"kind":"presenting"}},"last":{{"from":"g5","to":"g6"}},"moves":["{line}"],{},"undoable":true"#,
+                        tree(&[line], "[0,1]")
                     )
                 ),
             ]
@@ -334,13 +350,16 @@ fn picks_are_refused_with_their_reason() {
 fn actions_are_refused_with_their_reason() {
     let mut a = game(None);
     assert_eq!(a.submit_action("zzz"), refused("bad-notation", r#""zzz" is not an action"#));
-    assert_eq!(a.preview("c2-c4:N"), refused("bad-notation", r#""c2-c4:N" is not an action"#));
+    assert_eq!(
+        a.preview("c2-c4:N", None),
+        refused("bad-notation", r#""c2-c4:N" is not an action"#)
+    );
     let illegal = refused("illegal-action", "the action is not legal");
     assert_eq!(a.submit_action("c2-c3:S"), illegal);
-    assert_eq!(a.preview("d8:SW"), illegal, "Sparta's piece in Athens' window");
+    assert_eq!(a.preview("d8:SW", None), illegal, "Sparta's piece in Athens' window");
     assert_eq!(a.presentation_done(), refused("wrong-stage", WRONG_STAGE));
     a.submit_action("c2-c3:N");
-    for out in [a.legal_actions(), a.preview("g8-g7:S"), a.submit_action("g8-g7:S")] {
+    for out in [a.legal_actions(None), a.preview("g8-g7:S", None), a.submit_action("g8-g7:S")] {
         assert_eq!(
             out,
             refused("wrong-stage", WRONG_STAGE),
@@ -373,7 +392,8 @@ fn the_game_over_event_follows_the_final_view() {
                     "[0,0]",
                     &after,
                     &format!(
-                        r#"{over},"last":{{"from":"e6","to":"e6"}},"moves":["7. e6:S"],"undoable":true"#
+                        r#"{over},"last":{{"from":"e6","to":"e6"}},"moves":["7. e6:S"],{},"undoable":true"#,
+                        tree(&["7. e6:S"], "[0,1]")
                     )
                 ),
                 r#"{"type":"gameOver","result":"A","reason":"annihilation"}"#.into(),
@@ -381,17 +401,19 @@ fn the_game_over_event_follows_the_final_view() {
         )
     );
     let ended = refused("game-over", "the game is over");
-    assert_eq!(a.legal_actions(), ended);
-    assert_eq!(a.preview("e6:N"), ended);
+    assert_eq!(a.legal_actions(None), ended);
+    assert_eq!(a.preview("e6:N", None), ended);
     assert_eq!(a.submit_action("e6:N"), ended);
     assert_eq!(a.submit_assignment("A", &[]), ended);
     assert_eq!(a.presentation_done(), ended);
-    // A local game can still take the last action back.
+    // A local game can still take the last action back; the move stays in the tree.
     let out = a.undo();
     assert_eq!(kinds(&out), ["view"]);
-    assert!(out.events[0].ends_with(
-        r#""stage":{"kind":"move","side":"A"},"last":null,"moves":[],"undoable":false}}"#
-    ));
+    let rest = format!(
+        r#""stage":{{"kind":"move","side":"A"}},"last":null,"moves":[],{},"undoable":false}}}}"#,
+        tree(&["7. e6:S"], "[0]")
+    );
+    assert!(out.events[0].ends_with(&rest), "{}", out.events[0]);
 }
 
 #[test]
@@ -442,14 +464,117 @@ fn undo_takes_back_the_last_action() {
     assert_eq!(a.undo(), refused("nothing-to-undo", "there is no action to take back"));
     a.submit_action("c2-c3:N");
     a.presentation_done();
-    let first = view(
-        1,
-        "A",
-        "[0,0]",
-        &start(),
-        r#""stage":{"kind":"move","side":"A"},"last":null,"moves":[],"undoable":false"#,
+    // The move taken back stays in the tree, off the game's line.
+    let rest = format!(
+        r#""stage":{{"kind":"move","side":"A"}},"last":null,"moves":[],{},"undoable":false"#,
+        tree(&["1. c2-c3:N"], "[0]")
     );
-    assert_eq!(a.undo(), ok("null", vec![first]));
+    assert_eq!(a.undo(), ok("null", vec![view(1, "A", "[0,0]", &start(), &rest)]));
+}
+
+/// The worked example's board before its turn 23: c4, d4 and e4 in one wall, c6 and d6 in another.
+fn q39_start() -> String {
+    let athens = [
+        piece(0, "A", "b3", 0, 4),
+        piece(1, "A", "f3", 0, 4),
+        piece(2, "A", "c4", 0, 4),
+        piece(3, "A", "d4", 0, 3),
+        piece(4, "A", "e4", 0, 4),
+        piece(5, "A", "g5", 0, 4),
+    ];
+    let sparta = [
+        piece(6, "S", "e5", 3, 2),
+        piece(7, "S", "c6", 3, 4),
+        piece(8, "S", "d6", 3, 4),
+        piece(9, "S", "f6", 3, 4),
+        piece(10, "S", "g7", 3, 4),
+        piece(11, "S", "e8", 3, 3),
+    ];
+    fields(&[athens, sparta].concat(), "[[2,3],[3,4],[8,7]]")
+}
+
+#[test]
+fn every_position_of_the_game_can_be_looked_at() {
+    let mut a = game(Some(Q39));
+    a.submit_action("g5-g6:NW");
+    a.presentation_done();
+    a.submit_assignment("A", &[5, 9]);
+    a.submit_assignment("S", &[6, 4]);
+    let start = format!(
+        r#"{{"turn":23,"toAct":"A","points":[1,2],{},"last":null,"over":null}}"#,
+        q39_start()
+    );
+    assert_eq!(a.position(0), ok(&start, Vec::new()));
+    let sparta = [
+        piece(7, "S", "c6", 3, 4),
+        piece(8, "S", "d6", 3, 4),
+        piece(9, "S", "f6", 3, 3),
+        piece(10, "S", "g7", 3, 4),
+        piece(11, "S", "e8", 3, 3),
+    ];
+    let after = fields(&[&q39_athens()[..], &sparta].concat(), "[[2,3],[3,4],[8,7]]");
+    let reached = format!(
+        r#"{{"turn":24,"toAct":"S","points":[1,2],{after},"last":{{"from":"g5","to":"g6"}},"over":null}}"#
+    );
+    assert_eq!(a.position(1), ok(&reached, Vec::new()));
+    // The positions before stay open while the game goes on.
+    let at_start = a.legal_actions(Some(0)).reply.unwrap();
+    assert_eq!(at_start.matches(r#"{"n":"#).count(), 98);
+    assert!(at_start.contains(r#"{"n":"g5-g6:NW","piece":5,"to":"g6","facing":5}"#));
+    let missing = refused("no-node", "no position of the move tree has that number");
+    assert_eq!(a.position(2), missing);
+    assert_eq!(a.legal_actions(Some(2)), missing);
+    assert_eq!(a.preview("g5-g6:NW", Some(2)), missing);
+    // A finished position says how the game ended there.
+    let mut a = game(Some("A M 7 0-0 AHe6N4 SHe5S2"));
+    a.submit_action("e6:S");
+    let over = a.position(1).reply.unwrap();
+    assert!(
+        over.ends_with(
+            r#""last":{"from":"e6","to":"e6"},"over":{"result":"A","reason":"annihilation"}}"#
+        ),
+        "{over}"
+    );
+}
+
+#[test]
+fn a_variation_branches_from_any_position_and_says_where_it_went() {
+    let mut a = game(Some(Q39));
+    // g6 strikes g7 instead, and e5 strikes d4: identifiers as the pieces stand after the action.
+    let out = a.explore(0, "g5-g6:NW", &[5, 10], &[6, 3]);
+    assert_eq!(out.reply, Ok("1".into()));
+    assert_eq!(kinds(&out), ["view"]);
+    let branch = tree(&["23. g5-g6:NW [A: g6>g7] [S: e5>d4]"], "[0]");
+    assert!(
+        out.events[0].contains(&format!(r#""moves":[],{branch},"undoable":false"#)),
+        "{}",
+        out.events[0]
+    );
+    assert_eq!(
+        a.explore(0, "g5-g6:NW", &[5, 10], &[6, 3]).reply,
+        Ok("1".into()),
+        "the same turn follows it"
+    );
+    let next = a.legal_actions(Some(1)).reply.unwrap();
+    // e5 falls here too, to the strikes of d4 and e4 whatever the picks: Sparta's first is c6.
+    assert!(next.starts_with(r#"[{"n":"c6:N","piece":7,"to":"c6","facing":0},"#), "{next}");
+    assert_eq!(
+        a.explore(9, "g5-g6:NW", &[], &[]),
+        refused("no-node", "no position of the move tree has that number")
+    );
+    assert_eq!(a.explore(0, "zzz", &[], &[]), refused("bad-notation", r#""zzz" is not an action"#));
+    assert_eq!(
+        a.explore(0, "g5-g6:NW", &[5, 99], &[]),
+        refused("bad-assignment", "no piece has the identifier 99")
+    );
+    assert_eq!(
+        a.explore(0, "g5-g6:NW", &[], &[]),
+        refused("bad-assignment", "the picks do not fit the combat")
+    );
+    assert_eq!(
+        a.explore(0, "b3-c4:N", &[], &[]),
+        refused("illegal-action", "the action is not legal")
+    );
 }
 
 #[test]

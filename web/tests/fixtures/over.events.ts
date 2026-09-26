@@ -90,6 +90,22 @@ export default [
       "moves": [
         "7. e6:S"
       ],
+      "tree": {
+        "nodes": [
+          {
+            "parent": null,
+            "line": null
+          },
+          {
+            "parent": 0,
+            "line": "7. e6:S"
+          }
+        ],
+        "main": [
+          0,
+          1
+        ]
+      },
       "undoable": true
     }
   },

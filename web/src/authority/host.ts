@@ -2,13 +2,21 @@
 // matching export of the module, and followed by the events it caused, in order.
 
 import { isRequest, replyId } from '../protocol/guards';
-import type { AuthorityError, AuthorityEvent, FromAuthority, Request } from '../protocol/types';
+import type {
+  AuthorityError,
+  AuthorityEvent,
+  FromAuthority,
+  Pair,
+  Request,
+} from '../protocol/types';
 
 /** The module's exports, as wasm-bindgen generates them from crates/phalanx-wasm into web/pkg. */
 export interface Exports {
   newGame(date: string, position?: string | null): string;
-  legalActions(): string;
-  preview(action: string): string;
+  legalActions(node?: number | null): string;
+  preview(action: string, node?: number | null): string;
+  position(node: number): string;
+  explore(node: number, action: string, athens: Uint32Array, sparta: Uint32Array): string;
   submitAction(action: string): string;
   submitAssignment(side: string, pairs: Uint32Array): string;
   presentationDone(): string;
@@ -36,9 +44,16 @@ function call(authority: Exports, request: Request): string {
     case 'newGame':
       return authority.newGame(request.config.date, request.config.position ?? null);
     case 'legalActions':
-      return authority.legalActions();
+      return authority.legalActions(request.node ?? null);
     case 'preview':
-      return authority.preview(request.action);
+      return authority.preview(request.action, request.node ?? null);
+    case 'position':
+      return authority.position(request.node);
+    case 'explore': {
+      const [athens, sparta] = request.pairs;
+      const flat = (pairs: readonly Pair[]) => Uint32Array.from(pairs.flat());
+      return authority.explore(request.node, request.action, flat(athens), flat(sparta));
+    }
     case 'submitAction':
       return authority.submitAction(request.action);
     case 'submitAssignment':

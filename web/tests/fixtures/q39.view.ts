@@ -119,5 +119,16 @@ export default {
   },
   "last": null,
   "moves": [],
+  "tree": {
+    "nodes": [
+      {
+        "parent": null,
+        "line": null
+      }
+    ],
+    "main": [
+      0
+    ]
+  },
   "undoable": false
 } as const satisfies View;
