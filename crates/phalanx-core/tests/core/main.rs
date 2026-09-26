@@ -2,6 +2,7 @@
 //! and invariants, and the games the browser's tests play.
 
 mod demo;
+mod digest;
 mod games;
 mod invariants;
 mod laws;
