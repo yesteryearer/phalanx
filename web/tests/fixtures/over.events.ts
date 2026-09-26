@@ -15,17 +15,22 @@ export default [
           "side": "A",
           "tile": "e6",
           "facing": 3,
-          "health": 4
+          "health": 4,
+          "breadth": 0,
+          "attack": 0
         },
         {
           "id": 1,
           "side": "S",
           "tile": "e5",
           "facing": 3,
-          "health": 2
+          "health": 2,
+          "breadth": 0,
+          "attack": 2
         }
       ],
-      "walls": []
+      "walls": [],
+      "supports": []
     }
   },
   {
@@ -35,6 +40,12 @@ export default [
         "attacker": 0,
         "defender": 1,
         "group": "rear",
+        "attack": 2
+      }
+    ],
+    "hits": [
+      {
+        "defender": 1,
         "damage": 2
       }
     ],
@@ -49,10 +60,13 @@ export default [
           "side": "A",
           "tile": "e6",
           "facing": 3,
-          "health": 4
+          "health": 4,
+          "breadth": 0,
+          "attack": 0
         }
       ],
-      "walls": []
+      "walls": [],
+      "supports": []
     }
   },
   {
@@ -74,10 +88,13 @@ export default [
           "side": "A",
           "tile": "e6",
           "facing": 3,
-          "health": 4
+          "health": 4,
+          "breadth": 0,
+          "attack": 0
         }
       ],
       "walls": [],
+      "supports": [],
       "stage": {
         "kind": "over",
         "result": "A",

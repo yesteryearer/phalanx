@@ -189,6 +189,18 @@ pub struct LegalActions<'a> {
     state: &'a State,
     piece: usize,
     candidate: usize,
+    /// The step slot whose destination the current piece found empty, so that the direction's other
+    /// facings need no second look. The table lists a direction's facings together; 0 is no slot.
+    open: u8,
+    /// Every occupied tile, one bit each by tile index, so that a destination costs one lookup.
+    occupied: [u64; 4],
+}
+
+impl LegalActions<'_> {
+    fn is_empty(&self, t: Tile) -> bool {
+        let i = t.index();
+        self.occupied.get(usize::from(i / 64)).is_some_and(|word| word & (1 << (i % 64)) == 0)
+    }
 }
 
 impl Iterator for LegalActions<'_> {
@@ -210,15 +222,20 @@ impl Iterator for LegalActions<'_> {
                     return Some(Action::Turn { tile: piece.tile, facing });
                 }
                 let dir = Dir::new(slot - 1);
-                if board
-                    .neighbour(piece.tile, dir)
-                    .is_some_and(|to| self.state.piece_at(to).is_none())
+                if slot == self.open
+                    || board.neighbour(piece.tile, dir).is_some_and(|to| self.is_empty(to))
                 {
+                    self.open = slot;
                     return Some(Action::Step { from: piece.tile, dir, facing });
+                }
+                // Blocked: so are the direction's other facings.
+                while table.get(self.candidate).is_some_and(|&(s, _)| s == slot) {
+                    self.candidate += 1;
                 }
             }
             self.piece += 1;
             self.candidate = 0;
+            self.open = 0;
         }
         None
     }
@@ -227,7 +244,14 @@ impl Iterator for LegalActions<'_> {
 impl Ruleset {
     /// The legal actions of `state` (spec 3.6), in increasing absolute index.
     pub fn legal_actions<'a>(&'a self, state: &'a State) -> LegalActions<'a> {
-        LegalActions { rules: self, state, piece: 0, candidate: 0 }
+        let mut occupied = [0u64; 4];
+        for p in state.pieces(Side::Athens).iter().chain(state.pieces(Side::Sparta)) {
+            let i = p.tile.index();
+            if let Some(word) = occupied.get_mut(usize::from(i / 64)) {
+                *word |= 1 << (i % 64);
+            }
+        }
+        LegalActions { rules: self, state, piece: 0, candidate: 0, open: 0, occupied }
     }
 }
 
@@ -241,19 +265,25 @@ mod legal_tests {
     }
 
     #[test]
-    fn the_start_has_78_actions_in_index_order() {
+    fn the_start_has_103_actions_in_index_order() {
+        // The five in the back row can only turn, 5 ways each; each of the six in front has 13 actions.
         let rules = Ruleset::default();
         let s = rules.initial();
         let actions: Vec<Action> = rules.legal_actions(&s).collect();
-        assert_eq!(actions.len(), 78);
-        let first: Vec<String> = actions[..13].iter().map(|a| rules.show(a).to_string()).collect();
+        assert_eq!(actions.len(), 103);
+        let names = |r: core::ops::Range<usize>| -> Vec<String> {
+            actions[r].iter().map(|a| rules.show(a).to_string()).collect()
+        };
+        assert_eq!(names(0..5).join(" "), "a1:NE a1:SE a1:S a1:SW a1:NW");
+        let indices: Vec<u16> = actions[..5].iter().map(|a| a.index()).collect();
+        assert_eq!(indices, [1, 2, 3, 4, 5]);
         assert_eq!(
-            first.join(" "),
+            names(25..38).join(" "),
             "a2:NE a2:SE a2:S a2:SW a2:NW a2-a3:N a2-a3:NE a2-a3:SW a2-a3:NW a2-b3:N a2-b3:NE a2-b3:SE a2-b3:NW"
         );
-        let indices: Vec<u16> = actions[..13].iter().map(|a| a.index()).collect();
+        let indices: Vec<u16> = actions[25..38].iter().map(|a| a.index()).collect();
         assert_eq!(indices, [211, 212, 213, 214, 215, 240, 241, 244, 245, 246, 247, 248, 251]);
-        assert_eq!(rules.show(&actions[77]).to_string(), "f2-g3:NW");
+        assert_eq!((names(102..103).join(""), actions[102].index()), ("f2-g3:NW".into(), 461));
         assert!(actions.windows(2).all(|w| w[0].index() < w[1].index()));
     }
 
@@ -359,7 +389,8 @@ impl Ruleset {
 mod apply_tests {
     use super::*;
 
-    const START: &str = "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4";
+    /// v1's start, six a side: a position the apply tests only need to be legal.
+    const SIX: &str = "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4";
     const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
 
     fn apply(ppn: &str, action: &str) -> Result<String, ActionError> {
@@ -372,13 +403,13 @@ mod apply_tests {
     #[test]
     fn a_step_and_a_turn() {
         assert_eq!(
-            apply(START, "c2-c3:N").as_deref(),
+            apply(SIX, "c2-c3:N").as_deref(),
             Ok(
                 "A C 1 0-0 AHa2N4 AHb2N4 AHd2N4 AHe2N4 AHf2N4 AHc3N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4"
             )
         );
         assert_eq!(
-            apply(START, "a2:NE").as_deref(),
+            apply(SIX, "a2:NE").as_deref(),
             Ok(
                 "A C 1 0-0 AHa2NE4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4"
             )
@@ -411,17 +442,17 @@ mod apply_tests {
         let combat = "A C 1 0-0 AHa2N4 AHb2N4 AHd2N4 AHe2N4 AHf2N4 AHc3N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4";
         assert_eq!(apply(combat, "c3:NE"), Err(WrongPhase));
         assert_eq!(apply("A E 11 5-0 AHe5N4 SHi9S4 = A centre", "e5:S"), Err(WrongPhase));
-        assert_eq!(apply(START, "a3-a4:N"), Err(NoPiece));
-        assert_eq!(apply(START, "d8-d7:S"), Err(NoPiece), "Sparta's piece on Athens' turn");
+        assert_eq!(apply(SIX, "a3-a4:N"), Err(NoPiece));
+        assert_eq!(apply(SIX, "d8-d7:S"), Err(NoPiece), "Sparta's piece on Athens' turn");
         assert_eq!(apply(Q39, "b3-c4:N"), Err(IllegalStep), "c4 is occupied");
-        assert_eq!(apply(START, "a2-a1:S"), Err(IllegalStep), "a1 is behind");
-        assert_eq!(apply(START, "c2-c3:S"), Err(IllegalFacing));
+        assert_eq!(apply(SIX, "a2-a1:S"), Err(IllegalStep), "a1 is behind");
+        assert_eq!(apply(SIX, "c2-c3:S"), Err(IllegalFacing));
         assert_eq!(
             apply(Q39, "g5-h5:NW"),
             Err(IllegalFacing),
             "facing back toward g5 after a side step"
         );
-        assert_eq!(apply(START, "a2:N"), Err(IllegalFacing), "turning to the same facing");
+        assert_eq!(apply(SIX, "a2:N"), Err(IllegalFacing), "turning to the same facing");
         let rules = Ruleset::default();
         let edge: State = rules.parse("A M 1 0-0 AHa5N4 SHi5S4").unwrap();
         let a5 = rules.board().parse_tile("a5").unwrap();
@@ -434,7 +465,7 @@ mod apply_tests {
         let rules = Ruleset::default();
         let b = rules.board();
         for ppn in [
-            START,
+            SIX,
             Q39,
             "A M 1 0-0 AHa5N4 SHi5S4",
             "S M 8 1-0 AHa2N4 AHb2N4 AHd2N4 AHe2N4 AHf2N4 AHe5SE4 SHh7S4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHi8N4",

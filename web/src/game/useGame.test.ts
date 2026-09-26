@@ -70,7 +70,14 @@ describe('the game controller (W12)', () => {
     h.game.tap({ kind: 'kite', action: 'g5-g6:NW' });
     await h.settle();
     expect(h.calls.at(-1)).toEqual({ type: 'preview', action: 'g5-g6:NW' });
-    expect(h.game.scene.value?.badges.map((b) => b.text)).toEqual(['0', '0', '2', '0–1', '0', '0']);
+    expect(h.game.scene.value?.badges.map((b) => b.text)).toEqual([
+      '0',
+      '0–1',
+      '1',
+      '0–1',
+      '0',
+      '0',
+    ]);
     expect(h.game.controls.value.endTurn).toEqual({ shown: true, enabled: true });
     // The preview is kept for this window: coming back to the move asks for nothing new.
     h.game.tap({ kind: 'kite', action: 'g5-h6:N' });
@@ -129,16 +136,14 @@ describe('the game controller (W12)', () => {
       'Athens · locked in',
       'Sparta · locked in',
     ]);
-    // The reveal arrived at 250: Damage from 1550, Fallen from 3050, done at 4250.
+    // The reveal arrived at 250: Damage from 1550, and done at 3050, since nobody falls (spec 3.9).
     await h.at(1600);
     expect(h.game.status.value).toBe(
       'Every strike lands at the same moment. Health drops by the number shown.',
     );
-    await h.at(3100);
-    expect(h.game.status.value).toBe('One hoplite has reached 0 health and is removed.');
-    await h.at(4249);
+    await h.at(3049);
     expect(h.calls.filter((c) => c.type === 'presentationDone')).toHaveLength(1);
-    await h.at(4250);
+    await h.at(3050);
     expect(h.calls.filter((c) => c.type === 'presentationDone')).toHaveLength(2);
   });
 

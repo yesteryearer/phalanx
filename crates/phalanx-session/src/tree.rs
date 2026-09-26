@@ -67,7 +67,7 @@ impl Tree {
         &mut self,
         at: usize,
         turn: Turn,
-        report: CombatReport,
+        report: &CombatReport,
         state: State,
         ids: Ids,
     ) -> usize {
@@ -77,7 +77,7 @@ impl Tree {
         let number = self.nodes.len();
         self.nodes.push(Node {
             parent: Some(at),
-            turn: Some((turn, report)),
+            turn: Some((turn, *report)),
             state,
             ids,
             children: Vec::new(),
@@ -111,7 +111,7 @@ impl Tree {
             rules.resolve_combat(&board, &picks[0], &picks[1]).map_err(TreeError::Assignment)?;
         let mut ids = node.ids.after(action, rules.board());
         ids.removed(report.removed());
-        Ok(self.follow(at, turn, report, state, ids))
+        Ok(self.follow(at, turn, &report, state, ids))
     }
 
     /// The child of `at` that `turn` reached, if one did.
@@ -180,7 +180,9 @@ mod tests {
     fn a_turn_adds_a_child_once_and_a_different_turn_branches() {
         let rules = Ruleset::default();
         let t = |n: &str| rules.board().parse_tile(n).unwrap();
-        let start: State = rules.parse(Q39).unwrap();
+        // With e5 on its last health, so the 1 it takes from d4 and e4 fells it. Its own strike, from
+        // the centre, still takes 1 from e4.
+        let start: State = rules.parse(&Q39.replace("SHe5S2", "SHe5S1")).unwrap();
         let mut tree = Tree::new(start);
         let action: Action = rules.parse("g5-g6:NW").unwrap();
         let chosen = picks(&rules, "A: g6>f6", "S: e5>e4");
@@ -193,7 +195,7 @@ mod tests {
         );
         assert_eq!(
             rules.show(&node.state).to_string(),
-            "S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHc6S4 SHd6S4 SHf6S3 SHg7S4 SHe8S3"
+            "S M 24 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N3 AHg6NW4 SHc6S4 SHd6S4 SHf6S3 SHg7S4 SHe8S3"
         );
         assert_eq!(
             (node.ids.of(t("g6")), node.ids.of(t("e5")), node.ids.tile_of(6)),
@@ -244,8 +246,8 @@ mod tests {
         let (after, report) = rules.resolve_combat(&board, &chosen[0], &chosen[1]).unwrap();
         let ids = Ids::start(&start).after(action, rules.board());
         let turn = Turn { action, picks: chosen };
-        assert_eq!(tree.follow(0, turn, report, after, ids.clone()), 1);
-        assert_eq!(tree.follow(0, turn, report, after, ids), 1);
+        assert_eq!(tree.follow(0, turn, &report, after, ids.clone()), 1);
+        assert_eq!(tree.follow(0, turn, &report, after, ids), 1);
         assert_eq!(tree.play(&rules, 0, action, chosen), Ok(1));
         assert_eq!(tree.node(1).unwrap().state, after);
     }

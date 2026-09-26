@@ -50,8 +50,8 @@ for (const scheme of ['light', 'dark'] as const) {
       await waitForMove(page, 'Sparta');
       await tap(page, 'f8');
       await press(page.locator('.board polygon.kite[data-action="f8-f7:S"]'));
-      // The preview has come once f8's walls are gone from the row.
-      await expect(page.locator('.board line.link.foe')).toHaveCount(3);
+      // The preview has come once f8's walls are gone from its row: 3 left there, and 4 behind.
+      await expect(page.locator('.board line.link.foe')).toHaveCount(7);
       await still(page, `sparta-move-${scheme}`);
     });
 

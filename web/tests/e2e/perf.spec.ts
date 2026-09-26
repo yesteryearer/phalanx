@@ -1,5 +1,5 @@
 // Browser timings (spec 11.5), measured on demand by `npm run perf` and recorded in BENCHMARKS.md, never
-// asserted; other runs skip them. In each engine: every call to the authority over four reference games,
+// asserted; other runs skip them. In each engine: every call to the authority over the four browser games,
 // from its sending to its reply, and every frame of a combat played at Normal speed.
 import {
   type BrowserType,
@@ -11,12 +11,12 @@ import {
   webkit,
 } from '@playwright/test';
 
-import { assign, open, play, playTurns, reference } from './support';
+import { assign, games, open, play, playTurns, reference } from './support';
 
 test.skip(!process.env.PERF, 'measured on demand, by npm run perf');
 
 const ENGINES: readonly BrowserType[] = [chromium, firefox, webkit];
-const GAMES = ['a1', 'a2', 'a3', 'a4'];
+const GAMES = games();
 const Q39 =
   'A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3';
 
@@ -49,7 +49,7 @@ async function inEachEngine(measure: (page: Page) => Promise<string[]>): Promise
   console.log(report.join('\n'));
 }
 
-test('times every call to the authority over reference games', async () => {
+test('times every call to the authority over the browser games', async () => {
   test.setTimeout(900_000);
   await inEachEngine(async (page) => {
     await open(page, '/?perf=1');

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// The board (spec 9.1): it draws a scene exactly as given, in the prototype's layer order, and says what
-// was tapped. It depends only on its props, so any screen can reuse it.
+// The board (spec 9.1): it draws a scene exactly as given, in the prototype's layer order with the rules
+// demo's supports and chips added, every label above every line, and says what was tapped. It depends
+// only on its props, so any screen can reuse it.
 import HopliteGlyph from './HopliteGlyph.vue';
 import type { Scene } from './scene';
 import { type Tap, tapOf } from './tap';
@@ -50,6 +51,14 @@ function onPointerMove(event: PointerEvent): void {
       :x2="l.x2"
       :y2="l.y2"
     />
+    <g
+      v-for="(s, i) in scene.supports"
+      :key="`support${i}`"
+      :class="s.foe ? 'support foe' : 'support'"
+    >
+      <line :x1="s.x1" :y1="s.y1" :x2="s.x2" :y2="s.y2" />
+      <polygon :points="s.head" />
+    </g>
     <HopliteGlyph v-for="g in scene.glyphs" :key="g.id" :glyph="g" />
     <line
       v-for="(c, i) in scene.crosses"
@@ -93,6 +102,12 @@ function onPointerMove(event: PointerEvent): void {
       />
       <polygon class="chev" :points="k.chevron" />
     </template>
+    <g v-for="(c, i) in scene.chips" :key="`bonus${i}`" :class="['bonus', c.kind]">
+      <rect :x="c.x" :y="c.y" :width="c.width" :height="c.height" rx="3.5" />
+      <circle v-if="c.kind === 'armor'" class="icon" :cx="c.icon[0]" :cy="c.icon[1]" r="2.4" />
+      <polygon v-else class="icon" :points="c.triangle" />
+      <text :x="c.textX" :y="c.textY">{{ c.text }}</text>
+    </g>
     <text
       v-for="h in scene.health"
       :key="`hp${h.id}`"
@@ -103,7 +118,11 @@ function onPointerMove(event: PointerEvent): void {
     >
       {{ h.value }}
     </text>
-    <g v-for="(b, i) in scene.badges" :key="`badge${i}`" :class="b.zero ? 'badge zero' : 'badge'">
+    <g
+      v-for="(b, i) in scene.badges"
+      :key="`badge${i}`"
+      :class="['badge', { zero: b.zero, range: b.range }]"
+    >
       <rect :x="b.x" :y="b.y" :width="b.width" :height="b.height" rx="4" />
       <text :x="b.textX" :y="b.textY">{{ b.text }}</text>
     </g>

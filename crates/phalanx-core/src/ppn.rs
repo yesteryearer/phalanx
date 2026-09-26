@@ -247,7 +247,7 @@ mod tests {
         Duplicate, Expected, Inconsistent, NotCanonical, OutOfRange, TooMany, UnknownTile,
     };
 
-    const START: &str = "A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4";
+    const START: &str = "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4 SHe9S4 SHf9S4 SHg9S4 SHh9S4 SHi9S4";
 
     fn round_trip(text: &str) {
         let rules = Ruleset::default();
@@ -298,7 +298,11 @@ mod tests {
         fails("A M 1 0-0 AXa2N4 SHi8S4", 11, Expected("kind"));
         fails("A M 1 0-0 AHj2N4 SHi8S4", 12, UnknownTile);
         fails("A M 1 0-0 AHa2X4 SHi8S4", 14, Expected("facing"));
-        fails("A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 AHa3N4 SHi8S4", 52, TooMany);
+        fails(
+            "A M 1 0-0 AHa1N4 AHb1N4 AHc1N4 AHd1N4 AHe1N4 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 AHa3N4 SHi8S4",
+            87,
+            TooMany,
+        );
         fails("A M 5 5-0 AHe5N4 SHi9S4", 6, Inconsistent);
         fails("A E 11 4-0 AHe5N4 SHi9S4 = A centre", 25, Inconsistent);
         fails("A M 3 0-0 AHa2N4", 9, Inconsistent);

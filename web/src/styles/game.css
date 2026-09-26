@@ -47,6 +47,61 @@ body {
   fill: var(--foe);
 }
 
+/* Rules v2's marks (spec 9.1), as the rules demo draws them (spec/explorations/v2-breadth-depth.html). A
+   dashed arrow runs from each supporter to the hoplite it supports, in their side's colour. */
+.support {
+  pointer-events: none;
+}
+.support line {
+  fill: none;
+  stroke: var(--you);
+  stroke-width: 1.6;
+  stroke-dasharray: 2 3;
+  stroke-linecap: round;
+}
+.support polygon {
+  fill: var(--you);
+}
+.support.foe line {
+  stroke: var(--foe);
+}
+.support.foe polygon {
+  fill: var(--foe);
+}
+
+/* Each hoplite's bonus chips: breadth's front armor with a dot, and its attack from depth and the centre
+   with a triangle. Not .chip, which base.css keeps for the lock-in chips. */
+.bonus {
+  pointer-events: none;
+}
+.bonus rect {
+  fill: var(--halo);
+  stroke-width: 1.2;
+}
+.bonus text {
+  font: 600 8.5px var(--font-mono);
+  text-anchor: start;
+}
+.bonus.armor rect {
+  stroke: var(--ink-2);
+}
+.bonus.armor text,
+.bonus.armor .icon {
+  fill: var(--ink-2);
+}
+.bonus.attack rect {
+  stroke: var(--strike);
+}
+.bonus.attack text,
+.bonus.attack .icon {
+  fill: var(--strike);
+}
+
+/* A range's smaller text keeps its badge clear of the spear. */
+.badge.range text {
+  font-size: 8.5px;
+}
+
 /* The turn and the score (spec 9.3): each side's centre points toward the win, and its hoplites left. */
 .turn {
   margin: 0;
@@ -203,42 +258,15 @@ body {
   resize: vertical;
 }
 
-/* The legend under the board, with the v1 damage table (spec 9.1). */
+/* The legend under the board, with the damage rule in one line (spec 9.1). */
 .key {
   display: grid;
   gap: 16px;
 }
-.damage {
-  justify-self: start;
-  border-collapse: collapse;
+.key .rule {
+  margin: 0;
   font-size: 0.9rem;
-}
-.damage caption {
-  margin-bottom: 8px;
-  text-align: left;
-}
-.damage th,
-.damage td {
-  padding: 6px 16px 6px 0;
-  text-align: left;
-  border-bottom: 1px solid var(--rule);
-}
-.damage thead th {
-  font: 600 0.7rem/1.3 var(--font-body);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--ink-2);
-}
-.damage tbody th {
-  font-weight: 600;
-  color: var(--ink-2);
-}
-.damage tbody td {
-  font: 600 0.9rem/1 var(--font-mono);
-  color: var(--strike);
-}
-.damage tbody tr:last-child > * {
-  border-bottom: 0;
 }
 
 /* Game over, and an engine that stopped, shown over the board (spec 9.2, 9.7). */

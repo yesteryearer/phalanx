@@ -3,7 +3,7 @@
 use phalanx_core::{ActionError, Ruleset, State};
 use phalanx_session::{Config, Session, SessionError, Viewer};
 
-use crate::{Q39, act, local, picks};
+use crate::{Q39, Q39_E5_FALLS, act, local, picks};
 
 #[test]
 fn a_preview_is_offered_while_an_action_is_owed() {
@@ -32,7 +32,7 @@ fn identifiers_follow_the_moving_piece_before_any_damage() {
 fn identifiers_name_their_tiles_both_ways() {
     let rules = Ruleset::default();
     let t = |n: &str| rules.board().parse_tile(n).unwrap();
-    let mut s = Session::new(Config { position: Some(Q39.into()), ..local() }).unwrap();
+    let mut s = Session::new(Config { position: Some(Q39_E5_FALLS.into()), ..local() }).unwrap();
     assert_eq!(s.ids(), &s.view(Viewer::Both).ids);
     let ids = s.ids();
     assert_eq!(

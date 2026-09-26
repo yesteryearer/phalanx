@@ -1,24 +1,36 @@
 // What the end-to-end tests share: a page with animations off, moves made by tapping, as a player does,
-// and the simulator's reference games to play.
+// and games the engine played to play again.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Locator, type Page, expect, test } from '@playwright/test';
 
-/** A turn of a reference game: the action, then each side's picks, if it had any to make. */
+/** A turn of a game: the action, then each side's picks, if it had any to make. */
 export interface Turn {
   readonly action: string;
   readonly athens: string;
   readonly sparta: string;
 }
 
-/** A reference game's turns, from the simulator's data (tests/reference/games.tsv). */
-export function reference(game: string): Turn[] {
-  const tsv = readFileSync(join(import.meta.dirname, '../../../tests/reference/games.tsv'), 'utf8');
-  return tsv
+/** The rows of the seeded games the engine played for these tests (tests/reference/browser-games.tsv,
+ * kept by a core test), each split into its columns. */
+function rows(): string[][] {
+  const file = join(import.meta.dirname, '../../../tests/reference/browser-games.tsv');
+  return readFileSync(file, 'utf8')
     .split('\n')
-    .map((line) => line.split('\t'))
+    .filter((line) => line !== '' && !line.startsWith('#'))
+    .map((line) => line.split('\t'));
+}
+
+/** Every game's name, in the file's order. */
+export function games(): string[] {
+  return [...new Set(rows().map(([name = '']) => name))];
+}
+
+/** A game's turns. */
+export function reference(game: string): Turn[] {
+  return rows()
     .filter(([name]) => name === game)
-    .map(([, , , action = '', athens = '', sparta = '']) => ({ action, athens, sparta }));
+    .map(([, , action = '', athens = '', sparta = '']) => ({ action, athens, sparta }));
 }
 
 /** Opens `path` with the animation speed set, Off unless said otherwise, through the settings the app
@@ -53,13 +65,16 @@ export async function assign(page: Page, picks: string): Promise<void> {
   await press(page.getByRole('button', { name: 'Lock in' }));
 }
 
-/** Plays `turns` from the start: each side's move in turn, then any picks. */
+/** Plays `turns` from the start: each side's move in turn, then any picks, the mover's first, as a local
+ * game asks for them (spec 9.5). */
 export async function playTurns(page: Page, turns: readonly Turn[]): Promise<void> {
   for (const [i, turn] of turns.entries()) {
-    await waitForMove(page, i % 2 === 0 ? 'Athens' : 'Sparta');
+    const athensMoves = i % 2 === 0;
+    await waitForMove(page, athensMoves ? 'Athens' : 'Sparta');
     await play(page, turn.action);
-    if (turn.athens) await assign(page, turn.athens);
-    if (turn.sparta) await assign(page, turn.sparta);
+    for (const picks of athensMoves ? [turn.athens, turn.sparta] : [turn.sparta, turn.athens]) {
+      if (picks) await assign(page, picks);
+    }
   }
 }
 

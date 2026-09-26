@@ -40,7 +40,8 @@ function harness(speed: Speed = 'normal', reduced = false) {
 }
 
 describe('the presentation queue (W6, spec 9.6)', () => {
-  it('plays the move, the reveal, the damage and the fallen in turn, then says it is done', () => {
+  it('plays the move, the reveal and the damage in turn, then says it is done', () => {
+    // In the worked example nobody falls (spec 3.9: e5 takes 1 and lives), so the Fallen is skipped.
     const h = harness();
     h.p.push([viewed(q39View), played, revealed, presentingAfterReveal]);
     expect(h.at(0)).toMatchObject({ phase: 'move', view: q39View });
@@ -48,18 +49,16 @@ describe('the presentation queue (W6, spec 9.6)', () => {
     expect(h.at(250).phase).toBe('reveal');
     expect(h.at(1549).phase).toBe('reveal');
     expect(h.at(1550).phase).toBe('damage');
-    expect(h.at(3049).phase).toBe('damage');
-    expect(h.at(3050).phase).toBe('fallen');
-    expect(h.at(4249).view).toBe(q39View);
+    expect(h.at(3049).view).toBe(q39View);
     expect(h.log).toEqual([]);
-    const end = h.at(4250);
+    const end = h.at(3050);
     expect([end.phase, end.view, end.frame, [...end.skipped]]).toEqual([
       'next',
       presentingAfterReveal.view,
       null,
-      ['assign'],
+      ['assign', 'fallen'],
     ]);
-    expect([h.log, h.waiting()]).toEqual([['done at 4250'], 0]);
+    expect([h.log, h.waiting()]).toEqual([['done at 3050'], 0]);
   });
 
   it('keeps every step to its time however late a frame comes', () => {
@@ -80,22 +79,20 @@ describe('the presentation queue (W6, spec 9.6)', () => {
     });
     expect(h.at(300).frame).toEqual({
       board: played.board,
-      overlay: { kind: 'reveal', strikes: revealed.strikes },
+      overlay: { kind: 'reveal', strikes: revealed.strikes, hits: revealed.hits },
     });
     expect(h.at(1690).frame).toEqual({
       board: played.board,
       overlay: {
         kind: 'damage',
         strikes: revealed.strikes,
+        hits: revealed.hits,
         t: 140,
         after: revealed.board,
         reduced: false,
       },
     });
-    expect(h.at(3100).frame).toEqual({
-      board: played.board,
-      overlay: { kind: 'fallen', removed: revealed.removed, after: revealed.board },
-    });
+    expect(h.at(3100).frame).toBeNull();
   });
 
   it('outlines the move being played from its first frame', () => {
@@ -114,10 +111,10 @@ describe('the presentation queue (W6, spec 9.6)', () => {
     expect(h.at(124).phase).toBe('move');
     expect(h.at(125).phase).toBe('reveal');
     expect(h.at(845).frame?.overlay).toMatchObject({ kind: 'damage', t: 140 });
-    h.at(2124);
+    h.at(1524);
     expect(h.log).toEqual([]);
-    h.at(2125);
-    expect(h.log).toEqual(['done at 2125']);
+    h.at(1525);
+    expect(h.log).toEqual(['done at 1525']);
   });
 
   it('changes everything at once when Off', () => {
@@ -154,13 +151,20 @@ describe('the presentation queue (W6, spec 9.6)', () => {
     ]);
   });
 
-  it('skips the Fallen when nobody falls', () => {
+  it('plays the Fallen when a hoplite falls, and draws it on the board before the removal', () => {
+    // As if e5 (6) had fallen.
+    const fell = { ...revealed, removed: [6] };
     const h = harness();
-    h.p.push([viewed(q39View), played, { ...revealed, removed: [] }, presentingAfterReveal]);
-    h.at(3049);
+    h.p.push([viewed(q39View), played, fell, presentingAfterReveal]);
+    expect(h.at(3050).phase).toBe('fallen');
+    expect(h.at(3100).frame).toEqual({
+      board: played.board,
+      overlay: { kind: 'fallen', removed: [6], after: revealed.board },
+    });
+    h.at(4249);
     expect(h.log).toEqual([]);
-    expect([...h.at(3050).skipped].sort()).toEqual(['assign', 'fallen']);
-    expect(h.log).toEqual(['done at 3050']);
+    expect([...h.at(4250).skipped]).toEqual(['assign']);
+    expect(h.log).toEqual(['done at 4250']);
   });
 
   it('shows the end of the game after the Fallen, and sends nothing', () => {
@@ -169,10 +173,11 @@ describe('the presentation queue (W6, spec 9.6)', () => {
     const before: View = {
       ...q39View,
       pieces: [
-        { id: 0, side: 'A', tile: 'e6', facing: 0, health: 4 },
-        { id: 1, side: 'S', tile: 'e5', facing: 3, health: 2 },
+        { id: 0, side: 'A', tile: 'e6', facing: 0, health: 4, breadth: 0, attack: 0 },
+        { id: 1, side: 'S', tile: 'e5', facing: 3, health: 2, breadth: 0, attack: 2 },
       ],
       walls: [],
+      supports: [],
     };
     h.p.push([viewed(before), ...overEvents]);
     h.at(4249);

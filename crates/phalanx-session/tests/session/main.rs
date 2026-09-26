@@ -17,7 +17,11 @@ use phalanx_session::Config;
 /// The worked example (spec 3.9), Athens to move.
 pub(crate) const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
 
-/// A local test game under v1 rules, from the start.
+/// The worked example with e5 on its last health: after `g5-g6:NW`, d4 and e4 do it 1 whatever the
+/// picks, so it falls.
+pub(crate) const Q39_E5_FALLS: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S1 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
+
+/// A local test game under the standard rules, from the start.
 pub(crate) fn local() -> Config {
     Config {
         rules: Ruleset::default(),

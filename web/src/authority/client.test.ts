@@ -75,7 +75,7 @@ describe('the authority client (W8)', () => {
       side: 'A',
       action: 'e6:S',
       piece: 0,
-      board: { pieces: [], walls: [] },
+      board: { pieces: [], walls: [], supports: [] },
     } as const;
     port.deliver(played);
     port.deliver({ re: 0, ok: null });

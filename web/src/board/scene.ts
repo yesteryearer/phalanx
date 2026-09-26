@@ -1,12 +1,23 @@
 // The board as a drawing (design-m2-m3 W2): what the authority says and what the player is doing, turned
 // into every shape the board draws, where and how the prototype (spec/explorations/q28-move-input.html)
-// draws it. Nothing here decides a rule: legal moves, strikes, damage and walls all come from the
-// authority. Board.vue draws a scene as it is.
+// and the rules demo (spec/explorations/v2-breadth-depth.html) draw it. Nothing here decides a rule: legal
+// moves, strikes, damage, walls, supports and bonuses all come from the authority. Board.vue draws a scene
+// as it is.
 
-import type { Board, Facing, LegalAction, Piece, Preview, Side, Strike } from '../protocol/types';
+import type {
+  Board,
+  Facing,
+  Hit,
+  LegalAction,
+  Piece,
+  Preview,
+  Side,
+  Strike,
+} from '../protocol/types';
 import {
   type Arrow,
   type BadgeBox,
+  type ChipBox,
   type Line,
   type Point,
   S,
@@ -14,6 +25,7 @@ import {
   badgeBox,
   center,
   chevronPoints,
+  chipBox,
   facingAngle,
   healthAt,
   hexPoints,
@@ -58,12 +70,13 @@ export type Overlay =
       readonly picks: ReadonlyMap<number, number>;
       readonly selected: number | null;
     }
-  /** The Reveal phase: every strike and the damage it does. */
-  | { readonly kind: 'reveal'; readonly strikes: readonly Strike[] }
+  /** The Reveal phase: every strike, and what each struck hoplite takes. */
+  | { readonly kind: 'reveal'; readonly strikes: readonly Strike[]; readonly hits: readonly Hit[] }
   /** The Damage phase, `t` ms in at Normal speed: the spear jab, and health dropping at the hit. */
   | {
       readonly kind: 'damage';
       readonly strikes: readonly Strike[];
+      readonly hits: readonly Hit[];
       readonly t: number;
       readonly after: Board;
       readonly reduced: boolean;
@@ -91,7 +104,7 @@ export interface SceneGlyph {
   readonly aim: string;
   /** Classes beside `glyph` and its side's: hot, faded, ghost, dying. */
   readonly cls: string;
-  /** Whether the shield rim flashes from a strike stopped at 0. */
+  /** Whether the shield rim flashes, struck but taking no damage. */
   readonly clang: boolean;
 }
 
@@ -113,6 +126,13 @@ export interface SceneHealth {
   readonly pop: boolean;
 }
 
+/** A hoplite's bonus, in a chip beside it: breadth's front armor, or its attack from depth and the
+ * centre. */
+export interface SceneChip extends ChipBox {
+  readonly kind: 'armor' | 'attack';
+  readonly text: string;
+}
+
 /** Every shape of the board, layer by layer in the prototype's order. */
 export interface Scene {
   readonly viewBox: string;
@@ -130,6 +150,8 @@ export interface Scene {
   /** Outlines of the last move's tiles. */
   readonly last: readonly string[];
   readonly links: readonly (Line & { readonly foe: boolean })[];
+  /** A dashed arrow from each supporter to the hoplite it supports. */
+  readonly supports: readonly (Arrow & { readonly foe: boolean })[];
   readonly glyphs: readonly SceneGlyph[];
   readonly crosses: readonly Line[];
   /** A pending move's dotted path, drawn under its ghost. */
@@ -140,19 +162,36 @@ export interface Scene {
   readonly marks: readonly Point[];
   readonly rings: readonly Point[];
   readonly kites: readonly SceneKite[];
+  readonly chips: readonly SceneChip[];
   readonly health: readonly SceneHealth[];
-  readonly badges: readonly (BadgeBox & { readonly text: string; readonly zero: boolean })[];
+  readonly badges: readonly (BadgeBox & {
+    readonly text: string;
+    readonly zero: boolean;
+    readonly range: boolean;
+  })[];
   readonly sparks: readonly (Spark & { readonly blocked: boolean })[];
 }
 
-/** A strike to draw, and its class: plain, blocked (stopped at 0) or maybe (a target still to choose). */
+/** A strike to draw, and its class: plain, blocked (on a hoplite that takes nothing) or maybe (a target
+ * still to choose). */
 interface Drawn {
   readonly strike: Strike;
   readonly cls: '' | 'blocked' | 'maybe';
 }
 
 const REST = 'translate(0 0)';
-const certain = (strike: Strike): Drawn => ({ strike, cls: strike.damage === 0 ? 'blocked' : '' });
+
+/** Strikes sure to land, grey where the hoplite struck takes nothing. */
+const landing = (strikes: readonly Strike[], unhurt: ReadonlySet<number>): Drawn[] =>
+  strikes.map((strike) => ({ strike, cls: unhurt.has(strike.defender) ? 'blocked' : '' }));
+
+/** The hoplites a preview's combat cannot hurt, whatever is chosen. */
+const unhurtBy = (preview: Preview): ReadonlySet<number> =>
+  new Set(preview.ranges.filter((r) => r.max === 0).map((r) => r.defender));
+
+/** Half-points as the chips write them: ½, 1, 1½, 2 and so on. */
+export const halves = (h: number): string =>
+  `${h >= 2 ? Math.floor(h / 2) : ''}${h % 2 === 1 ? '½' : ''}`;
 
 /** The board drawn for `input`. */
 export function scene(input: SceneInput): Scene {
@@ -179,8 +218,15 @@ export function scene(input: SceneInput): Scene {
       clang: false,
     };
   };
-  const health = (p: Piece, value = p.health, pop = false, c: Point = at(p.tile)): SceneHealth => {
-    const [x, y] = healthAt(c);
+  /** The health number of `p`: at its back, where it stands or at `c` facing screen angle `aim`. */
+  const health = (
+    p: Piece,
+    value = p.health,
+    pop = false,
+    c: Point = at(p.tile),
+    aim = facingAngle(p.facing),
+  ): SceneHealth => {
+    const [x, y] = healthAt(c, aim);
     return { id: p.id, x, y, value: Math.max(0, value), pop };
   };
   /** Where the piece `id` of the board `on` stands. */
@@ -197,26 +243,42 @@ export function scene(input: SceneInput): Scene {
       );
       return { ...arrow(place(on, s.attacker), place(on, s.defender), both ? 4.5 : 0), cls };
     });
-  /** The damage badge over each struck piece of `on`, summing its strikes, in the order they name it. */
-  const sums = (strikes: readonly Strike[], on: ReadonlyMap<number, Piece>): Scene['badges'] => {
-    const total = new Map<number, number>();
-    for (const s of strikes) total.set(s.defender, (total.get(s.defender) ?? 0) + s.damage);
-    return [...total].map(([id, damage]) => badge(on, id, `${damage}`, damage === 0));
-  };
   const badge = (on: ReadonlyMap<number, Piece>, id: number, text: string, zero: boolean) => ({
     ...badgeBox(place(on, id), text),
     text,
     zero,
+    range: text.length > 1,
   });
+  /** The damage badge over each struck piece of `on`: what its hit does. */
+  const struck = (hits: readonly Hit[], on: ReadonlyMap<number, Piece>): Scene['badges'] =>
+    hits.map((h) => badge(on, h.defender, `${h.damage}`, h.damage === 0));
   /** The ? over a striker that still needs a target. */
   const mark = (on: ReadonlyMap<number, Piece>, id: number): Point => {
     const [x, y] = place(on, id);
     return [n2(x - 16), n2(y - 13)];
   };
+  /** The chips beside each piece of `on` with a bonus, but the one `moving`. */
+  const chips = (on: Board, moving: number | null): SceneChip[] =>
+    on.pieces
+      .filter((p) => p.id !== moving)
+      .flatMap((p) => {
+        const c = at(p.tile);
+        const out: SceneChip[] = [];
+        if (p.breadth > 0) {
+          const text = `${p.breadth}`;
+          out.push({ ...chipBox(c, 'armor', text), kind: 'armor', text });
+        }
+        if (p.attack > 0) {
+          const text = halves(p.attack);
+          out.push({ ...chipBox(c, 'attack', text), kind: 'attack', text });
+        }
+        return out;
+      });
 
   let glyphs = board.pieces.map((p) => glyph(p, hot(p)));
   let healths = board.pieces.map((p) => health(p));
-  let walled: Board = board;
+  let shown: Board = board;
+  let moving: number | null = null;
   let legal = new Set<string>();
   let selected: string | null = null;
   let path: Line | null = null;
@@ -249,31 +311,35 @@ export function scene(input: SceneInput): Scene {
           facing: a.facing,
         };
       });
-      const shown = overlay.shown;
-      const mover = shown ? pieces.get(shown.piece) : undefined;
-      if (!shown || !mover) break;
+      const move = overlay.shown;
+      const mover = move ? pieces.get(move.piece) : undefined;
+      if (!move || !mover) break;
       // The mover's own glyph is faded at the origin of a step, and gone for a turn in place; its ghost
       // and health stand where the move ends.
-      const step = shown.to !== mover.tile;
+      const step = move.to !== mover.tile;
       glyphs = board.pieces.flatMap((p) =>
         p !== mover ? [glyph(p, hot(p))] : step ? [glyph(p, `faded ${hot(p)}`.trim())] : [],
       );
-      const moved = { ...mover, tile: shown.to, facing: shown.facing };
+      const moved = { ...mover, tile: move.to, facing: move.facing };
       ghost = glyph(moved, 'ghost hot');
       healths = [...board.pieces.filter((p) => p !== mover).map((p) => health(p)), health(moved)];
       if (step) {
-        const [[x1, y1], [x2, y2]] = [at(mover.tile), at(shown.to)];
+        const [[x1, y1], [x2, y2]] = [at(mover.tile), at(move.to)];
         path = { x1: n2(x1), y1: n2(y1), x2: n2(x2), y2: n2(y2) };
       }
       const preview = overlay.preview;
-      if (!preview) break;
-      walled = preview;
+      // Until its preview comes, the mover's bonuses are unknown where it goes.
+      if (!preview) {
+        moving = mover.id;
+        break;
+      }
+      shown = preview;
       if (!overlay.showCombat) break;
       const after = new Map(preview.pieces.map((p) => [p.id, p]));
       const maybe = preview.options.flatMap((o) =>
         o.targets.map((strike): Drawn => ({ strike, cls: 'maybe' })),
       );
-      strikes = arrows([...preview.strikes.map(certain), ...maybe], after);
+      strikes = arrows([...landing(preview.strikes, unhurtBy(preview)), ...maybe], after);
       marks = preview.options.map((o) => mark(after, o.striker));
       badges = preview.ranges.map((r) =>
         badge(after, r.defender, r.min === r.max ? `${r.min}` : `${r.min}–${r.max}`, r.max === 0),
@@ -291,22 +357,25 @@ export function scene(input: SceneInput): Scene {
           : glyph(p, hot(p)),
       );
       healths = board.pieces.map((p) =>
-        p === mover ? health(p, p.health, false, [pose.x, pose.y]) : health(p),
+        p === mover ? health(p, p.health, false, [pose.x, pose.y], pose.angle) : health(p),
       );
-      // A wall the mover joins forms when it arrives.
+      // The walls, supports and bonuses the mover brings form when it arrives.
       if (overlay.k < 1) {
         const walls = board.walls.filter((pair) => !pair.includes(mover.id));
-        walled = { pieces: board.pieces, walls };
+        const supports = board.supports.filter((pair) => !pair.includes(mover.id));
+        shown = { pieces: board.pieces, walls, supports };
+        moving = mover.id;
       }
       break;
     }
     case 'assign': {
+      const unhurt = unhurtBy(overlay.combat);
       const list: Drawn[] = [];
       for (const o of overlay.combat.options) {
         const pick = overlay.picks.get(o.striker);
         if (pick === undefined) marks.push(mark(pieces, o.striker));
         const chosen = o.targets.find((t) => t.defender === pick);
-        if (chosen) list.push(certain(chosen));
+        if (chosen) list.push(...landing([chosen], unhurt));
         else if (o.striker === overlay.selected) {
           selected = pieces.get(o.striker)?.tile ?? null;
           for (const t of o.targets) {
@@ -319,14 +388,19 @@ export function scene(input: SceneInput): Scene {
       strikes = arrows(list, pieces);
       break;
     }
-    case 'reveal':
-      strikes = arrows(overlay.strikes.map(certain), pieces);
-      badges = sums(overlay.strikes, pieces);
+    case 'reveal': {
+      const unhurt = new Set(overlay.hits.filter((h) => h.damage === 0).map((h) => h.defender));
+      strikes = arrows(landing(overlay.strikes, unhurt), pieces);
+      badges = struck(overlay.hits, pieces);
       break;
+    }
     case 'damage': {
-      const { t, reduced, after } = overlay;
-      strikes = arrows(overlay.strikes.map(certain), pieces);
-      badges = sums(overlay.strikes, pieces);
+      const { t, reduced, after, hits } = overlay;
+      const taken = new Map(hits.map((h) => [h.defender, h.damage]));
+      const hurt = (id: number): boolean => (taken.get(id) ?? 0) > 0;
+      const unhurt = new Set(hits.filter((h) => h.damage === 0).map((h) => h.defender));
+      strikes = arrows(landing(overlay.strikes, unhurt), pieces);
+      badges = struck(hits, pieces);
       const swing = (s: Strike): Swing => ({
         from: place(pieces, s.attacker),
         to: place(pieces, s.defender),
@@ -335,14 +409,13 @@ export function scene(input: SceneInput): Scene {
       const left = new Map(after.pieces.map((p) => [p.id, p.health]));
       glyphs = board.pieces.map((p) => {
         const made = overlay.strikes.find((s) => s.attacker === p.id);
-        const recoils = overlay.strikes
-          .filter((s) => s.defender === p.id && s.damage > 0)
-          .map(swing);
+        const on = overlay.strikes.filter((s) => s.defender === p.id);
+        // A hoplite that takes damage recoils from each strike on it; one that takes none clangs.
+        const recoils = hurt(p.id) ? on.map(swing) : [];
         const motion = reduced
           ? null
           : glyphMotion(t, p.facing, made ? swing(made) : null, recoils);
-        const clang =
-          !reduced && landed && overlay.strikes.some((s) => s.defender === p.id && s.damage === 0);
+        const clang = !reduced && landed && on.length > 0 && !hurt(p.id);
         return { ...glyph(p, hot(p)), ...motion, clang };
       });
       healths = board.pieces.map((p) => {
@@ -352,7 +425,7 @@ export function scene(input: SceneInput): Scene {
       if (!reduced) {
         sparks = overlay.strikes.flatMap((s) => {
           const spark = sparkAt(t, swing(s));
-          return spark ? [{ ...spark, blocked: s.damage === 0 }] : [];
+          return spark ? [{ ...spark, blocked: !hurt(s.defender) }] : [];
         });
       }
       break;
@@ -373,7 +446,7 @@ export function scene(input: SceneInput): Scene {
     }
   }
 
-  const linked = new Map(walled.pieces.map((p) => [p.id, p]));
+  const standing = new Map(shown.pieces.map((p) => [p.id, p]));
   // A move window belongs to the side to move, and picks to the selected striker's side.
   const acting =
     overlay.kind === 'move' && input.hot !== 'all'
@@ -396,9 +469,13 @@ export function scene(input: SceneInput): Scene {
     last: input.last
       ? [...new Set([input.last.from, input.last.to])].map((t) => hexPoints(at(t)))
       : [],
-    links: walled.walls.map(([left, right]) => ({
-      ...link(place(linked, left), place(linked, right)),
-      foe: linked.get(left)?.side === 'S',
+    links: shown.walls.map(([left, right]) => ({
+      ...link(place(standing, left), place(standing, right)),
+      foe: standing.get(left)?.side === 'S',
+    })),
+    supports: shown.supports.map(([from, to]) => ({
+      ...arrow(place(standing, from), place(standing, to), 0),
+      foe: standing.get(to)?.side === 'S',
     })),
     glyphs,
     crosses,
@@ -408,6 +485,7 @@ export function scene(input: SceneInput): Scene {
     marks,
     rings,
     kites,
+    chips: chips(shown, moving),
     health: healths,
     badges,
     sparks,

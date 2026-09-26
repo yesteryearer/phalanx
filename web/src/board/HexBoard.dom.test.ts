@@ -72,7 +72,7 @@ describe('the board component (W11)', () => {
     expect(glyphs[6]?.classes()).toEqual(['glyph', 'g-foe']);
   });
 
-  it('draws the layers in the prototype order, with health above the strikes', () => {
+  it('draws the layers in the prototype order, supports under the pieces, and every label above every line', () => {
     const svg = render(drawn(pendingMove)).find('svg');
     const layers = svg.findAll(':scope > *').map((e) => e.classes()[0] ?? e.element.tagName);
     const order = layers.filter((c, i) => c !== layers[i - 1]);
@@ -81,6 +81,7 @@ describe('the board component (W11)', () => {
       'centre-ring',
       'last',
       'link',
+      'support',
       'glyph',
       'path',
       'glyph',
@@ -128,6 +129,7 @@ describe('the board component (W11)', () => {
       'chev',
       'kite',
       'chev',
+      'bonus',
       'hp',
       'badge',
     ]);
@@ -139,23 +141,37 @@ describe('the board component (W11)', () => {
       'data-tile': 'g6',
       'data-facing': '5',
     });
-    expect(svg.findAll('g.badge.zero')).toHaveLength(4);
+    expect(svg.findAll('g.badge.zero')).toHaveLength(3);
+    expect(svg.findAll('g.badge.range')).toHaveLength(2);
     expect(svg.findAll('g.strike.maybe')).toHaveLength(4);
     expect(svg.findAll('g.strike.blocked')).toHaveLength(1);
+    // The board after the move: b3 supports c4, f6 supports e5 and g7 supports f6; five armor chips
+    // (c4, d4, e4, c6, d6) and three attack chips (c4, e5, f6).
+    expect([svg.findAll('g.support'), svg.findAll('g.support.foe')].map((g) => g.length)).toEqual([
+      3, 2,
+    ]);
+    expect(
+      [svg.findAll('g.bonus.armor'), svg.findAll('g.bonus.attack')].map((g) => g.length),
+    ).toEqual([5, 3]);
+    expect(svg.find('g.bonus.attack text').text()).toBe('½');
   });
 
-  it('places health at the same spot whatever the facing (spec 9.1)', () => {
+  it("places health at each hoplite's back, opposite its spear (spec 9.1)", () => {
     const facing = (f: 0 | 2) =>
       render(
         drawn(
           { kind: 'none' },
-          { pieces: [{ id: 0, side: 'A', tile: 'e5', facing: f, health: 4 }], walls: [] },
+          {
+            pieces: [{ id: 0, side: 'A', tile: 'e5', facing: f, health: 4, breadth: 0, attack: 0 }],
+            walls: [],
+            supports: [],
+          },
         ),
       )
         .find('text.hp')
         .attributes();
-    expect(facing(0)).toMatchObject({ x: '-11', y: '22.65' });
-    expect(facing(2)).toEqual(facing(0));
+    expect(facing(0)).toMatchObject({ x: '0', y: '20.6' });
+    expect(facing(2)).toMatchObject({ x: '-14.72', y: '-4.9' });
   });
 
   it('lands the jab at 140 ms: spears out, health down with a pop, shields clanging', () => {
@@ -169,6 +185,7 @@ describe('the board component (W11)', () => {
         overlay: {
           kind: 'damage',
           strikes: revealed.strikes,
+          hits: revealed.hits,
           t: 140,
           after: revealed.board,
           reduced: false,
@@ -179,15 +196,16 @@ describe('the board component (W11)', () => {
     expect(d4.find('g.lunge').attributes('transform')).toBe('translate(4.5 -7.79)');
     expect(d4.find('g.aim').attributes('transform')).toBe('rotate(300)');
     expect(svg.find('text.hp[data-hp="6"]').classes()).toEqual(['hp', 'pop']);
-    expect(svg.find('text.hp[data-hp="6"]').text()).toBe('0');
+    expect(svg.find('text.hp[data-hp="6"]').text()).toBe('1');
+    expect(svg.find('text.hp[data-hp="4"]').text()).toBe('3');
     expect(svg.find('text.hp[data-hp="9"]').text()).toBe('3');
     expect(
       svg
         .findAll('circle.shield.clang')
         .map((c) => c.element.closest('[data-piece]')?.getAttribute('data-piece')),
-    ).toEqual(['4', '5']);
+    ).toEqual(['5']);
     expect(svg.findAll('g.spark')).toHaveLength(5);
-    expect(svg.findAll('g.spark.blocked')).toHaveLength(2);
+    expect(svg.findAll('g.spark.blocked')).toHaveLength(1);
   });
 
   it('says what a tap landed on', async () => {
