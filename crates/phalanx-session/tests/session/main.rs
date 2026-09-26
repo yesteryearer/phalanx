@@ -2,6 +2,7 @@
 
 mod actions;
 mod assign;
+mod over;
 mod start;
 
 use phalanx_core::{Labels, Ruleset};
@@ -28,4 +29,10 @@ pub(crate) fn local() -> Config {
 /// An action in notation.
 pub(crate) fn act(text: &str) -> phalanx_core::Action {
     Ruleset::default().parse(text).unwrap_or_else(|e| panic!("{text}: {e:?}"))
+}
+
+/// One side's picks in notation.
+pub(crate) fn picks(text: &str) -> phalanx_core::Assignment {
+    let parsed = Ruleset::default().parse::<(phalanx_core::Side, phalanx_core::Assignment)>(text);
+    parsed.unwrap_or_else(|e| panic!("{text}: {e:?}")).1
 }

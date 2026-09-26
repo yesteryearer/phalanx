@@ -24,4 +24,6 @@ pub enum SessionError {
     AlreadyLocked(Side),
     /// The picks do not fit the combat.
     Assignment(AssignmentError),
+    /// The game is over.
+    GameOver,
 }

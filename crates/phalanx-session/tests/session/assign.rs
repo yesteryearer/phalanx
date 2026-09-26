@@ -1,16 +1,9 @@
 //! S4 to S6: the gate before an assignment, commit then reveal, and assignment errors.
 
-use phalanx_core::{Assignment, AssignmentError, Group, Ruleset, Side};
+use phalanx_core::{AssignmentError, Group, Ruleset, Side};
 use phalanx_session::{Config, Next, Session, SessionError, Stage, Update};
 
-use crate::{Q39, act, local};
-
-fn picks(text: &str) -> Assignment {
-    Ruleset::default()
-        .parse::<(Side, Assignment)>(text)
-        .unwrap_or_else(|e| panic!("{text}: {e:?}"))
-        .1
-}
+use crate::{Q39, act, local, picks};
 
 /// The worked example after `action`, shown and waiting for picks.
 fn assigning(action: &str) -> Session {

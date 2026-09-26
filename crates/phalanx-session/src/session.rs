@@ -1,8 +1,8 @@
 //! The game in progress: its record, and the stage that says who may act (design-m2-m3 section 1.1).
 
 use phalanx_core::{
-    Action, Assignment, CombatReport, Labels, LegalActions, Record, RecordErrorKind, Ruleset, Side,
-    State,
+    Action, Assignment, CombatReport, Labels, LegalActions, Outcome, Record, RecordErrorKind,
+    Ruleset, Side, State,
 };
 
 use crate::error::{ConfigError, SessionError};
@@ -35,6 +35,8 @@ pub enum Stage {
         /// What each side has locked in so far.
         commits: [Option<Assignment>; 2],
     },
+    /// The game is over.
+    Over(Outcome),
 }
 
 /// What comes after the interface has shown what happened.
@@ -68,6 +70,8 @@ pub struct Update {
     pub revealed: Option<CombatReport>,
     /// The sides whose decision window just opened: Athens, then Sparta.
     pub windows: Option<[bool; 2]>,
+    /// How the game ended, if it just did.
+    pub over: Option<Outcome>,
 }
 
 /// A game in progress.
@@ -110,7 +114,7 @@ impl Session {
     pub fn legal_actions(&self) -> Result<LegalActions<'_>, SessionError> {
         match self.stage {
             Stage::Move(_) => Ok(self.record.rules().legal_actions(self.record.state())),
-            Stage::Presenting(_) | Stage::Assign { .. } => Err(SessionError::WrongStage),
+            _ => Err(self.refusal()),
         }
     }
 
@@ -119,15 +123,24 @@ impl Session {
     /// # Errors
     /// `WrongStage` unless an action is owed, and `Action` with the core's reason for an illegal one.
     pub fn submit_action(&mut self, action: Action) -> Result<Update, SessionError> {
-        let Stage::Move(side) = self.stage else { return Err(SessionError::WrongStage) };
+        let Stage::Move(side) = self.stage else { return Err(self.refusal()) };
         let rules = self.record.rules();
         let board =
             rules.apply_action(self.record.state(), action).map_err(SessionError::Action)?;
         // With nobody owing a choice the combat resolves at once; otherwise it waits for the picks.
         let revealed = self.record.push(action, [Assignment::new(); 2]).map_err(refused)?;
-        let next = if revealed.is_some() { Next::Move } else { Next::Assign };
-        self.stage = Stage::Presenting(next);
-        Ok(Update { played: Some(Played { side, action, board }), revealed, ..Update::default() })
+        let over = if revealed.is_some() {
+            self.after_combat()
+        } else {
+            self.stage = Stage::Presenting(Next::Assign);
+            None
+        };
+        Ok(Update {
+            played: Some(Played { side, action, board }),
+            revealed,
+            over,
+            ..Update::default()
+        })
     }
 
     /// Locks in one side's picks. When the last side that owes picks has locked in, both are revealed
@@ -141,9 +154,8 @@ impl Session {
         side: Side,
         assignment: Assignment,
     ) -> Result<Update, SessionError> {
-        let Stage::Assign { owes, commits } = &mut self.stage else {
-            return Err(SessionError::WrongStage);
-        };
+        let refusal = self.refusal();
+        let Stage::Assign { owes, commits } = &mut self.stage else { return Err(refusal) };
         let at = index(side);
         if !owes[at] {
             return Err(SessionError::NothingToAssign(side));
@@ -163,8 +175,8 @@ impl Session {
         // Everyone who owed picks has locked in: reveal them together.
         let picks = commits.map(Option::unwrap_or_default);
         let revealed = self.record.assign(picks).map_err(refused)?;
-        self.stage = Stage::Presenting(Next::Move);
-        Ok(Update { revealed: Some(revealed), ..update })
+        let over = self.after_combat();
+        Ok(Update { revealed: Some(revealed), over, ..update })
     }
 
     /// Says the interface has finished showing what happened, which opens the next decision windows.
@@ -172,7 +184,7 @@ impl Session {
     /// # Errors
     /// `WrongStage` unless the interface was showing something.
     pub fn presentation_done(&mut self) -> Result<Update, SessionError> {
-        let Stage::Presenting(next) = self.stage else { return Err(SessionError::WrongStage) };
+        let Stage::Presenting(next) = self.stage else { return Err(self.refusal()) };
         let windows = match next {
             Next::Move => {
                 let side = self.record.state().to_act();
@@ -192,6 +204,21 @@ impl Session {
     /// The game record so far (spec 5.6).
     pub fn record(&self) -> String {
         self.record.to_string()
+    }
+
+    /// The stage after a combat has resolved: over if the rules ended the game, otherwise showing it.
+    fn after_combat(&mut self) -> Option<Outcome> {
+        let over = self.record.result();
+        self.stage = over.map_or(Stage::Presenting(Next::Move), Stage::Over);
+        over
+    }
+
+    /// Why a request that does not fit the stage is refused.
+    const fn refusal(&self) -> SessionError {
+        match self.stage {
+            Stage::Over(_) => SessionError::GameOver,
+            _ => SessionError::WrongStage,
+        }
     }
 }
 
