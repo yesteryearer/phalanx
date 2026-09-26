@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved for implementation (v1.0). The owner approved it on 2026-09-25: "Do it. Implement." |
+| **Status** | Approved for implementation (v1.2). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). v1.1 adds the amendments from implementation planning, and v1.2 the owner's changes during the build: side steps and the move-history tree. See section 14. |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
@@ -53,7 +53,7 @@ These are explicitly not v1, and the architecture must not preclude them:
 - **Removed from the design for now:** mods (in-game bonuses) and first strike.
 - **One action per turn.** The owner capped this at one, "we'll see". v1 has no parameter for more: supporting more would first need a decision on whether one piece may act twice.
 - **Only one piece type in v1:** the engine is piece-agnostic, and v1 has only the hoplite.
-- **Not in the first version's screens:** sound, and a viewer for replaying finished games.
+- **Not in the first version's screens:** sound.
 - **Not in v1 at all:** accounts, telemetry, draw offers, and localisation. The game is in English only.
 
 ### 1.6 Future-proofing requirements
@@ -139,7 +139,7 @@ So a piece's front tiles are in directions `f+4` and `f+5`, its side tiles in `f
 
 ### 3.3 Pieces
 
-- Each piece has a **side**, a **kind**, a **tile**, a **facing** and **health**. It also carries a stable identifier for the length of a game. The identifier is used by the interface and game records, never by the rules.
+- Each piece has a **side**, a **kind**, a **tile**, a **facing** and **health**. The **session** gives each piece a stable identifier for the length of a game, for the interface. The rules never use identifiers, so the core state has none.
 - Each kind defines **attack**, **armor**, **maximum health** and a **movement rule**.
 - **The v1 hoplite:** attack **3**, armor **2**, maximum health **4**, movement rule "forward step" (section 3.6).
 - **Damage formula**, for any kinds. A strike from attacker P lands on defender D in the group (front, side or rear) of P's slot relative to D's facing (section 3.2).
@@ -162,6 +162,7 @@ So a piece's front tiles are in directions `f+4` and `f+5`, its side tiles in `f
 - **Athens:** six hoplites on every tile of row `r = +3`, which is `q = −4..1`, tiles **a2 to f2**. All face **N** at full health.
 - **Sparta:** the 180° rotation of Athens: six hoplites on row `r = −3`, which is `q = −1..4`, tiles **d8 to i8**. All face **S** at full health.
 - Points are 0–0, it is turn 1, and **Athens moves first**.
+- For other rulesets with fewer pieces than the starting row holds, the pieces are centred in the row. With an odd gap, the extra empty tile goes on the row's higher-file end for Athens, mirrored by the rotation for Sparta.
 
 Position notation (section 5.5):
 
@@ -169,7 +170,7 @@ Position notation (section 5.5):
 A M 1 0-0 AHa2N4 AHb2N4 AHc2N4 AHd2N4 AHe2N4 AHf2N4 SHd8S4 SHe8S4 SHf8S4 SHg8S4 SHh8S4 SHi8S4
 ```
 
-Athens has exactly **78 legal actions** in the starting position: 6 hoplites, each with 2 steps × 4 facings plus 5 turns.
+Athens has exactly **78 legal actions** in the starting position: 6 hoplites, each with 2 front steps × 4 facings plus 5 turns. No side step is possible at the start: every side tile is occupied or off the board.
 
 ### 3.5 Turn structure
 
@@ -193,7 +194,7 @@ Outside these steps, a game also ends when a side **resigns** (it loses) or when
 
 A side chooses one of its own pieces and does one of the following:
 
-- **Step.** Move the piece to one of its **two front tiles**, directions `f+4` or `f+5`. The destination must be on the board and empty. Then choose the piece's new facing from the **four facings that do not have the tile it came from in front of them**. For a step in direction `k`, those are exactly facings `k, k+1, k+2, k+3` (mod 6).
+- **Step.** Move the piece to one of its **two front tiles or two side tiles**, directions `f+4`, `f+5`, `f` or `f+3`. Stepping into a rear tile is never allowed. The destination must be on the board and empty. Then choose the piece's new facing from the **four facings that do not have the tile it came from in front of them**. For a step in direction `k`, those are exactly facings `k, k+1, k+2, k+3` (mod 6).
 - **Turn in place.** Change the piece's facing to any of the other five facings, without moving.
 
 These rules also hold:
@@ -203,8 +204,8 @@ These rules also hold:
 - Pieces never share a tile or leave the board.
 
 Two facts useful for testing:
-- The facing a piece already had is always legal after a step.
-- A piece in the open has 13 actions: 8 steps and 5 turns.
+- The facing a piece already had is always legal after any step.
+- A piece in the open has 21 actions: 16 steps (4 directions × 4 facings) and 5 turns.
 
 ### 3.7 Combat
 
@@ -248,7 +249,7 @@ The turn number and points are illustrative. `q28-check/check.js` verifies every
 
 | Case | Expected |
 |---|---|
-| Actions for the hoplite on g5 | 13: steps to g6 (facings N, NE, SW, NW) and h6 (facings N, NE, SE, NW), plus 5 turns |
+| Actions for the hoplite on g5 | 21: 5 turns, then steps to h5 (facings N, NE, SE, S), f5 (N, S, SW, NW), g6 (N, NE, SW, NW) and h6 (N, NE, SE, NW). Athens has 98 actions in all. |
 | Combat if Athens makes a quiet move | d4→e5 front 1 (wall); e4→e5 front 1 (wall); e5 chooses e4 or d4, each a front strike for 0 |
 | After `g5-g6:NW` | g6 chooses f6 (side, 1) or g7 (front, 0); g7→g6 front 0; the e5 strikes as above |
 | After `g5-g6:SW` instead | g6→f6 side 1, and g7→g6 hits its **side** for 1: the facing matters |
@@ -309,6 +310,7 @@ These are compact text formats for tiles, actions, positions and whole games. Th
 - **File** letter `a..i` stands for `q = −4..4`.
 - **Rank** number `1..9` stands for `r = 4..−4`, that is, rank = `5 − r`. Rank 1 is Athens' back edge and rank 9 is Sparta's.
 - A name is valid exactly when its tile exists. The centre is **e5**.
+- For another board radius R, files run from `a` over 2R+1 letters and ranks from 1 to 2R+1, with rank = R+1−r.
 - **Canonical tile order**, also the tile index `0..60` used in section 10, runs by rank ascending, then file ascending:
   - rank 1 is a1–e1 (indices 0–4);
   - rank 2 is a2–f2 (5–10);
@@ -367,7 +369,8 @@ A game record is a text file in a PGN-like format. Tags come first, one per line
 23. g5-g6:NW [A: g6>f6] [S: e5>e4]
 ```
 
-- An optional clock reading may follow a turn, for example `{clk 7:41 8:02}`.
+- v1 records carry no clock readings.
+- A game that ends by time or resignation while assignments are pending ends its record with the bare action of that turn.
 - A position tag `[Position "<PPN>"]` may replace the standard start for test games.
 - **Round-trip laws:**
   - printing the parse of any record or position returns it in canonical form;
@@ -389,7 +392,7 @@ crates/
   phalanx-wasm/            WebAssembly bindings (wasm-bindgen) exposing the authority API.
   phalanx-py/              Python bindings (PyO3 and maturin). Milestone 4.
 web/                       Vue 3 + TypeScript + Vite app; the Web Worker hosts phalanx-wasm.
-tests/reference/           shared reference data (JSON), generated by tools/ and checked in.
+tests/reference/           shared reference data in tab-separated notation text, generated by tools/ and checked in.
 tools/                     the reference-data generator (it drives spec/explorations/q20-sim) and benchmark scripts.
 spec/                      this spec, explorations, working notes.
 .github/workflows/         CI.
@@ -408,17 +411,22 @@ spec/                      this spec, explorations, working notes.
   - Runtime: `wasm-bindgen`, `pyo3`, `numpy` (the Python array bridge) and, if needed for deterministic transcendental functions in the AI, `libm`.
   - Development only: `proptest` and `criterion`.
 - Anything else needs a written justification in the pull request that adds it.
-- **Web:** `vue`, `vite`, `typescript`, `vitest`, `@vue/test-utils`, `@playwright/test`, `eslint`, `prettier`, `vue-tsc`. There is no UI component library and no state-management library.
+- **Web:**
+  - `vue`, `vite`, `typescript`, `vitest`, `@vue/test-utils`, `@playwright/test`, `eslint`, `prettier`, `vue-tsc`;
+  - development-only tools the build needs: `@vitejs/plugin-vue`, `jsdom`, `@vitest/coverage-v8`, `typescript-eslint`, `eslint-plugin-vue`, `@types/node`.
+
+  There is no UI component library and no state-management library.
 
 ### 6.3 Core engine API (contract)
 
-The names are indicative; the behaviour is binding.
+The names are indicative; the behaviour is binding. Operations are methods on `Ruleset`, which owns the board tables. Parsing accepts canonical text only.
 
 - `Ruleset::default()` and `Ruleset::new(params) -> Result<Ruleset, RulesetError>`.
 - `State::initial(&Ruleset) -> State`. A `State` is a small value that is cheap to copy. It holds the pieces, points, turn number, side to act, phase, and the result if the game has finished.
 - **Queries:**
   - `legal_actions(&State) -> iterator of Action`, in increasing **absolute action index** (section 10.2);
-  - `strikers(&State) -> for each striker, its target options`, meaningful in phase C.
+  - `strikers(&State) -> for each striker, its target options`, a query on the current board in any phase; in phase C it is the pending combat;
+  - `walls(&State)`, the wall links the interface draws.
 - **Transitions** (pure functions returning new values):
   - `apply_action(&State, Action) -> Result<State /* phase C */, ActionError>`;
   - `resolve_combat(&State /* phase C */, &Assignment /* A */, &Assignment /* S */) -> Result<(State, CombatReport), AssignmentError>`.
@@ -427,7 +435,7 @@ The names are indicative; the behaviour is binding.
 
   `resolve_combat` covers the whole of steps 3–6 of section 3.5: the reveal, the damage, the annihilation and round-limit checks, and the next turn's scoring moment. Scoring can end the game.
 - **CombatReport** lists every strike (attacker, defender, group, damage), the pieces removed, any points scored, and the result.
-- **Preview.** `preview(&State, Action) -> Preview` gives:
+- **Preview.** `preview(&State, Action) -> Result<Preview, ActionError>` gives:
   - the certain strikes (single-option strikers);
   - the possible strikes (two-option strikers, with both options);
   - each defender's damage range, from the certain damage to the certain damage plus the most that pending choices, by either side, could add.
@@ -465,7 +473,7 @@ The interface talks to an **authority** only through messages. In v1 the authori
   - `view(state)`: after every change, for the viewing side;
   - `played(side, action)`: whenever an action is applied, so the interface can show the move;
   - `reveal(combatReport)`;
-  - `clocks(readings, authorityTime)`: sent when windows open or close. The client counts down locally from the last reading;
+  - `clocks(readings)`: sent when windows open or close. The client counts down locally from when it receives the last reading;
   - `gameOver(result, reason)`.
 
 Protocol rules:
@@ -544,7 +552,7 @@ A clock mode is chosen for each game in the New game screen. It applies to games
   - while it owes an assignment and has not locked in.
 - During an assignment both sides' clocks can run at once, because both choose at the same time.
 - A side with nothing to decide has no running clock.
-- **Between windows no clock runs.** In v1 the next window opens when the interface reports `presentationDone()` after the combat animation. Online play will replace this with a fixed delay held by the server (a future spec).
+- **Between windows no clock runs.** Every presentation happens outside the windows: the move animation before an assignment, and the combat animation after one. In v1 the next window opens when the interface reports `presentationDone()`. Online play will replace this with a fixed delay held by the server (a future spec).
 - **Running out of time loses.** Any timer reaching zero ends the game as a loss for that side, reason `time`. That covers the game clock, the move timer and the assignment timer.
 - **Simultaneous timeout.** Two timeouts at the same authority millisecond, for example both sides missing the same assignment deadline, make a draw.
 - **Precision and display.** The authority keeps milliseconds. The display shows `m:ss`, switching to `s.t` under 10 seconds.
@@ -563,7 +571,8 @@ A clock mode is chosen for each game in the New game screen. It applies to games
   - **Dark:** ground `#0E1318`, tiles `#19212A`, Athens `#6CA8EA`, Sparta `#EC7880`, strikes and damage `#F2B655`.
   - The centre tile is tinted, with an inner ring in the strike colour.
 - **Type:** GFS Neohellenic for display, Commissioner for the body, IBM Plex Mono for numbers. The fonts are self-hosted, which their Open Font Licence allows, so the game needs no network.
-- **The board.** Flat vector hexes, drawn in SVG from computed geometry.
+- **The board.** Flat vector hexes, drawn in SVG from computed geometry. **Athens is always at the bottom**, also when the human plays Sparta.
+- **Damage legend.** The v1 damage table (3.3) is shown under the board.
 - **Pieces.** A round shield with a wedge pointing at the faced corner, carrying α (Athens) or Λ (Sparta). A thick line links wall partners.
 - **Health.** Each piece's health number sits at a **fixed spot, never turning with the piece**: below-left of the shield, 22 units out at 120°.
   - The spear can never cover that spot, because it points at a tile edge's middle and pieces face corners.
@@ -577,7 +586,7 @@ A clock mode is chosen for each game in the New game screen. It applies to games
 
 ### 9.2 Screens
 
-1. **Home:** Play against the computer, Local test game, Settings.
+1. **Home:** Play against the computer, Local test game, Settings. A local test game can start from any position given as a `?ppn=` address parameter, for testing.
 2. **New game:**
    - your side, against the computer: Athens, Sparta or Random;
    - the clock: Off; Game clock with minutes; or Turn timer with seconds per move and per assignment.
@@ -601,7 +610,10 @@ A clock mode is chosen for each game in the New game screen. It applies to games
   - Cancel (Esc);
   - Resign, which asks for confirmation inside the page;
   - Undo, in local test games only.
-- **Move list:** a compact list in notation.
+- **Move history:** the moves in notation, as a tree.
+  - In any game you can step back and forth through the moves (click a move, or use ← and →) to see each position. While a game is live this is view-only, and one control returns to the live position.
+  - In local test games, and in any game once it has ended, playing a different move from an earlier position starts a **variation**: a branch shown indented in the tree, like a chess analysis board. The main line stays the game as played. In a variation you enter both sides' target choices openly.
+  - **Copy game record** exports the main line. Variations are kept in the resume snapshot, so they survive a reload.
 - **Record:** Copy game record.
 
 ### 9.4 Giving orders (the owner's choice: scheme B)
@@ -635,6 +647,8 @@ Every action is a single click or tap, and nothing depends on hover or dragging:
 ### 9.6 Combat presentation
 
 Timings are for Normal speed. Fast halves every duration, Off makes every change instant, and a system reduced-motion setting removes all motion.
+
+**Empty phases are skipped.** Reveal and Damage are skipped when there are no strikes, and Fallen when nobody falls. The phase bar marks skipped phases.
 
 | Phase | What happens | Duration |
 |---|---|---|
@@ -776,7 +790,7 @@ This follows the owner's global instructions. The owner's standing rule is that 
 | WebAssembly contract | The TypeScript side, against the real WebAssembly package in Vitest. Every protocol message round-trips, and hidden choices never appear in the viewing side's messages. |
 | Interface components (Vitest) | The board renders 61 tiles at the specified geometry. For the 3.9 position with `g5-g6:NW` pending, the preview shows exactly the badges `2` on e5, `0–1` on f6, and `0` on g7, e4, d4 and g6, plus `?` on g6 and e5. The input state machine covers selecting, the corner-target sets, pending, cancelling and instant mode. |
 | Animation | With injected time and a stubbed `requestAnimationFrame`, as proven in the prototype. At 140 ms each striker's offset is 9 units along its target direction and its spear angle equals the target direction. Health numbers have changed. Blocked strikes add the clang class. |
-| End to end (Playwright) | A scripted game played through the real interface and worker from a fixed seed reaches the expected game-over screen. The copied record equals the expected record. Screenshots of key states in light and dark are compared with approved baselines. |
+| End to end (Playwright) | A scripted game played through the real interface and worker from a fixed seed reaches the expected game-over screen. The copied record equals the expected record. The full suite runs on Chromium, with smoke tests on Firefox and WebKit. Screenshots of key states in light and dark are compared with approved baselines, which exist only in the pinned Linux CI container. |
 | Python (milestone 4) | Observation planes for hand-built positions, masks, symmetry tables, the parity test, and throughput. |
 
 **Reference replay (the end-to-end proof for the engine).** `tools/` drives the simulator in `spec/explorations/q20-sim` under v1 rules. It uses symmetric armor, forward-only movement with free turning, no two-strikes rule, health 4, Athens moving first, and both computer profiles.
@@ -828,7 +842,7 @@ The owner asked for an engine that is *"properly tested and bounded"*. It means:
 | Animation | 60 frames per second during combat on a 2020-or-newer laptop |
 | Web bundle, excluding fonts | under 400 kB gzipped |
 
-`criterion` benchmarks and a bundle-size check run in CI, and the results are recorded.
+`criterion` benchmarks and a bundle-size check run in CI, and the results are recorded. The browser timing and frame-rate targets are measured and recorded, not asserted in CI.
 
 ### 11.6 Tooling and CI
 
@@ -928,6 +942,30 @@ These details were filled in while drafting and confirmed when the owner approve
 
 ---
 
+## 14. Changelog
+
+**v1.1 (2026-09-25): amendments from implementation planning.** The owner decided the first two; the rest were approved with the implementation plan. Detailed designs are in `spec/working/design-m1.md` and `spec/working/design-m2-m3.md`.
+
+1. **The board never flips:** Athens is always at the bottom (owner).
+2. **Empty phases are skipped** in the combat presentation (owner).
+3. **Reference data format:** tab-separated notation text instead of JSON.
+4. **Piece identifiers** live in the session, not in the core state.
+5. **API:** operations are methods on `Ruleset`; parsing is canonical-only; `preview` returns `Result`; `strikers` works in any phase; the core exposes `walls`.
+6. **Clocks** also stop during the move animation that comes before an assignment.
+7. **`clocks` message:** no authority timestamp.
+8. **Web tools:** the development-only tools the build needs are added to the allowed list.
+9. **Interface:** a damage legend under the board; `?ppn=` starts a local test game from a position.
+10. **Test scope:** end-to-end tests run fully on Chromium, with smoke tests elsewhere. Visual baselines exist only in Linux CI. Browser timing is measured, not asserted.
+11. **Records:** no clock readings in v1; the rule for games that end mid-turn is defined.
+12. **Other rulesets:** placement of fewer pieces than the row, and tile names for other radii.
+
+**v1.2 (2026-09-26): the owner's changes during the build.**
+
+1. **Side steps.** A step may also go into either side tile, never a rear tile. The facing rule after any step is unchanged: not facing back toward the tile it came from. Turning in place is unchanged. Simulated first (`q20-sim/exp14-*`): more flanking and earlier contact, no stalls, balance holds, and the kill-all path wins more games (46–77% instead of 14–42%). The owner chose it knowing that.
+2. **Move history as a tree** (section 9.3): browse the moves of any game, and try variations in local test games and after a game ends. This replaces the earlier deferral of a finished-game viewer.
+
+---
+
 ## Appendix A: decision provenance
 
 | Decision | Where it was settled |
@@ -951,3 +989,4 @@ These details were filled in while drafting and confirmed when the owner approve
 | Milestone order; training specified now, built last | Q31 |
 | Spear-jab animation; fixed health numbers | Q31–Q32 feedback |
 | Screens and extras | Q33 |
+| Side steps; move-history tree | owner, during the build (2026-09-26) |

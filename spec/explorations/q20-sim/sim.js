@@ -39,7 +39,9 @@ function setup(cfg) {
 // ---------- rules ----------
 // cfg.moveRule: 'free' (default; any neighbouring tile, any facing) or 'forward' (only into one of the two
 // front tiles, then any of the four facings that don't point back at the tile it came from).
-// cfg.rotateRule: 'any' (default; turn to any other facing) or 'step' (turn one corner, 60 degrees, per move).
+// cfg.moveRule 'frontSide': also into the two side tiles (never the rear), with the same facing rule.
+// cfg.rotateRule: 'any' (default; turn to any other facing), 'step' (one corner, 60 degrees, per move),
+// or 'noBack' (any facing except the reverse, 180 degrees).
 function legalMoves(units, team, Rb, cfg) {
   const moveRule = (cfg && cfg.moveRule) || 'free', rotateRule = (cfg && cfg.rotateRule) || 'any';
   const occ = new Set(units.map(u => key(u.q, u.r)));
@@ -49,10 +51,11 @@ function legalMoves(units, team, Rb, cfg) {
     const phi = C.FACING(u.f);
     for (const [dq, dr, a] of M.dirs) {
       if (moveRule === 'forward' && Math.abs(C.rel(a, phi)) !== 30) continue;
+      if (moveRule === 'frontSide' && ![30, 90].includes(Math.abs(C.rel(a, phi)))) continue;
       const q = u.q + dq, r = u.r + dr;
       if (!inside(Rb, q, r) || occ.has(key(q, r))) continue;
       for (let f = 0; f < 6; f++) {
-        if (moveRule === 'forward' && Math.abs(C.rel(C.FACING(f), a)) > 90) continue;
+        if ((moveRule === 'forward' || moveRule === 'frontSide') && Math.abs(C.rel(C.FACING(f), a)) > 90) continue;
         out.push({ id: u.id, q, r, f });
       }
     }
@@ -60,6 +63,7 @@ function legalMoves(units, team, Rb, cfg) {
     for (let f = 0; f < 6; f++) {
       if (f === u.f) continue;
       if (rotateRule === 'step' && Math.abs(C.rel(C.FACING(f), phi)) !== 60) continue;
+      if (rotateRule === 'noBack' && Math.abs(C.rel(C.FACING(f), phi)) === 180) continue;
       out.push({ id: u.id, q: u.q, r: u.r, f });
     }
   }
