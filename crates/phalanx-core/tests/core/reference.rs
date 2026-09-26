@@ -2,9 +2,10 @@
 
 use std::collections::BTreeSet;
 
-use phalanx_core::{
-    Action, Assignment, CombatReport, Dir, Group, Ruleset, Side, State, Sym, Symmetric, WallLink,
-};
+use phalanx_core::{Action, Assignment, CombatReport, Group, Ruleset, Side, State, Sym, Symmetric};
+
+use crate::laws;
+use crate::support::rng::Ply;
 
 const POSITIONS: &str = include_str!("../../../../tests/reference/positions.tsv");
 const GAMES: &str = include_str!("../../../../tests/reference/games.tsv");
@@ -56,6 +57,21 @@ fn assignment(rules: &Ruleset, text: &str, side: Side, line: usize) -> Assignmen
     parsed.1
 }
 
+/// Every recorded turn, played through the engine with the recorded picks: its line, and the ply.
+fn recorded(rules: &Ruleset) -> impl Iterator<Item = (usize, Ply)> + '_ {
+    turns(rules).map(|(line, before, cols)| {
+        let action: Action = rules.parse(cols[3]).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
+        let combat =
+            rules.apply_action(&before, action).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
+        let picks = [(cols[4], Side::Athens), (cols[5], Side::Sparta)]
+            .map(|(text, side)| assignment(rules, text, side, line));
+        let (after, report) = rules
+            .resolve_combat(&combat, &picks[0], &picks[1])
+            .unwrap_or_else(|e| panic!("line {line}: {e:?}"));
+        (line, Ply { before, action, combat, picks, after, report })
+    })
+}
+
 #[test]
 fn reference_legal_action_sets_match() {
     let rules = Ruleset::default();
@@ -83,64 +99,26 @@ fn legal_actions_are_equivariant_on_every_reference_position() {
     }
 }
 
-/// Every combat of real play commutes with all twelve symmetries: the action that leads to it, its
-/// strikers, the strike between every pair of neighbours, its wall links, and its resolution with the
-/// recorded picks.
+/// Every ply of real play obeys the ply laws: equivariance under all twelve symmetries, and a preview
+/// that foretells its combat.
 #[test]
-fn every_reference_combat_is_equivariant() {
+fn every_reference_ply_obeys_the_laws() {
     let rules = Ruleset::default();
-    let board = rules.board();
-    let (mut combats, mut striking, mut choosing) = (0, 0, [0, 0]);
-    for (line, before, cols) in turns(&rules) {
-        let action: Action = rules.parse(cols[3]).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
-        let combat =
-            rules.apply_action(&before, action).unwrap_or_else(|e| panic!("line {line}: {e:?}"));
-        let [athens, sparta] = [(cols[4], Side::Athens), (cols[5], Side::Sparta)]
-            .map(|(text, side)| assignment(&rules, text, side, line));
-        let (next, report) = rules
-            .resolve_combat(&combat, &athens, &sparta)
-            .unwrap_or_else(|e| panic!("line {line}: {e:?}"));
-        let strikers = rules.strikers(&combat);
-        combats += 1;
+    let (mut plies, mut striking, mut choosing) = (0, 0, [0, 0]);
+    for (line, ply) in recorded(&rules) {
+        let at = format!("line {line}");
+        laws::assert_equivariant(&rules, &ply, &at);
+        laws::assert_preview_foretells(&rules, &ply, &at);
+        let strikers = rules.strikers(&ply.combat);
+        plies += 1;
         striking += usize::from(!strikers.as_slice().is_empty());
         for (count, side) in choosing.iter_mut().zip(Side::BOTH) {
             *count += usize::from(strikers.choosers(side).next().is_some());
         }
-        let pieces = || combat.pieces(Side::Athens).iter().chain(combat.pieces(Side::Sparta));
-        for g in Sym::ALL {
-            let image = combat.map(g, board);
-            let applied = rules.apply_action(&before.map(g, board), action.map(g, board));
-            assert_eq!(applied, Ok(image), "line {line}, {g:?}: apply");
-            assert_eq!(
-                rules.strikers(&image),
-                strikers.map(g, board),
-                "line {line}, {g:?}: strikers"
-            );
-            for p in pieces() {
-                for t in Dir::ALL.into_iter().filter_map(|d| board.neighbour(p.tile, d)) {
-                    assert_eq!(
-                        rules.strike(&image, p.tile.map(g, board), t.map(g, board)),
-                        rules.strike(&combat, p.tile, t).map(|x| x.map(g, board)),
-                        "line {line}, {g:?}: strike"
-                    );
-                }
-            }
-            let mut direct: Vec<WallLink> = rules.walls(&image).collect();
-            let mut mapped: Vec<WallLink> = rules.walls(&combat).map(|w| w.map(g, board)).collect();
-            for links in [&mut direct, &mut mapped] {
-                links.sort_unstable_by_key(|w| (w.left, w.right));
-            }
-            assert_eq!(direct, mapped, "line {line}, {g:?}: walls");
-            assert_eq!(
-                rules.resolve_combat(&image, &athens.map(g, board), &sparta.map(g, board)),
-                Ok((next.map(g, board), report.map(g, board))),
-                "line {line}, {g:?}: resolve"
-            );
-        }
     }
-    // Counted independently in games.tsv, so the laws above cannot pass vacuously: the rows, the rows
-    // with strikes, and the rows with each side's picks.
-    assert_eq!((combats, striking, choosing), (15_341, 10_397, [475, 486]));
+    // Counted independently in games.tsv, so the laws cannot pass vacuously: the rows, the rows with
+    // strikes, and the rows with each side's picks.
+    assert_eq!((plies, striking, choosing), (15_341, 10_397, [475, 486]));
 }
 
 /// A combat's strikes in the reference format, `att>def:<F|S|R><damage>`, in attacker order.

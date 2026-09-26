@@ -44,8 +44,8 @@ fn allocations_during(work: impl FnOnce()) -> usize {
 
 const POSITIONS: &str = include_str!("../../../tests/reference/positions.tsv");
 
-/// Every legal action of every reference position, played: generation, apply, the combat queries, and
-/// resolve with every chooser striking left; then 10,000 random plies through whole games.
+/// Every legal action of every reference position, previewed and played: generation, apply, the combat
+/// queries, and resolve with every chooser striking left; then 10,000 random plies through whole games.
 #[test]
 fn a_ply_never_allocates() {
     let rules = Ruleset::default();
@@ -59,6 +59,7 @@ fn a_ply_never_allocates() {
     let used = allocations_during(|| {
         for state in &states {
             for action in rules.legal_actions(state) {
+                let _ = black_box(rules.preview(state, action).expect("a legal action previews"));
                 let combat = rules.apply_action(state, action).expect("a legal action applies");
                 let mut picks = [Assignment::new(), Assignment::new()];
                 for st in rules.strikers(&combat).as_slice() {
@@ -81,7 +82,7 @@ fn a_ply_never_allocates() {
             }
         }
         rng::random_plies(&rules, 7, 10_000, |ply| {
-            let _ = black_box(ply);
+            let _ = black_box(rules.preview(&ply.before, ply.action));
         });
     });
     assert_eq!(used, 0);
