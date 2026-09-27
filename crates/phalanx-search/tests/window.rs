@@ -230,6 +230,13 @@ fn the_mixes_where_both_pick() {
         assert_eq!(average, root, "{player:?}");
         assert!(average.iter().zip(want).all(|(&got, w)| near(got, w)), "{player:?}: {average:?}");
     }
+    // Before the first simulation, a joint pick's tallies are not laid out: both mixes are even.
+    let unplayed = run(&BIASED_RPS, 0, FirstPlay::Untried, 0, &mut Zero);
+    for current in [true, false] {
+        let mut mix = Vec::new();
+        unplayed.mixes(0, Player::First, current, &mut mix);
+        assert!(mix.iter().all(|&w| near(w, 1.0 / 3.0)), "{mix:?}");
+    }
     // Anywhere else there is no mix.
     let mut out = vec![1.0];
     run(&MINIMAX, 0, ALPHAZERO, 3, &mut minimax_hunches()).mixes(0, Player::First, true, &mut out);

@@ -668,7 +668,12 @@ impl<G: Game> Search<G> {
             if !self.tree[at].expanded {
                 self.expand(game, at)?;
             }
-            match self.step(game, eval, rng, at)? {
+            let step = if self.guided() {
+                self.step_guided(game, eval, rng, at)?
+            } else {
+                self.step(game, eval, rng, at)?
+            };
+            match step {
                 Step::Into(child) => at = child,
                 Step::New(child, value) => {
                     self.path.push(child);
@@ -720,14 +725,6 @@ impl<G: Game> Search<G> {
         };
         match kind {
             Kind::Move(player) | Kind::Pick(player, _) => {
-                if self.guided() {
-                    let option = self.choose(at, player);
-                    let edge = self.tree[at].edges + index(option);
-                    return match self.links.get(edge) {
-                        Some(&child) if child != NONE => Ok(Step::Into(child)),
-                        _ => self.create(game, eval, at, [option, 0]),
-                    };
-                }
                 if created < options {
                     return self.create(game, eval, at, [created, 0]);
                 }
@@ -749,6 +746,27 @@ impl<G: Game> Search<G> {
                 }
             }
             Kind::Over(_) => Ok(Step::Into(at)),
+        }
+    }
+
+    /// One step down from the expanded vertex `at` where a network guides the search (design-achilles
+    /// 1.4): where one player chooses, into the child of the option `choose` takes, or a new child for it;
+    /// anywhere else, the same step as Diogenes'.
+    fn step_guided<E: Evaluator<G>>(
+        &mut self,
+        game: &G,
+        eval: &mut E,
+        rng: &mut SplitMix64,
+        at: usize,
+    ) -> Result<Step, SearchError> {
+        let (Kind::Move(player) | Kind::Pick(player, _)) = self.tree[at].kind else {
+            return self.step(game, eval, rng, at);
+        };
+        let option = self.choose(at, player);
+        let edge = self.tree[at].edges + index(option);
+        match self.links.get(edge) {
+            Some(&child) if child != NONE => Ok(Step::Into(child)),
+            _ => self.create(game, eval, at, [option, 0]),
         }
     }
 

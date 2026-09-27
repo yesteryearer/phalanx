@@ -82,6 +82,48 @@ fn diogenes_rule_is_the_default() {
 }
 
 #[test]
+fn choices_say_who_chooses_and_among_how_many() {
+    let moves = Choices::Actions(Player::First, &[4_u16, 5, 6]);
+    assert_eq!((moves.player(), moves.count()), (Player::First, 3));
+    let picks = Choices::<u16>::Picks(Player::Second, 4);
+    assert_eq!((picks.player(), picks.count()), (Player::Second, 4));
+}
+
+/// A move that lists no actions: a broken game.
+struct NoActions;
+
+impl Game for NoActions {
+    type State = u8;
+    type Action = u8;
+
+    fn node(&self, _: &u8) -> phalanx_search::Node {
+        phalanx_search::Node::Move(Player::First)
+    }
+
+    fn actions(&self, _: &u8, out: &mut Vec<u8>) {
+        out.clear();
+    }
+
+    fn play(&self, _: &u8, _: u8) -> Option<u8> {
+        None
+    }
+
+    fn play_joint(&self, _: &u8, _: [u32; 2]) -> Option<u8> {
+        None
+    }
+}
+
+#[test]
+fn a_guided_root_without_actions_stops_the_search() {
+    // A guided search lists the root's actions before its first simulation.
+    let mut s = Search::new(guided(ALPHAZERO, 3));
+    assert_eq!(
+        s.run(&NoActions, &0, &mut Zero, &mut SplitMix64::new(1)),
+        Err(SearchError::NoActions)
+    );
+}
+
+#[test]
 fn alphazero_s_rule_follows_the_priors_trip_by_trip() {
     // After each trip, the root's children's visits (A, B, C), the tree's size, and B's value
     // (design-achilles 3.1, G1). Trip 1 ties at 0 and goes to the strongest prior, B. Trip 3 goes into B

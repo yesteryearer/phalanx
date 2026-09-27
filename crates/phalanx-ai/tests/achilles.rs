@@ -82,6 +82,21 @@ fn where_both_sides_choose_each_kills() {
     assert_eq!(pick(Side::Sparta), "S: e7>d6");
 }
 
+#[test]
+fn he_owes_only_what_the_position_asks() {
+    let rules = Ruleset::default();
+    let mut a = achilles(50, 1);
+    // Athens' e4 can kill f5 or wound e5; Sparta has no striker at all.
+    let combat: State = rules.parse("A C 5 0-0 AHe4N4 SHe5N4 SHf5SE1").unwrap();
+    assert_eq!(a.choose_action(&combat), None, "a combat is pending");
+    assert!(a.choose_assignment(&combat, Side::Sparta).picks().is_empty(), "Sparta has no choice");
+    let picks = a.choose_assignment(&combat, Side::Athens);
+    assert_eq!(rules.validate_assignment(&combat, Side::Athens, &picks), Ok(()));
+    assert_eq!(a.search().root(), Some(Root::Pick(Seat::First)));
+    let q39: State = rules.parse(Q39).unwrap();
+    assert!(a.choose_assignment(&q39, Side::Athens).picks().is_empty(), "no combat is pending");
+}
+
 /// Positions along `games` seeded uniform games, every `every`th, and the joint picks the actions lead to.
 fn positions(games: u64, every: usize) -> Vec<State> {
     let game = Phalanx::default();

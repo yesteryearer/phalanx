@@ -403,7 +403,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 #[allow(clippy::float_cmp, reason = "the toys' values are exact binary fractions")]
 mod tests {
-    use super::{Change, Options, Q39, parse, run, trips};
+    use super::{Change, Options, Q39, decides, parse, run, trips};
     use phalanx_search::toys::{Explicit, MINIMAX};
     use phalanx_search::{Choices, Evaluator, FirstPlay, Player, Root, Settings};
 
@@ -514,6 +514,36 @@ mod tests {
             }
         }
         open.is_empty() && !in_string
+    }
+
+    #[test]
+    fn a_pick_at_the_root_is_named() {
+        // Only Athens chooses: e4 strikes e5 or f5. After g5-g6:SW at the worked example, only Sparta's e5
+        // chooses, between e4 and d4.
+        for (ppn, side) in [
+            ("A C 5 0-0 AHe4N4 SHe5N4 SHf5SE1", "\"taken\":\"A: e4>"),
+            (
+                "A C 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6SW4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3",
+                "\"taken\":\"S: e5>",
+            ),
+        ] {
+            let line = vec!["--trips".to_string(), "2".into(), "--position".into(), ppn.into()];
+            let json = run(&line).expect("a walk-through");
+            assert!(json.contains(side), "{ppn}");
+            assert!(json.contains("picks targets"), "{ppn}");
+            assert!(balanced(&json), "{ppn}");
+        }
+    }
+
+    #[test]
+    fn what_decides_in_words() {
+        assert_eq!(decides(Root::Move(Player::First)), "Athens moves");
+        assert_eq!(decides(Root::Pick(Player::Second)), "Sparta picks targets");
+        assert_eq!(decides(Root::Pair([2, 2])), "both sides pick targets, blind");
+        assert_eq!(decides(Root::Over(0.5)), "the game is over, 0.5 to Athens");
+        // The shape check reads escaped quotes inside strings.
+        assert!(balanced("{\"a\\\"b\":[1]}"));
+        assert!(!balanced("{\"a\":[1}"));
     }
 
     #[test]

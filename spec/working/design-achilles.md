@@ -376,6 +376,14 @@ The visits are then [2, 3], and `root()` is `Pick(Second)`.
   - recorded in BENCHMARKS.md with the cost of one pretend-network call.
 - **Diogenes' search:** measured before and after, in instructions retired (the method of BENCHMARKS.md). It must not slow down: his path gains only the choice of `first_play`.
 
+*As built* (BENCHMARKS.md has the numbers):
+- **Achilles' search** runs 3,200 simulations a second from START and 10,100 at Q39, under load. Nearly every simulation costs one call of the pretend network: 288 µs at START and 338 µs at Q39.
+- **Diogenes' results are bit for bit the same,** but his simulations take 0.9% more instructions: medians of 15,380 before and 15,526 after.
+  - The cost comes from the shared search's new branches and its larger vertex.
+  - Giving guided search a step of its own, which leaves Diogenes' `step` exactly as it was, and reading the flag once a simulation each moved the count by no more than its noise.
+  - The step of its own was kept.
+- **Line coverage** after S7: phalanx-search 98.95% and phalanx-ai 96.55%. After Diogenes' build they were 98.98% and 96.40%.
+
 ## 5. Slices
 
 Each slice is strict TDD:
