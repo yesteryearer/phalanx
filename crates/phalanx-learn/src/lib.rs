@@ -4,6 +4,8 @@
 //! - [`encode`]: the network's view of a position, 26 features per tile and 13 whole-board numbers from
 //!   the side to act's view, the moves' slots and the picks' triples, and the tables of move geometry
 //!   and displacements the network reads them with.
+//! - [`net`]: batched evaluation. Each search runs on its own thread, and its evaluator blocks while the
+//!   driver has the network judge every waiting position at once.
 //!
 //! The rules engine stays integer-only; the floats live here.
 #![forbid(unsafe_code)]
@@ -18,3 +20,4 @@
 )]
 
 pub mod encode;
+pub mod net;
