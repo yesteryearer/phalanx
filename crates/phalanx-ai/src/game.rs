@@ -4,7 +4,7 @@ use phalanx_core::{
     Action, Assignment, AssignmentError, Options, Outcome, Phase, Pick, Ruleset, Side, State,
     Strikers,
 };
-use phalanx_search::{Game, Node, Player as Seat};
+use phalanx_search::{Game, Node, Player as Seat, SplitMix64};
 
 /// Phalanx as the search sees it (spec 6.7), with Athens as the first player.
 ///
@@ -34,6 +34,35 @@ impl Phalanx {
     pub const fn rules(&self) -> &Ruleset {
         &self.rules
     }
+
+    /// A uniform playout from `s` to the end of the game (spec 6.7), as Athens' payoff: what
+    /// `phalanx_search::playout` does over this game, but without listing any actions.
+    ///
+    /// Each action is drawn with the core's `random_action`, which takes one draw or more; at a joint
+    /// pick it draws below the first side's options, then below the second's. Both playouts draw every
+    /// action and pick uniformly, but from the same seed they take different paths. `None` would mean a
+    /// broken contract, which the core rules out.
+    pub fn playout(&self, s: &State, rng: &mut SplitMix64) -> Option<f32> {
+        let mut s = *s;
+        loop {
+            s = match self.node(&s) {
+                Node::Over(payoff) => return Some(payoff),
+                Node::Move(_) => {
+                    let action = self.rules.random_action(&s, |n| draw(rng, n))?;
+                    self.play(&s, action)?
+                }
+                Node::Joint([first, second]) => {
+                    let picks = [draw(rng, first), draw(rng, second)];
+                    self.play_joint(&s, picks)?
+                }
+            };
+        }
+    }
+}
+
+/// A uniform draw below `n`.
+fn draw(rng: &mut SplitMix64, n: u32) -> u32 {
+    u32::try_from(rng.below(u64::from(n))).unwrap_or(0)
 }
 
 /// The search's player for a side: Athens moves first.
@@ -116,7 +145,7 @@ impl Game for Phalanx {
 mod tests {
     use super::Phalanx;
     use phalanx_core::{Action, State};
-    use phalanx_search::{Game, Node, Player};
+    use phalanx_search::{Game, Node, Player, SplitMix64};
 
     const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
 
@@ -236,5 +265,67 @@ mod tests {
         let mut actions = vec![any];
         game.actions(&joint, &mut actions);
         assert!(actions.is_empty(), "no actions while the picks are owed");
+    }
+
+    /// `seed`'s generator after `draws` draws.
+    fn advanced(seed: u64, draws: usize) -> u64 {
+        let mut rng = SplitMix64::new(seed);
+        for _ in 0..draws {
+            rng.next_u64();
+        }
+        rng.state()
+    }
+
+    #[test]
+    fn a_playout_draws_each_action_with_the_cores_sampler() {
+        // Athens scores its fifth point at turn 21 whatever Sparta does, so a playout from turn 20 takes
+        // one action. Sparta's h8 and i8 offer 42 candidates, 30 of them legal. Seed 0's first draw
+        // below 42, 37, is legal, so the playout draws once; seed 9's first, 28, is i8's step off the
+        // board, so it draws again and takes 31.
+        let game = Phalanx::default();
+        let s = at(&game, "S M 20 4-0 AHa2N4 AHe5N4 SHh8S4 SHi8S4");
+        for (seed, draws) in [(0, 1), (9, 2)] {
+            let mut rng = SplitMix64::new(seed);
+            assert_eq!(game.playout(&s, &mut rng), Some(1.0), "seed {seed}");
+            assert_eq!(rng.state(), advanced(seed, draws), "seed {seed} draws {draws} times");
+        }
+    }
+
+    #[test]
+    fn a_playout_draws_each_sides_pick_at_a_joint_position() {
+        // At turn 120 this joint pick is the game's last decision. Athens' d6 has two options and
+        // Sparta's d7 and e7 four between them; no combination kills, and Athens leads on points at the
+        // round limit. So the playout draws below 2, then below 4, and Athens wins.
+        let game = Phalanx::default();
+        let s = at(&game, "S C 120 1-0 AHc6NW4 AHd6N4 AHe6NE4 SHd7S4 SHe7S4 SHe8S4");
+        assert_eq!(game.node(&s), Node::Joint([2, 4]));
+        let mut rng = SplitMix64::new(5);
+        assert_eq!(game.playout(&s, &mut rng), Some(1.0));
+        assert_eq!(rng.state(), advanced(5, 2));
+    }
+
+    #[test]
+    fn a_playout_draws_the_first_sides_pick_first() {
+        // Only Athens' e4 picks here: option 0 strikes e5's rear for 2, and option 1 kills f5 through its
+        // side. At the round limit, with points level, more pieces wins: Sparta after option 0, and
+        // nobody after option 1. Athens' pick is the first of the two draws. Seed 0's first draw below 2
+        // is 1 and its second is 0; seed 3's are the other way round.
+        let game = Phalanx::default();
+        let s = at(&game, "S C 120 0-0 AHe4N4 SHe5N4 SHf5SE1");
+        assert_eq!(game.node(&s), Node::Joint([2, 1]));
+        for (seed, payoff) in [(0, 0.0), (3, -1.0)] {
+            let mut rng = SplitMix64::new(seed);
+            assert_eq!(game.playout(&s, &mut rng), Some(payoff), "seed {seed}");
+            assert_eq!(rng.state(), advanced(seed, 2), "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn a_playout_from_a_finished_game_draws_nothing() {
+        let game = Phalanx::default();
+        let mut rng = SplitMix64::new(1);
+        let over = at(&game, "S E 8 0-0 SHe6S4 = S annihilation");
+        assert_eq!(game.playout(&over, &mut rng), Some(-1.0));
+        assert_eq!(rng.state(), advanced(1, 0));
     }
 }

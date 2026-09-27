@@ -17,6 +17,16 @@ The spec's throughput target for the native engine (section 11.5) is at least 25
   - Instructions depend on neither the load nor the core, and the counts vary by under 1% between runs. The tables give them per unit of work: a ply, a playout, a `play`, a value or a decision.
 - A change is kept only if the digest of 1,000 random games (`crates/phalanx-core/tests/core/digest.rs`) and the whole suite stay unchanged.
 
+**Where it stands** after the four changes below, in instructions per unit of work. Counts from different runs of the harness vary by under 1%.
+
+| Workload | Baseline (ac28404) | Now | Change |
+|---|---|---|---|
+| Random ply of the engine benchmark | 37,501 | 29,087 | −22% |
+| Uniform playout of a whole game | 2,931,461 | 330,754, drawn with the core's sampler | −89%, nearly nine times fewer |
+| `play` in an expansion | 12,824 | 2,806 | −78% |
+| Heuristic value | 26,639 | 5,963 | −78% |
+| One-move decision | 5,499,331 | 1,948,187 | −65% |
+
 **1. Lookups in a table built once per query.** The combat and formation queries used to find each piece by binary search of both armies, dozens of times per ply: design-m1 kept the state free of any auxiliary grid.
 - They now build a 256-entry tile table once per query, in about 20 ns, and look everything up in it.
 - `State` itself is unchanged, so it grows no bigger in a search tree.
@@ -57,6 +67,25 @@ The spec's throughput target for the native engine (section 11.5) is at least 25
 | One-move decision | 2,336,685 | 1,948,187 | −17% | 210 µs | 160 µs | −24% |
 
 The heuristic's profile afterwards has no single hot spot. Exposure is about 30%, the core's `walls` 27%, the pass itself 14%, marking the tiles next to each side 11%, and the nearest-enemy distances 9%.
+
+**4. Playouts that draw one action instead of listing them all.** A playout listed every legal action, about 160 on average, to take one, and the listing was 78% of its cost.
+- The core's `random_action` draws a candidate from the pieces' tables of turns, steps and two-tile steps, and draws again while the candidate is illegal.
+  - Every legal action is exactly one candidate, so each is equally likely. A law over random positions proves the exactly-once part, and four planted bugs each failed the tests.
+  - Along 500 random games it took 1.86 draws per action on average, and 19 at most.
+- `Phalanx::playout` draws each action that way, and each joint pick as the generic playout does.
+  - From the same seed it takes a different path from the generic playout's, but it draws every action and pick just as uniformly.
+  - It needs no buffer, and the allocation guard runs it too.
+- Both playouts were measured in one build, over 1,000 whole games from the start each.
+  - Its instructions run at a lower rate per cycle, so its time falls fourfold where its instructions fall sixfold.
+
+| Workload | Instructions before | After | Change | Time before | After | Change |
+|---|---|---|---|---|---|---|
+| Uniform playout of a whole game | 1,978,063 | 330,754 | −83% | 188 µs | 47 µs | −75% |
+
+The fast playout's profile afterwards:
+- about 48% is spent finding the strikers and resolving each combat;
+- about 28% is the sampler;
+- about 10% is `apply_action` checking again an action the sampler has already found legal.
 
 ## The search plumbing, before any optimisation: 2026-09-27, commit 8c137ac
 

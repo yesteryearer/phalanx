@@ -337,6 +337,17 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(96))]
 
     #[test]
+    fn a_playout_ends_with_a_payoff_and_its_seed_repeats_it(
+        s in any::<bool>().prop_flat_map(arb_position),
+        seed in any::<u64>(),
+    ) {
+        let game = Phalanx::default();
+        let payoff = game.playout(&s, &mut SplitMix64::new(seed));
+        prop_assert!(matches!(payoff, Some(v) if [-1.0, 0.0, 1.0].contains(&v)), "{:?}", payoff);
+        prop_assert_eq!(game.playout(&s, &mut SplitMix64::new(seed)), payoff);
+    }
+
+    #[test]
     fn the_evaluation_matches_its_plain_computation(
         s in any::<bool>().prop_flat_map(arb_position)
     ) {

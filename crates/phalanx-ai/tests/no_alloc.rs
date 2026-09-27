@@ -46,8 +46,8 @@ const POSITIONS: &str = include_str!("../../../tests/reference/positions.tsv");
 
 /// Every reference position: its node and actions, each action played, every combination of both
 /// sides' picks where the action leads to a joint pick, the stand-in picks there, and the heuristic value
-/// of each position reached; and in every sixteenth position, a whole uniform playout and a one-move
-/// decision.
+/// of each position reached; and in every sixteenth position, a whole uniform playout of each kind and a
+/// one-move decision.
 #[test]
 fn the_plumbing_never_allocates() {
     let rules = Ruleset::default();
@@ -86,6 +86,7 @@ fn the_plumbing_never_allocates() {
             }
             if i.is_multiple_of(16) {
                 let _ = black_box(playout(&game, s, &mut rng, &mut scratch));
+                let _ = black_box(game.playout(s, &mut rng));
                 let _ = black_box(one_move.choose_action(s));
             }
         }

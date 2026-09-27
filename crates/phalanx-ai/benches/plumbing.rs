@@ -53,7 +53,8 @@ fn adapter(c: &mut Criterion) {
     });
 }
 
-/// The leaf values: sixteen whole uniform playouts from the start, and the heuristic value.
+/// The leaf values: sixteen whole uniform playouts from the start, listing every action or drawing each
+/// with the core's sampler, and the heuristic value.
 fn leaves(c: &mut Criterion) {
     let game = Phalanx::default();
     let (start, q39, _) = positions(&game);
@@ -68,6 +69,15 @@ fn leaves(c: &mut Criterion) {
                 total +=
                     playout(&game, black_box(&start), &mut SplitMix64::new(seed), &mut actions)
                         .unwrap_or(0.0);
+            }
+            total
+        });
+    });
+    group.bench_function("16 from the start, drawn with the core's sampler", |b| {
+        b.iter(|| {
+            let mut total = 0.0_f32;
+            for seed in 0..16 {
+                total += game.playout(black_box(&start), &mut SplitMix64::new(seed)).unwrap_or(0.0);
             }
             total
         });

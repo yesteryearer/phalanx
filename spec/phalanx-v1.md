@@ -580,7 +580,7 @@ The owner writes the search itself with Claude: selection, expansion, backup, an
   - every pairing is played twice from the same seeds, once from each side;
   - it is deterministic: the same results and records whatever the number of threads, which is 2 by default under the development machine's load limit;
   - it reports each player's score with a 95% interval, the results by side and by ending, and, on request, every game's record (5.6).
-- **Leaf values:** a uniformly random playout for any game, and section 7's evaluation turned into a value between −1 and 1. The search's own interface for values and priors is designed together with the search.
+- **Leaf values:** a uniformly random playout for any game; for Phalanx, a faster one that draws each action with the core's `random_action` (6.3) instead of listing them all; and section 7's evaluation turned into a value between −1 and 1. The search's own interface for values and priors is designed together with the search.
 - **Speed.** The calls the search makes are benchmarked and recorded (11.5). The core is profiled and optimised where the profile points, with its behaviour unchanged, and each change is benchmarked before and after.
 
 ---

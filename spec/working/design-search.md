@@ -196,7 +196,7 @@ A phase-C position whose strikers all have one option is `Joint([1, 1])`, and `p
 ### 3.2 Leaf values (`value.rs`)
 
 - **`Heuristic::new(scale)`,** by default 24. `value(rules, s) -> f32` is C5, computed from `evaluate` for both sides in f64 and returned as f32. A finished game gives exactly ±1 or 0.
-- **The uniform playout** is `phalanx_search::playout` over `Phalanx`. A faster Phalanx-specific playout comes only if the profile asks for one (section 4).
+- **The uniform playout** is `phalanx_search::playout` over `Phalanx`. A faster Phalanx-specific playout was to come only if the profile asked for one (section 4). It did: listing the actions took 78% of a playout. So `Phalanx::playout` draws each action with the core's `random_action`, a rejection sampler over the pieces' candidates, and each joint pick as the generic playout does. It takes six times fewer instructions (B8c).
 - **The search's own interface** for values and priors is part of the search, so we design it in the session. The components exist now.
 
 ### 3.3 The arena (`arena.rs`, `bin/arena.rs`)
@@ -267,6 +267,16 @@ endings: centre 181, annihilation 3, round limit 16 (1 drawn); mean length 64.5 
 4. **Record** each slice's before and after numbers in BENCHMARKS.md. A change that does not pay for itself is dropped.
 
 The search's own layout (the node arena, the edge arrays, keeping the tree between moves, parallel search) is ours to decide in the session.
+
+**As built** (numbers in BENCHMARKS.md, counted in instructions retired, which the machine's load does not skew):
+- **B8a:** lookups in a tile table built once per combat or formation query. Playouts need 29% fewer instructions, `play` 68% fewer and one-move decisions 58% fewer.
+- **B8b:** `play` resolves first and keeps the pending combat when a pick is missing, so it finds the strikers once. `play` needs 30% fewer instructions.
+- **B8d:** the evaluation computes both views in one pass. The heuristic value needs 63% fewer instructions.
+- **B8c:** the core's rejection sampler, and `Phalanx::playout` built on it. A playout needs six times fewer instructions than the generic one.
+- **Build settings** were not tried. Everything above changed the code, and the digest of 1,000 games never moved.
+- **Next, if wanted:**
+  - resolving a combat, whose strikers pass is now the largest part of a fast playout;
+  - `apply_action` checking again an action the sampler has already found legal.
 
 ## 5. Test-first slices
 
