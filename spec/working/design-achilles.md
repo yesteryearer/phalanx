@@ -267,6 +267,17 @@ The trip builder is generic over the game, so the toys check it exactly. The JSO
 - the options at each step, with P, visits, Q, the bonus and the score;
 - Achilles' trips and Diogenes' side by side, one trip at a time.
 
+*As built:*
+- **Published** at https://claude.ai/artifact/B1yU85t4rb7zfXTorn1JoX, from the traces of Q39 and START at 12 trips, seed 1. Rebuilt at d51ef45, the traces came out byte for byte the same.
+- **`spec/explorations/achilles-data/build.js`** compacts the traces and writes them into the page. It keeps each step's eight strongest options in the search's own order: the higher score, then the stronger prior, then the first in the list. It stops unless that order puts the option taken first, the one the window predicted. It also checks each trip's root visits, and writes each trip's story in words.
+- **Each step of a trip has its own board**, drawn as the game draws it:
+  - a move as the game previews one;
+  - picks as strike arrows;
+  - the combat just before, with the game's crosses for the fallen and damage badges for the hurt;
+  - at the root, the tiles where the moves tried so far end, shaded by their visits.
+- **Diogenes' first trip has no options to show:** his root is expanded by the trip itself. The page says so, and names the move it takes.
+- **The notes quote only the traces**, apart from one fact from a 60-trip run at Q39. The blind pick after `g5-f5:NW` has tried all four pairs by trip 15, and its regret matching first weighs them on trip 21. By trip 30, Athens' average mix puts 0.986 on f5 striking e5.
+
 ## 3. Tests and fixtures
 
 ### 3.1 The guided search on the toys (`phalanx-search/tests/guided.rs`)
