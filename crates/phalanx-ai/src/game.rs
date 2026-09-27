@@ -17,7 +17,8 @@ use phalanx_search::{Game, Node, Player as Seat, SplitMix64};
 ///   combination of both sides' picks reaches its own position.
 /// - A combat in which no striker has two targets has nothing to decide, so [`Game::play`] resolves it
 ///   with the action.
-/// - A finished game is a [`Node::Over`] worth +1 when Athens wins, −1 when Sparta wins and 0 for a draw.
+/// - A finished game is a [`Node::Over`] worth `1 − turn / 10,000` when Athens wins, the negation when
+///   Sparta wins, and 0 for a draw: quicker wins count a little more (design-diogenes D7).
 /// - An illegal action, a pick past a side's options, or a call in the wrong phase gives `None`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Phalanx {
@@ -73,11 +74,19 @@ const fn seat(side: Side) -> Seat {
     }
 }
 
-/// A finished game's payoff to Athens: +1 for its win, −1 for Sparta's, and 0 for a draw.
-pub(crate) fn payoff(outcome: Outcome) -> f32 {
+/// A finished game's payoff to Athens (design-diogenes D7): `1 − turn / 10,000` for its win, the negation
+/// for Sparta's, and 0 for a draw, where `turn` is the turn the game ended on. Quicker wins count a little
+/// more, and slower losses a little less badly. The latest win, at turn 120, is still worth 0.988, more
+/// than any heuristic value reaches.
+pub(crate) fn payoff(outcome: Outcome, turn: u16) -> f32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a value in [0.988, 1) rounds to the nearest f32"
+    )]
+    let win = (1.0 - f64::from(turn) / 10_000.0) as f32;
     match outcome.winner {
-        Some(Side::Athens) => 1.0,
-        Some(Side::Sparta) => -1.0,
+        Some(Side::Athens) => win,
+        Some(Side::Sparta) => -win,
         None => 0.0,
     }
 }
@@ -95,7 +104,7 @@ impl Game for Phalanx {
         match s.phase() {
             Phase::Move => Node::Move(seat(s.to_act())),
             Phase::Combat => Node::Joint(choosers(&self.rules.strikers(s)).map(|k| 1u32 << k)),
-            Phase::Over(outcome) => Node::Over(payoff(outcome)),
+            Phase::Over(outcome) => Node::Over(payoff(outcome, s.turn())),
         }
     }
 
@@ -237,15 +246,15 @@ mod tests {
     }
 
     #[test]
-    fn finished_games_are_worth_their_payoff_to_athens() {
+    fn finished_games_are_worth_their_payoff_to_athens_quicker_wins_a_little_more() {
         let game = Phalanx::default();
         let centre = after(&game, "S M 20 4-0 AHa2N4 AHe5N4 SHh8S4 SHi8S4", "i8:SW");
         assert_eq!(show(&game, &centre), "A E 21 5-0 AHa2N4 AHe5N4 SHh8S4 SHi8SW4 = A centre");
-        assert_eq!(game.node(&centre), Node::Over(1.0));
+        assert_eq!(game.node(&centre), Node::Over(0.997_9), "1 − 21 / 10,000");
         // e6 turns to face e5's rear and strikes for 2, the last of Athens' health.
         let annihilated = after(&game, "S M 8 0-0 AHe5S2 SHe6N4", "e6:S");
         assert_eq!(show(&game, &annihilated), "S E 8 0-0 SHe6S4 = S annihilation");
-        assert_eq!(game.node(&annihilated), Node::Over(-1.0));
+        assert_eq!(game.node(&annihilated), Node::Over(-0.999_2), "Sparta wins at turn 8");
         let drawn = after(&game, "S M 120 1-1 AHa2N4 SHi9S4", "i9:SW");
         assert_eq!(show(&game, &drawn), "S E 120 1-1 AHa2N4 SHi9SW4 = D round-limit");
         assert_eq!(game.node(&drawn), Node::Over(0.0));
@@ -286,7 +295,7 @@ mod tests {
         let s = at(&game, "S M 20 4-0 AHa2N4 AHe5N4 SHh8S4 SHi8S4");
         for (seed, draws) in [(0, 1), (9, 2)] {
             let mut rng = SplitMix64::new(seed);
-            assert_eq!(game.playout(&s, &mut rng), Some(1.0), "seed {seed}");
+            assert_eq!(game.playout(&s, &mut rng), Some(0.997_9), "seed {seed}: won at turn 21");
             assert_eq!(rng.state(), advanced(seed, draws), "seed {seed} draws {draws} times");
         }
     }
@@ -295,12 +304,12 @@ mod tests {
     fn a_playout_draws_each_sides_pick_at_a_joint_position() {
         // At turn 120 this joint pick is the game's last decision. Athens' d6 has two options and
         // Sparta's d7 and e7 four between them; no combination kills, and Athens leads on points at the
-        // round limit. So the playout draws below 2, then below 4, and Athens wins.
+        // round limit. So the playout draws below 2, then below 4, and Athens wins at turn 120.
         let game = Phalanx::default();
         let s = at(&game, "S C 120 1-0 AHc6NW4 AHd6N4 AHe6NE4 SHd7S4 SHe7S4 SHe8S4");
         assert_eq!(game.node(&s), Node::Joint([2, 4]));
         let mut rng = SplitMix64::new(5);
-        assert_eq!(game.playout(&s, &mut rng), Some(1.0));
+        assert_eq!(game.playout(&s, &mut rng), Some(0.988));
         assert_eq!(rng.state(), advanced(5, 2));
     }
 
@@ -313,7 +322,7 @@ mod tests {
         let game = Phalanx::default();
         let s = at(&game, "S C 120 0-0 AHe4N4 SHe5N4 SHf5SE1");
         assert_eq!(game.node(&s), Node::Joint([2, 1]));
-        for (seed, payoff) in [(0, 0.0), (3, -1.0)] {
+        for (seed, payoff) in [(0, 0.0), (3, -0.988)] {
             let mut rng = SplitMix64::new(seed);
             assert_eq!(game.playout(&s, &mut rng), Some(payoff), "seed {seed}");
             assert_eq!(rng.state(), advanced(seed, 2), "seed {seed}");
@@ -325,7 +334,7 @@ mod tests {
         let game = Phalanx::default();
         let mut rng = SplitMix64::new(1);
         let over = at(&game, "S E 8 0-0 SHe6S4 = S annihilation");
-        assert_eq!(game.playout(&over, &mut rng), Some(-1.0));
+        assert_eq!(game.playout(&over, &mut rng), Some(-0.999_2));
         assert_eq!(rng.state(), advanced(1, 0));
     }
 }
