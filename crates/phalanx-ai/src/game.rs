@@ -36,6 +36,16 @@ impl Phalanx {
         &self.rules
     }
 
+    /// `side`'s picks for `option` at the joint pick `s` (spec 6.7): bit j of the option sends the side's
+    /// j-th striker with two targets, in tile order, front-left (0) or front-right (1). `None` outside
+    /// phase C, or for an option of 2^k or more when the side has k such strikers.
+    pub fn assignment(&self, s: &State, side: Side, option: u32) -> Option<Assignment> {
+        if s.phase() != Phase::Combat {
+            return None;
+        }
+        picks(&self.rules.strikers(s), side, option)
+    }
+
     /// A uniform playout from `s` to the end of the game (spec 6.7), as Athens' payoff: what
     /// `phalanx_search::playout` does over this game, but without listing any actions.
     ///
@@ -91,6 +101,22 @@ pub(crate) fn payoff(outcome: Outcome, turn: u16) -> f32 {
     }
 }
 
+/// `side`'s picks for `option`, among the combat's `strikers`: bit j for its j-th chooser in tile order.
+fn picks(strikers: &Strikers, side: Side, option: u32) -> Option<Assignment> {
+    let mut assignment = Assignment::new();
+    let mut bit = 0u32;
+    for st in strikers.choosers(side) {
+        if let Options::Two { left, right } = st.options {
+            let front_right = option.checked_shr(bit).unwrap_or(0) & 1 == 1;
+            let _ = assignment
+                .insert(Pick { striker: st.tile, target: if front_right { right } else { left } });
+            bit += 1;
+        }
+    }
+    // An option of 2^k or more names no way to send k strikers.
+    (option.checked_shr(bit).unwrap_or(0) == 0).then_some(assignment)
+}
+
 /// How many strikers with two options each side has, Athens first.
 fn choosers(strikers: &Strikers) -> [usize; 2] {
     Side::BOTH.map(|side| strikers.choosers(side).count())
@@ -125,35 +151,21 @@ impl Game for Phalanx {
         }
     }
 
-    fn play_joint(&self, s: &State, picks: [u32; 2]) -> Option<State> {
+    fn play_joint(&self, s: &State, [athens, sparta]: [u32; 2]) -> Option<State> {
         if s.phase() != Phase::Combat {
             return None;
         }
         let strikers = self.rules.strikers(s);
-        let mut assignments = [Assignment::new(), Assignment::new()];
-        for ((side, option), assignment) in Side::BOTH.into_iter().zip(picks).zip(&mut assignments)
-        {
-            let mut bit = 0u32;
-            for st in strikers.choosers(side) {
-                if let Options::Two { left, right } = st.options {
-                    let target = if (option >> bit) & 1 == 0 { left } else { right };
-                    let _ = assignment.insert(Pick { striker: st.tile, target });
-                    bit += 1;
-                }
-            }
-            // An option of 2^k or more names no way to send k strikers.
-            if option >> bit != 0 {
-                return None;
-            }
-        }
-        self.rules.resolve_combat(s, &assignments[0], &assignments[1]).ok().map(|(next, _)| next)
+        let athens = picks(&strikers, Side::Athens, athens)?;
+        let sparta = picks(&strikers, Side::Sparta, sparta)?;
+        self.rules.resolve_combat(s, &athens, &sparta).ok().map(|(next, _)| next)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::Phalanx;
-    use phalanx_core::{Action, State};
+    use phalanx_core::{Action, Side, State};
     use phalanx_search::{Game, Node, Player, SplitMix64};
 
     const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
@@ -222,6 +234,28 @@ mod tests {
         assert_eq!(reached([1, 1]), with(4, 4), "neither takes damage");
         assert_eq!(game.play_joint(&joint, [2, 0]), None, "Athens has only two options");
         assert_eq!(game.play_joint(&joint, [0, 2]), None, "and so has Sparta");
+    }
+
+    #[test]
+    fn an_option_becomes_a_sides_picks() {
+        let game = Phalanx::default();
+        let joint = after(&game, Q39, "g5-g6:NW");
+        let picks = |side, option| {
+            game.assignment(&joint, side, option).map(|a| game.rules().show(&(side, a)).to_string())
+        };
+        assert_eq!(picks(Side::Athens, 0).as_deref(), Some("A: g6>f6"));
+        assert_eq!(picks(Side::Athens, 1).as_deref(), Some("A: g6>g7"));
+        assert_eq!(picks(Side::Sparta, 0).as_deref(), Some("S: e5>e4"));
+        assert_eq!(picks(Side::Sparta, 1).as_deref(), Some("S: e5>d4"));
+        assert_eq!(picks(Side::Athens, 2), None, "past Athens' two options");
+        let s = at(&game, "S C 8 0-0 AHc6NW4 AHd6N4 AHe6NE4 SHd7S4 SHe7S4 SHe8S4");
+        let sparta = |option| {
+            game.assignment(&s, Side::Sparta, option)
+                .map(|a| game.rules().show(&(Side::Sparta, a)).to_string())
+        };
+        assert_eq!(sparta(1).as_deref(), Some("S: d7>c6 e7>e6"));
+        assert_eq!(sparta(2).as_deref(), Some("S: d7>d6 e7>d6"));
+        assert_eq!(game.assignment(&at(&game, Q39), Side::Athens, 0), None, "no combat is pending");
     }
 
     #[test]
