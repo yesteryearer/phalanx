@@ -275,7 +275,7 @@ impl Player for Diogenes { ... }
 | P8 | Determinism | The same seed gives the same choices. |
 | P9 | The arena | `diogenes` and `diogenes:sims=<n>:c=<c_init>` parse, and bad ones are refused. |
 | P10 | No allocation | A second search from the same position allocates nothing. |
-| P11 | Against random play (release only) | 5 pairs at 1,000 simulations against the uniform player, through the arena: at least 9 of 10. The budget is above any position's number of moves, 281 at most in 1,000 random games, so every move at the root gets a visit. |
+| P11 | Against random play (release only) | 5 pairs at 1,000 simulations against the uniform player, through the arena: at least 9 of 10. The budget is above any position's number of moves, 281 at most in 1,000 random games, so every move at the root gets a visit. *Changed during the build:* the budget was 200 simulations, below the start's 221 moves. There, before M5's change, Diogenes scored 0.30. With the fixes it wins 10 of 10 at 200 as well. |
 
 ## 4. Speed
 
