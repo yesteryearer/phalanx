@@ -6,8 +6,9 @@
 //! ```
 //!
 //! The players are `uniform`, `one-move` (at section 7's temperature, 1.5), `one-move:t=<temperature>`,
-//! and `diogenes` with optional `:sims=<simulations>` and `:c=<c_init>` (spec 6.8). It prints X's results;
-//! with `--records` it also writes every game's record to `DIR/game-0001.txt` and on.
+//! `diogenes` (spec 6.8) and `achilles` (spec 6.9), each of the last two with optional
+//! `:sims=<simulations>` and `:c=<c_init>`. It prints X's results; with `--records` it also writes every
+//! game's record to `DIR/game-0001.txt` and on.
 #![forbid(unsafe_code)]
 #![deny(
     clippy::unwrap_used,
@@ -21,7 +22,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use phalanx_ai::{Arena, Diogenes, OneMove, Player, Uniform};
+use phalanx_ai::{Achilles, Arena, Diogenes, OneMove, Player, Uniform};
 use phalanx_core::{Ruleset, State};
 use phalanx_search::Settings;
 
@@ -31,21 +32,28 @@ enum Spec {
     Uniform,
     OneMove { temperature: f64 },
     Diogenes(Settings),
+    Achilles(Settings),
 }
 
 impl Spec {
     /// `uniform`, `one-move`, `one-move:t=<temperature>` with a finite temperature of 0 or more, or
-    /// `diogenes` with optional `:sims=<n>`, at least 1, and `:c=<c_init>`, finite and 0 or more.
+    /// `diogenes` or `achilles`, each with optional `:sims=<n>`, at least 1, and `:c=<c_init>`, finite and
+    /// 0 or more.
     fn parse(text: &str) -> Result<Spec, String> {
         match text {
             "uniform" => Ok(Spec::Uniform),
             "one-move" => Ok(Spec::OneMove { temperature: 1.5 }),
-            _ if text == "diogenes" || text.starts_with("diogenes:") => Spec::diogenes(text),
+            _ if text == "diogenes" || text.starts_with("diogenes:") => {
+                Spec::search(text, "Diogenes", Settings::default()).map(Spec::Diogenes)
+            }
+            _ if text == "achilles" || text.starts_with("achilles:") => {
+                Spec::search(text, "Achilles", Achilles::settings()).map(Spec::Achilles)
+            }
             _ => {
                 let t = text.strip_prefix("one-move:t=").ok_or_else(|| {
                     format!(
-                        "unknown player {text:?}: uniform, one-move, one-move:t=<temperature> or \
-                         diogenes[:sims=<n>][:c=<c>]"
+                        "unknown player {text:?}: uniform, one-move, one-move:t=<temperature>, \
+                         diogenes[:sims=<n>][:c=<c>] or achilles[:sims=<n>][:c=<c>]"
                     )
                 })?;
                 match t.parse::<f64>() {
@@ -58,11 +66,11 @@ impl Spec {
         }
     }
 
-    /// Diogenes' settings from `diogenes[:sims=<n>][:c=<c>]`, the rest as by default.
-    fn diogenes(text: &str) -> Result<Spec, String> {
-        let mut settings = Settings::default();
+    /// A search player's settings from `<name>[:sims=<n>][:c=<c>]`, the rest as in `settings`: Diogenes'
+    /// or Achilles' own.
+    fn search(text: &str, name: &str, mut settings: Settings) -> Result<Settings, String> {
         for part in text.split(':').skip(1) {
-            let bad = || format!("bad Diogenes setting {part:?}: sims=<n> or c=<c>");
+            let bad = || format!("bad {name} setting {part:?}: sims=<n> or c=<c>");
             match part.split_once('=').ok_or_else(bad)? {
                 ("sims", n) => match n.parse::<u32>() {
                     Ok(n) if n >= 1 => settings.simulations = n,
@@ -75,7 +83,7 @@ impl Spec {
                 _ => return Err(bad()),
             }
         }
-        Ok(Spec::Diogenes(settings))
+        Ok(settings)
     }
 
     fn build(self, rules: &Ruleset, seed: u64) -> Box<dyn Player> {
@@ -85,6 +93,7 @@ impl Spec {
                 Box::new(OneMove::new(rules.clone(), seed, temperature))
             }
             Spec::Diogenes(settings) => Box::new(Diogenes::new(rules.clone(), seed, settings)),
+            Spec::Achilles(settings) => Box::new(Achilles::new(rules.clone(), seed, settings)),
         }
     }
 }
@@ -200,6 +209,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::{Options, Spec, parse, run};
+    use phalanx_ai::Achilles;
     use phalanx_search::Settings;
 
     fn args(text: &str) -> Vec<String> {
@@ -248,6 +258,25 @@ mod tests {
     }
 
     #[test]
+    fn achilles_and_his_settings() {
+        let with = |simulations, c_init| {
+            Spec::Achilles(Settings { simulations, c_init, ..Achilles::settings() })
+        };
+        assert_eq!(Spec::parse("achilles"), Ok(Spec::Achilles(Achilles::settings())));
+        assert_eq!(Spec::parse("achilles:sims=500"), Ok(with(500, 1.25)));
+        assert_eq!(Spec::parse("achilles:c=3:sims=1000"), Ok(with(1000, 3.0)));
+        for (bad, error) in [
+            ("achilles:", "bad Achilles setting \"\": sims=<n> or c=<c>"),
+            ("achilles:depth=3", "bad Achilles setting \"depth=3\": sims=<n> or c=<c>"),
+            ("achilles:sims=0", "bad simulations \"0\": a whole number of 1 or more"),
+            ("achilles:c=-1", "bad c \"-1\": a number of 0 or more"),
+        ] {
+            assert_eq!(Spec::parse(bad), Err(error.to_string()), "{bad}");
+        }
+        assert!(Spec::parse("achillesx").is_err(), "not an Achilles spec");
+    }
+
+    #[test]
     fn options_and_their_defaults() {
         assert_eq!(
             parse(&args(
@@ -280,8 +309,8 @@ mod tests {
             ("--x uniform --y uniform --colour red", "unknown option --colour"),
             (
                 "--x random --y uniform",
-                "unknown player \"random\": uniform, one-move, one-move:t=<temperature> or \
-                 diogenes[:sims=<n>][:c=<c>]",
+                "unknown player \"random\": uniform, one-move, one-move:t=<temperature>, \
+                 diogenes[:sims=<n>][:c=<c>] or achilles[:sims=<n>][:c=<c>]",
             ),
         ] {
             assert_eq!(parse(&args(line)), Err(error.to_string()), "{line}");

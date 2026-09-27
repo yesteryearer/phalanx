@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved for implementation (v2.4). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7); v2.4 the first search player, Diogenes v0.1 (6.8). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
+| **Status** | Approved for implementation (v2.5). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7); v2.4 the first search player, Diogenes v0.1 (6.8); v2.5 the scaffold of the first neural approach, Achilles v0.0 (6.9). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
@@ -48,7 +48,7 @@ These are explicitly not v1, and the architecture must not preclude them:
 
 - **Not now, but planned:**
   - Online play. It's the intended way the real game will be played; this spec makes the architecture network-ready (section 6.5).
-  - Stronger AI, such as trained networks. The first search player, Diogenes v0.1 (6.8), is built in milestone 3 on the plumbing of 6.7.
+  - Stronger AI, such as trained networks. The first search player, Diogenes v0.1 (6.8), is built in milestone 3 on the plumbing of 6.7. The first neural approach, Achilles, begins as the scaffold v0.0 (6.9), with a pretend network until one is trained.
   - The campaign, a desktop or Steam build, and a phone layout.
 - **Removed from the design for now:** mods (in-game bonuses) and first strike.
 - **One action per turn.** The owner capped this at one, "we'll see". v1 has no parameter for more: supporting more would first need a decision on whether one piece may act twice.
@@ -433,9 +433,10 @@ crates/
   phalanx-session/         a game in progress: turn phases, commit-then-reveal, clocks, resignation,
                            undo snapshots, the game record. Time is injected.
   phalanx-search/          the game interface the search works through, SplitMix64, toy games with known
-                           answers, and the search (6.7, 6.8). No dependencies at all.
+                           answers, and the search (6.7–6.9). No dependencies at all.
   phalanx-ai/              the Player interface, the one-move and uniform players, Phalanx as a game for the
-                           search, leaf values, Diogenes, and the arena where players meet (6.6–6.8, 7).
+                           search, leaf values, Diogenes, Achilles and the pretend network, the walk-through,
+                           and the arena where players meet (6.6–6.9, 7).
   phalanx-wasm/            WebAssembly bindings (wasm-bindgen) exposing the authority API.
   phalanx-py/              Python bindings (PyO3 and maturin). Milestone 4.
 web/                       Vue 3 + TypeScript + Vite app; the Web Worker hosts phalanx-wasm.
@@ -604,6 +605,37 @@ Diogenes v0.1 is the first search player: Monte Carlo tree search with no networ
 - **Determinism:** the same seed gives the same search on the same machine. Across platforms, the logarithm may differ in its last bit (the owner's call).
 - **Bounded** (11.4): no call panics, and a game that breaks its contract stops the search with an error. A tree holds at most one node per simulation, plus the root.
 - **In the arena** it plays as `diogenes`, at 3,000 simulations and c_init 1.25 by default (the acceptance sweep's choice, BENCHMARKS.md), or as `diogenes:sims=<n>:c=<c_init>`.
+
+### 6.9 The first neural approach: Achilles v0.0
+
+Achilles is the first neural approach: Monte Carlo tree search guided by a network's priors and value, as AlphaZero's is. The owner's call (2026-09-27): "don't change Diogenes, keep him as is with his strategy, make a new one achilles, the first neural approach."
+- v0.0 is the scaffold. A pretend network stands in, only for testing, until a trained one replaces it.
+- The first trained network makes v0.1.
+- The design, its fixtures and its slices are in `spec/working/design-achilles.md`.
+
+**Models and versions.** A dramatic shift in approach coins a new model and version (the owner's rule). A smaller change makes a new version of the same model.
+
+**One search.** Achilles runs on the search of 6.8, which gains what he needs. Diogenes keeps his settings, and tests pinned before the change hold him to his earlier results, bit for bit.
+
+**The guided search.** The settings gain `first_play`: Diogenes' `Untried` by default. `Fixed(x)` and `Reduced(r)` guide the search with priors.
+- **One call per new position.** Each new position where one player chooses is valued and given its priors in one call to the evaluator, as a network gives both at once.
+- **What counts as priors.** One weight per option, finite and 0 or more, with a positive total. They are scaled to sum to 1. Anything else stops the search with an error.
+- **The choice.** The walk takes the option with the highest `q + c(N) · P · √N / (1 + visits)`, where an untried option's q is:
+  - x under `Fixed(x)`, where AlphaZero's is 0;
+  - or, under `Reduced(r)`, the position's own value less r times the square root of the tried options' priors, where KataGo's r is 0.2.
+
+  Ties go to the higher prior, then the lowest option.
+- **Joint picks where both sides choose** keep the regret matching+ of 6.8, with no priors.
+
+**The pretend network,** only for testing:
+- its value is Diogenes' leaf value;
+- each option's prior is `exp((v − v_best) / 0.1)`, where v is that leaf value of the position the option reaches, to the chooser.
+
+**Achilles v0.0's settings** are AlphaZero's: 800 simulations, c_init 1.25, c_base 19,652, an untried option worth 0, and the most visited move played. His picks follow Diogenes' rule. In the arena he plays as `achilles`, or `achilles:sims=<n>:c=<c_init>`.
+
+**The window and the walk-through.**
+- The search offers a read-only view of its tree: the last simulation's path, each vertex, and how each option is weighed.
+- The `walkthrough` program uses it to write every trip of a search as JSON, for the walk-through page.
 
 ---
 
@@ -913,7 +945,7 @@ This follows the owner's global instructions. The owner's standing rule is that 
 | Session | With a fake clock and exact milliseconds: window opening and closing, both clocks running in an assignment, timeouts in every mode, simultaneous timeout, pausing between windows. Also secrecy (the other side's view never contains a pending assignment), resignation, undo snapshots, and record contents. |
 | AI | Always returns a legal action or assignment. Identical choices for the same seed, natively and under WebAssembly. Evaluation terms on hand-built positions with exact values. Wins ≥ **195 of 200** against a uniformly random mover (measured baseline: 200 of 200, under v1.3's rules). |
 | Search plumbing | For every toy game: its value and best play, worked out by hand. For Phalanx as a game: every call equal to the core's own, including every combination of both sides' picks at a joint position. Exact playouts from seeded generators. The arena's exact results for scripted players, and the same results for any number of threads. |
-| Search | For every toy game, the search's answer within a stated tolerance at a fixed budget and seed: the minimax value, Nim's winning moves, the mixes of pennies, biased rock-paper-scissors and heavy pennies, and the duel and focus-or-split, where damage persists. Exact checks of the budget, the order options are tried in, the tree's size and determinism. For Diogenes: legal choices, a won game finished, the kill each side takes where both choose, and at least 9 of 10 games against random play. |
+| Search | For every toy game, the search's answer within a stated tolerance at a fixed budget and seed: the minimax value, Nim's winning moves, the mixes of pennies, biased rock-paper-scissors and heavy pennies, and the duel and focus-or-split, where damage persists. Exact checks of the budget, the order options are tried in, the tree's size and determinism. For Diogenes: legal choices, a won game finished, the kill each side takes where both choose, and at least 9 of 10 games against random play. Diogenes' searches are pinned bit for bit before Achilles changes the search. For the guided search: each trip of a toy search with given priors, worked out by hand under both first-play rules; bad priors refused; search overruling bad priors; and the window agreeing with the search. For the pretend network: its value and priors on hand-built positions. For Achilles: legal choices, a won game finished, his first trip to the pretend network's favourite, and at least 9 of 10 games against random play. |
 | WebAssembly contract | The TypeScript side, against the real WebAssembly package in Vitest. Every protocol message round-trips, and hidden choices never appear in the viewing side's messages. |
 | Interface components (Vitest) | The board renders 61 tiles at the specified geometry. For the 3.9 position with `g5-g6:NW` pending, the preview shows exactly the badges `1` on e5, `0–1` on f6 and e4, and `0` on g7, d4 and g6, plus `?` on g6 and e5. The input state machine covers selecting, the corner-target sets, pending, cancelling and instant mode. |
 | Animation | With injected time and a stubbed `requestAnimationFrame`, as proven in the prototype. At 140 ms each striker's offset is 9 units along its target direction and its spear angle equals the target direction. Health numbers have changed. Blocked strikes add the clang class. |
@@ -1182,6 +1214,24 @@ The owner decided the order, the crate and interface, the optimisation of the co
 
 The owner decided the items above. I made the calls in the design document's table, which the owner accepted with "Go for it": sampled regret matching above 64 combinations, dropping options under 5% from Diogenes' own draw, the 10% even share, a fresh tree per decision, ties to the lowest option, and errors for a broken game contract. One changed during the build: among equally visited moves, the move played is the one with the better value, and only then the lowest (6.8), since at small budgets many moves share the most visits.
 
+**v2.5 (2026-09-27): the scaffold of the first neural approach, Achilles v0.0.** The owner began the neural work with a walk-through of network-guided search, one trip at a time, and asked for it to be built as scaffolding: "Let's do what we can in rust as far as we can, this forms part of the search." Detailed design: `spec/working/design-achilles.md`.
+
+1. **Achilles, a new model** (6.9): "don't change Diogenes, keep him as is with his strategy, make a new one achilles, the first neural approach." From now on a dramatic shift in approach coins a new model and version.
+2. **One search** (6.8, 6.9): Achilles runs on Diogenes' search, which gains priors and first-play rules. Diogenes is pinned bit for bit.
+3. **The pretend network** (6.9): priors from Diogenes' leaf value one step ahead. It is only for testing, and a trained network replaces it.
+4. **The version** (6.9): the scaffold is v0.0, and the first trained network makes v0.1.
+5. **AlphaZero's settings** for v0.0 (6.9).
+
+The owner decided the items above. I made the calls in the design document's table, which the owner saw and did not change:
+- one evaluator call per new position;
+- ties to the stronger prior;
+- errors for bad priors;
+- the window onto the tree;
+- Diogenes' player file left untouched;
+- the pretend network's temperature;
+- joint picks where both sides choose kept as in 6.8;
+- the walk-through's positions.
+
 ---
 
 ## Appendix A: decision provenance
@@ -1214,3 +1264,4 @@ The owner decided the items above. I made the calls in the design document's tab
 | The two-tile first step: seven tiles two away, facing as after the second step, clear paths only; tile names on the board | owner (2026-09-26); `explorations/first-step.html` |
 | Search plumbing: section 7's pieces first; a generic game interface in its own crate; the assignment step as a joint decision over both sides' picks; the core profiled and optimised | owner (2026-09-26); `working/design-search.md` |
 | Diogenes v0.1: PUCT with c growing by AlphaZero's schedule; regret matching+ in the table version at joint picks, passing up the table's value; holding the centre in the leaf value; quicker wins count a little more; Claude writes it all | owner (2026-09-27); `working/design-diogenes.md` |
+| Achilles v0.0, the first neural approach's scaffold: network-guided search on Diogenes' engine, a pretend network only for testing, AlphaZero's settings; a new model and version for every dramatic shift in approach | owner (2026-09-27); `working/design-achilles.md` |

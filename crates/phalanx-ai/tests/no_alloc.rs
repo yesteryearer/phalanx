@@ -8,9 +8,11 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::hint::black_box;
 
-use phalanx_ai::{Heuristic, OneMove, Phalanx, Player, stand_in};
+use phalanx_ai::{Achilles, Heuristic, OneMove, Phalanx, Player, PretendNet, stand_in};
 use phalanx_core::{Action, Ruleset, Side, State};
-use phalanx_search::{Game, Node, Search, Settings, SplitMix64, playout};
+use phalanx_search::{
+    Choices, Evaluator, Game, Node, Player as Seat, Search, Settings, SplitMix64, playout,
+};
 
 thread_local! {
     static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
@@ -117,5 +119,48 @@ fn a_second_search_allocates_nothing() {
         });
         assert_eq!(used, 0, "{name}");
         assert_eq!(search.simulations(), 500, "{name}");
+    }
+}
+
+/// The pretend network keeps its buffer (design-achilles 2.1): once grown, `evaluate` allocates nothing,
+/// for a move with the start's 221 actions, and for a pick where only Athens chooses.
+#[test]
+fn the_pretend_network_allocates_nothing_once_grown() {
+    let game = Phalanx::default();
+    let start = game.rules().initial();
+    let mut actions = Vec::new();
+    game.actions(&start, &mut actions);
+    let pick: State = game.rules().parse("A C 5 0-0 AHe4N4 SHe5N4 SHf5SE1").expect("a combat");
+    let mut net = PretendNet::default();
+    let mut priors = Vec::with_capacity(512);
+    let _ = net.evaluate(&game, &start, Choices::Actions(Seat::First, &actions), &mut priors);
+    let used = allocations_during(|| {
+        let moves = Choices::Actions(Seat::First, &actions);
+        let _ = black_box(net.evaluate(&game, &start, moves, &mut priors));
+        let _ = black_box(net.evaluate(&game, &pick, Choices::Picks(Seat::First, 2), &mut priors));
+    });
+    assert_eq!(used, 0);
+}
+
+/// Achilles' guided search keeps its buffers too (design-achilles A7): once a run has grown them, a second
+/// from the same position and seed allocates nothing, at the worked example and at its joint pick.
+#[test]
+fn a_second_guided_search_allocates_nothing() {
+    let game = Phalanx::default();
+    let q39: State = game
+        .rules()
+        .parse("A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3")
+        .expect("the worked example");
+    let step: Action = game.rules().parse("g5-g6:NW").expect("an action");
+    let joint = game.play(&q39, step).expect("a move of the worked example");
+    for (name, root) in [("the worked example", q39), ("its joint pick", joint)] {
+        let mut search = Search::new(Settings { simulations: 200, ..Achilles::settings() });
+        let mut net = PretendNet::default();
+        search.run(&game, &root, &mut net, &mut SplitMix64::new(1)).expect("a clean search");
+        let used = allocations_during(|| {
+            let _ = black_box(search.run(&game, &root, &mut net, &mut SplitMix64::new(1)));
+        });
+        assert_eq!(used, 0, "{name}");
+        assert_eq!(search.simulations(), 200, "{name}");
     }
 }

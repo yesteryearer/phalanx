@@ -2,6 +2,38 @@
 
 The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`, and those of the calls the search makes (spec 6.7) and of Diogenes' search (6.8) in `crates/phalanx-ai/benches/plumbing.rs`.
 
+## Achilles v0.0: 2026-09-27, branch achilles
+
+- **Machine and build:** as for rules v1, below. A game ran throughout, at load averages near 7, so the timings are a floor.
+- **Commands:** `nice -n 19 cargo bench -p phalanx-ai --bench plumbing -- "Achilles|pretend"`, and the arena on two threads.
+
+**Achilles' search,** guided and valued by the pretend network (design-achilles 4):
+
+| Benchmark | Median | 95% interval |
+|---|---|---|
+| 100 simulations from the start | 31.3 ms: **3,200 simulations a second** | 30.7–31.8 ms |
+| 100 simulations from the worked example | 9.90 ms: **10,100 simulations a second** | 9.73–10.06 ms |
+| One call of the pretend network at the start (221 actions) | 288 µs | 279–297 µs |
+| One call at the worked example (98 actions) | 338 µs | 329–347 µs |
+
+- **A simulation costs about one call of the pretend network,** which weighs every option one step ahead. At the worked example most options reach a pending combat, which is resolved first, so a call there costs more despite fewer options.
+- **A decision at Achilles' 800 simulations** takes about 250 ms from the start and 80 ms at the worked example, natively and under this load.
+- **Diogenes is 100 to 160 times faster a simulation:** his leaf value is one heuristic value, 0.7 µs.
+
+**Diogenes, before and after,** in instructions retired, by the method below.
+- A harness ran 30 searches of 1,000 simulations from the start and 30 from the worked example.
+- It was built against `main` (2b95966) and against this branch, and the two ran alternately, five times each.
+
+| | Instructions a simulation, median of five |
+|---|---|
+| Before (2b95966) | 15,380 |
+| After | 15,526 (+0.9%) |
+
+- **His results are bit for bit the same.** Both builds gave the same checksum over the 60 searches, and the pins (design-achilles 1.1) are unchanged.
+- **The 0.9% comes from the shared search itself:** its new branches, and a vertex 8 bytes larger. Moving the guided code into a step of its own, or reading the flag once a simulation, moved the count by no more than the runs' spread of about 40 instructions.
+
+**Against random play:** at 200 simulations, Achilles won 10 of 10 games (5 pairs from seed 1). All ended on the centre, in 14.7 turns on average.
+
 ## Diogenes in WebAssembly: 2026-09-27, branch computer-mode
 
 - **Machine and build:** as for rules v1, below. The module is the release WebAssembly build, `tools/build-wasm.sh`, run in Node 22 (V8, as in Chromium).
