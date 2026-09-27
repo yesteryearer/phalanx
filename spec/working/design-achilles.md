@@ -366,7 +366,7 @@ The visits are then [2, 3], and `root()` is `Pick(Second)`.
 | # | Behaviour | Test |
 |---|---|---|
 | T1 | The trips on a toy | MINIMAX under G1's hunches, six trips: each trip's path, the options weighed, the option taken, the new vertex and its value, and the backup, exactly as in G1. |
-| T2 | Q39 | 3 trips of each run: every run has 3 trips; Diogenes' first three create the root's options 0, 1 and 2; Achilles' first goes to his strongest prior. The document starts `{"position":` and holds exactly 9 trips. |
+| T2 | Q39 | 3 trips of each run. Achilles' first trip goes to his strongest prior, `g5-f5:NW`, and Diogenes' first to the root's first option, `b3:NE`. The document starts `{"position":` and holds exactly 9 trips, and its braces and brackets pair up outside strings. *Changed during the build:* the first real traces failed to parse, since each trip's `end` object was never closed. The shape check, which needs no parser, now catches that, and Python's JSON parser reads the traces. |
 | T3 | The command line | Its options, their defaults and its refusals, as the arena's are tested. |
 
 ## 4. Speed
