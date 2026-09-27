@@ -259,7 +259,7 @@ impl Player for Diogenes { ... }
   
   The option becomes picks through `Phalanx::assignment(s, side, option)`, which `play_joint` also uses.
 - **The generator** is seeded once, and every decision continues its stream, so a seed gives one game.
-- **The default budget** comes from the acceptance run (section 5). Until then it is 10,000 simulations.
+- **The default budget** is the acceptance sweep's choice (section 5): 3,000 simulations, at c_init 1.25.
 
 ### 3.4 Tests
 
@@ -289,6 +289,10 @@ impl Player for Diogenes { ... }
 - **The run** happens on this machine on demand: two threads, low priority, and only while no game is running. CI runs only P11 and the benchmark smoke run.
 - **The record:** the result and the chosen settings go into BENCHMARKS.md, and fix `Settings::default()`.
 - **Sign-off:** the owner signs off the result before the pull request.
+- **The result** (2026-09-27; BENCHMARKS.md has it in full):
+  - The sweep ran from seed 1001, so that none of its games is one of the run's. The choice went to the best score, then the smaller budget, then the c_init nearest 1.25. It chose 3,000 simulations at c_init 1.25, the smallest budget to win all 40 of its games.
+  - The run: 188 wins, 0 draws and 12 losses, a score of 0.940 ± 0.033. The whole interval, 0.907 to 0.973, is above ½.
+  - A game was running on the machine throughout, with the owner's go ("Build now, low priority"). The results do not depend on the load, since the budget is counted in simulations. Only the timings do.
 
 ## 6. Slices
 

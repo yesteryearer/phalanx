@@ -91,10 +91,11 @@ fn close(value: f32, expected: f64, tolerance: f64) -> bool {
 
 #[test]
 fn the_settings_by_default() {
+    // The budget and c_init are the acceptance sweep's choice (design-diogenes 5, BENCHMARKS.md).
     let d = Settings::default();
     assert_eq!(
         (d.simulations, d.c_init, d.c_base, d.even_share, d.table_limit),
-        (10_000, 1.25, 19_652.0, 0.1, 64)
+        (3_000, 1.25, 19_652.0, 0.1, 64)
     );
     assert_eq!(*Search::<Nim>::new(with(7)).settings(), with(7));
 }

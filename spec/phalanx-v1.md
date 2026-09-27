@@ -603,7 +603,7 @@ Diogenes v0.1 is the first search player: Monte Carlo tree search with no networ
 - **The leaf value** is the heuristic of 6.7, plus 12.5 score points (half a point) for the side that holds the centre (3.8). A position whose combat is pending is valued after resolving that combat with both sides' stand-in picks. Section 7's evaluation and the one-move player are unchanged.
 - **Determinism:** the same seed gives the same search on the same machine. Across platforms, the logarithm may differ in its last bit (the owner's call).
 - **Bounded** (11.4): no call panics, and a game that breaks its contract stops the search with an error. A tree holds at most one node per simulation, plus the root.
-- **In the arena** it plays as `diogenes`, or `diogenes:sims=<n>:c=<c_init>`.
+- **In the arena** it plays as `diogenes`, at 3,000 simulations and c_init 1.25 by default (the acceptance sweep's choice, BENCHMARKS.md), or as `diogenes:sims=<n>:c=<c_init>`.
 
 ---
 

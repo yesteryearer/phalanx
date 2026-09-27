@@ -1,6 +1,51 @@
 # Benchmarks
 
-The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`, and those of the calls the search makes (spec 6.7) in `crates/phalanx-ai/benches/plumbing.rs`.
+The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`, and those of the calls the search makes (spec 6.7) and of Diogenes' search (6.8) in `crates/phalanx-ai/benches/plumbing.rs`.
+
+## Diogenes v0.1: 2026-09-27, commit e73d28f
+
+- **Machine and build:** as for rules v1, below.
+- **Commands:**
+  - `nice -n 19 cargo bench -p phalanx-ai --bench plumbing -- Diogenes` for the benchmarks;
+  - the arena on two threads at `nice -n 19` for the matches.
+- **Load:** a game was running throughout, with load averages of 6.4 to 7.1, so the timings are a floor. The match results do not depend on the load. The search's budget is counted in simulations, and the arena gives the same results on any number of threads.
+
+**Diogenes' search:**
+
+| Benchmark | Median | 95% interval |
+|---|---|---|
+| 1,000 simulations from the start | 1.97 ms: **508,300 simulations a second** | 1.79–2.04 ms |
+| 1,000 simulations from the worked example | 2.69 ms: **371,900 simulations a second** | 2.60–2.76 ms |
+
+So a simulation costs 2 to 2.7 µs under this load. A decision at the default budget of 3,000 simulations takes about 6 to 8 ms natively. The browser's target for the computer's move, 50 ms at the 99th percentile (spec 11.5), is still to be measured under WebAssembly.
+
+**The sweep** (design-diogenes 5): 20 pairs against the one-move player at each point, from seed 1001. The run's pairs use seeds 1 to 100, so none of the sweep's games is one of the run's. Diogenes' score, with its wins, draws and losses:
+
+| Budget | c_init 0.5 | c_init 1.25 | c_init 3 |
+|---|---|---|---|
+| 1,000 simulations | 0.925 (37-0-3) | 0.950 (38-0-2) | 0.875 (35-0-5) |
+| 3,000 | 0.975 (39-0-1) | **1.000 (40-0-0)** | 0.875 (35-0-5) |
+| 10,000 | 1.000 (40-0-0) | 1.000 (40-0-0) | 1.000 (40-0-0) |
+
+- **The rule:** the best score, then the smaller budget, then the c_init nearest AlphaZero's 1.25.
+- **Its choice:** 3,000 simulations at c_init 1.25, which is now `Settings::default()`. At each budget, 1.25 did at least as well as 0.5 and 3.
+- **The default reproduces the sweep:** Diogenes at its defaults played the same 40 games, with the same result.
+
+**The acceptance run** (spec 12, milestone 3): Diogenes at 3,000 simulations and c_init 1.25 against the one-move player, 100 pairs from seed 1. It took 18 s.
+
+| | |
+|---|---|
+| Result | 188 wins, 0 draws, 12 losses |
+| Score | **0.940 ± 0.033** (95%): the whole interval, 0.907 to 0.973, is above ½ |
+| Elo | +478 (+396 to +623) |
+| By side | as Athens 89-0-11, as Sparta 99-0-1 |
+| Endings | centre 191, annihilation 9; 39.5 turns on average |
+
+- **Losses by side:** eleven of the twelve losses came as Athens, and every loss in the sweep did too. Seven were on the centre and four by annihilation, between turns 33 and 76.
+- **The one-move player leans the same way against itself.** Over 100 pairs from seed 1, Sparta won 116 of the 200 games.
+- **The uniform player does not.** Over its 200 pairs against itself, Athens won 183 games and Sparta 197, and 20 were drawn.
+- **So moving second seems to help** against the one-move player's style. The spec's balance figure comes from v1.3's rules, and is not yet re-measured.
+- **Against random play:** Diogenes won 10 of 10 at 200, 1,000 and 3,000 simulations (5 pairs from seed 1).
 
 ## Optimising the engine for the search (design-search 4)
 

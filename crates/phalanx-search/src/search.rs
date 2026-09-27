@@ -29,11 +29,12 @@ pub struct Settings {
 }
 
 impl Default for Settings {
-    /// 10,000 simulations, AlphaZero's `c_init` of 1.25 and `c_base` of 19,652, a tenth of even picks, and
-    /// tables of up to 64 combinations.
+    /// 3,000 simulations, AlphaZero's `c_init` of 1.25 and `c_base` of 19,652, a tenth of even picks, and
+    /// tables of up to 64 combinations. The budget and `c_init` are the acceptance sweep's choice
+    /// (design-diogenes 5): the smallest budget that won all 40 of its games against the one-move player.
     fn default() -> Settings {
         Settings {
-            simulations: 10_000,
+            simulations: 3_000,
             c_init: 1.25,
             c_base: 19_652.0,
             even_share: 0.1,
