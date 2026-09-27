@@ -28,7 +28,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - name: Against random play, the one-move player wins 195 of 200 and Diogenes 9 of 10 (spec 11.2; release only)
+      - name: Against random play, the one-move player wins 195 of 200, and Diogenes and Achilles 9 of 10 each (spec 11.2; release only)
         run: cargo test --release -p phalanx-ai
       - name: Benchmark smoke run (each benchmark once)
         run: |
