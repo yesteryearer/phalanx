@@ -169,8 +169,8 @@ impl<G: Game> Search<G> {
     /// The vertex's children, in the order they were created.
     pub fn children(&self, at: usize) -> impl Iterator<Item = usize> + '_;
     /// Where one player chooses at `at`: each option as the search weighs it now, in option order, written
-    /// into `out`; and the option the next simulation through `at` takes. None, and nothing written, for a
-    /// vertex that is not yet expanded or where one player does not choose.
+    /// into `out` after clearing it; and the option the next simulation through `at` takes. None, with `out`
+    /// empty, for a vertex that is not yet expanded or where one player does not choose.
     pub fn weigh(&self, at: usize, out: &mut Vec<Weighed>) -> Option<u32>;
     /// Where both players choose at `at`: `player`'s current mix, with the even share blended in, as the
     /// next draw uses it (`current`), or its average mix, which is what is passed up. Empty elsewhere.
@@ -321,7 +321,7 @@ The visits are then [2, 3], and `root()` is `Pick(Second)`.
 | W3 | `children` | G1 after 6: the root's are [1, 2, 5], for B, C and A, in the order they were created. |
 | W4 | `weigh`, guided | G1 after 2, at the root: priors [0.2, 0.5, 0.3], visits [0, 1, 1], values [None, 0, 0], bonuses 0.353596564996768, 0.441995706245960 and 0.265197423747576, the scores the same, and next Some(1): trip 3's B. At a Pair, or past the end, it gives None and writes nothing. |
 | W5 | `weigh`, Diogenes' rule | MINIMAX with `Zero` after 4. Priors 1/3 each, visits [2, 1, 1], values [0.5, 0, 0]. Bonus = (c(4)/3)·√4/(1 + visits), where c(4)/3·√4 = 0.8335029297795065: 0.27783430992650215 and 0.41675146488975323 twice. Scores 0.7778343099265022, then 0.41675146488975323 twice. Next Some(0). After 1: visits [1, 0, 0], scores [finite, +∞, +∞], next Some(1), the next untried in order. |
-| W6 | The window agrees with the search | For MINIMAX, MOVE_THEN_JOINT and heavy pennies, under all three rules, for k = 1 to 30: where one player chooses at the root, `weigh`'s next after k − 1 simulations is the option of trip k's second vertex. |
+| W6 | The window agrees with the search | For MINIMAX, MOVE_THEN_JOINT (with and without hunches) and focus-or-split, under all three rules, for k = 1 to 30: at every step of trip k where one player chooses, `weigh`'s next after k − 1 simulations is the option trip k took. Every trip checks at least one step, except Diogenes' first, whose root lists its options on that trip. *Changed during the build:* heavy pennies has only picks where both choose, so it checked nothing. |
 | W7 | `mixes` | Heavy pennies with `Half` after 6, at the root: the average mixes are (5/6, 1/6) and (1/6, 5/6), as T18. The current mixes are what `draw_picks` would draw from. At a vertex where one player moves: empty. |
 
 ### 3.3 The pretend network (`phalanx-ai`, in `pretend.rs`)

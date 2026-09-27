@@ -136,7 +136,8 @@ pub enum SearchError {
     Priors,
 }
 
-/// What decides at the root of a search.
+/// What decides at a vertex of the search's tree: at its root ([`Search::root`]), or anywhere in it
+/// ([`Search::vertex`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Root {
     /// The game is over, with this payoff to the first player.
@@ -164,6 +165,16 @@ enum Kind {
 }
 
 impl Kind {
+    /// What decides here, as the window reports it.
+    const fn decides(self) -> Root {
+        match self {
+            Kind::Over(payoff) => Root::Over(payoff),
+            Kind::Move(player) => Root::Move(player),
+            Kind::Pick(player, _) => Root::Pick(player),
+            Kind::Pair(counts) => Root::Pair(counts),
+        }
+    }
+
     /// What decides at a position, as the game describes it.
     fn of(node: Node) -> Result<Kind, SearchError> {
         Ok(match node {
@@ -286,6 +297,22 @@ fn normalise(weights: &mut [f64], count: usize) -> Result<(), SearchError> {
     Ok(())
 }
 
+/// A vertex of the search's tree, as [`Search::vertex`] shows it (design-achilles 1.5).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct View<'a, S> {
+    /// Its position.
+    pub state: &'a S,
+    /// What decides there.
+    pub decides: Root,
+    /// Its option at its parent: an action's place in the list or one player's pick as `[option, 0]`, or
+    /// both players' picks; `[0, 0]` for the root.
+    pub option: [u32; 2],
+    /// The simulations that passed through it, the one that created it included.
+    pub visits: u32,
+    /// The mean of the values passed up through it, to the first player: 0 before any.
+    pub value: f32,
+}
+
 /// One option where one player chooses, as the search weighs it now (design-achilles 1.5).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Weighed {
@@ -393,12 +420,7 @@ impl<G: Game> Search<G> {
 
     /// What decides at the root, or `None` before the first run.
     pub fn root(&self) -> Option<Root> {
-        self.tree.first().map(|root| match root.kind {
-            Kind::Over(payoff) => Root::Over(payoff),
-            Kind::Move(player) => Root::Move(player),
-            Kind::Pick(player, _) => Root::Pick(player),
-            Kind::Pair(counts) => Root::Pair(counts),
-        })
+        self.tree.first().map(|root| root.kind.decides())
     }
 
     /// The simulations the last run spent.
@@ -495,8 +517,122 @@ impl<G: Game> Search<G> {
         }
     }
 
-    /// The children of the vertex `at`, in the order they were created.
-    fn children(&self, at: usize) -> impl Iterator<Item = usize> + '_ {
+    /// The vertices the last simulation passed through, the root first: the last is the one it created, if
+    /// it created one (design-achilles 1.5). Empty before a run's first simulation.
+    pub fn path(&self) -> &[usize] {
+        &self.path
+    }
+
+    /// The vertex `at` of the tree, the root being 0: a read-only view (design-achilles 1.5). `None` past
+    /// the end.
+    pub fn vertex(&self, at: usize) -> Option<View<'_, G::State>> {
+        let vertex = self.tree.get(at)?;
+        Some(View {
+            state: &vertex.state,
+            decides: vertex.kind.decides(),
+            option: vertex.option,
+            visits: vertex.visits,
+            value: narrow(vertex.mean()),
+        })
+    }
+
+    /// Where one player chooses at the vertex `at`: each option as the search weighs it now, in option
+    /// order, written into `out` after clearing it; and the option the next simulation through `at` takes
+    /// (design-achilles 1.5). `None`, with `out` empty, at a vertex where one player does not choose, or
+    /// whose options are not yet set up, or past the end.
+    pub fn weigh(&self, at: usize, out: &mut Vec<Weighed>) -> Option<u32> {
+        out.clear();
+        let vertex = self.tree.get(at)?;
+        let (Kind::Move(player) | Kind::Pick(player, _)) = vertex.kind else { return None };
+        if !vertex.expanded {
+            return None;
+        }
+        if self.guided() {
+            self.each_guided(at, player, |_, weighed| out.push(weighed));
+            return Some(self.choose(at, player));
+        }
+        // Diogenes' rule, in `puct`'s own arithmetic: each option once, in order, then PUCT with equal priors.
+        let parent = f64::from(vertex.visits);
+        let Settings { c_init, c_base, .. } = self.settings;
+        let c = c_init + ((parent + c_base + 1.0) / c_base).ln();
+        let scale = c / f64::from(vertex.options.max(1)) * parent.sqrt();
+        let prior = 1.0 / f64::from(vertex.options.max(1));
+        let sign = match player {
+            Player::First => 1.0,
+            Player::Second => -1.0,
+        };
+        let mut children = self.children(at);
+        for _ in 0..vertex.options {
+            out.push(match children.next() {
+                Some(child) => {
+                    let tried = &self.tree[child];
+                    let value = sign * tried.mean();
+                    let bonus = scale / (1.0 + f64::from(tried.visits));
+                    let (visits, score) = (tried.visits, value + bonus);
+                    Weighed { prior, visits, value: Some(value), bonus, score, child: Some(child) }
+                }
+                None => Weighed {
+                    prior,
+                    visits: 0,
+                    value: None,
+                    bonus: scale,
+                    score: f64::INFINITY,
+                    child: None,
+                },
+            });
+        }
+        if vertex.created < vertex.options {
+            return Some(vertex.created);
+        }
+        Some(self.tree[self.puct(at, player)].option[0])
+    }
+
+    /// Where both players choose at the vertex `at`: `player`'s mix, written into `out` after clearing it
+    /// (design-achilles 1.5). With `current`, the mix the next draw there uses: regret matching+'s current
+    /// mix with the even share blended in. Otherwise the average mix, which is what the vertex passes up.
+    /// Even before the tallies are laid out; empty anywhere else.
+    pub fn mixes(&self, at: usize, player: Player, current: bool, out: &mut Vec<f64>) {
+        out.clear();
+        let Some(vertex) = self.tree.get(at) else { return };
+        let Kind::Pair([n0, n1]) = vertex.kind else { return };
+        let (n0, n1) = (index(n0), index(n1));
+        let (regrets, average, n) = match player {
+            Player::First => (0, n0 + n1, n0),
+            Player::Second => (n0, 2 * n0 + n1, n1),
+        };
+        let tallies = if vertex.expanded {
+            self.tables.get(
+                vertex.data
+                    ..vertex.data
+                        + table_len([
+                            u32::try_from(n0).unwrap_or(u32::MAX),
+                            u32::try_from(n1).unwrap_or(u32::MAX),
+                        ]),
+            )
+        } else {
+            None
+        };
+        #[expect(clippy::cast_precision_loss, reason = "a count of options is far below 2⁵³")]
+        let even = 1.0 / n.max(1) as f64;
+        out.resize(n, even);
+        if current {
+            if let Some(regret) = tallies.and_then(|t| t.get(regrets..regrets + n)) {
+                current_mix(regret, out);
+            }
+            with_share(out, self.settings.even_share);
+            return;
+        }
+        let weights = tallies.and_then(|t| t.get(average..average + n)).unwrap_or(&[]);
+        let sum: f64 = weights.iter().sum();
+        if sum > 0.0 {
+            for (slot, w) in out.iter_mut().zip(weights) {
+                *slot = w / sum;
+            }
+        }
+    }
+
+    /// The children of the vertex `at`, in the order they were created: none past the end.
+    pub fn children(&self, at: usize) -> impl Iterator<Item = usize> + '_ {
         let first = self.tree.get(at).map_or(NONE, |v| v.first);
         core::iter::successors((first != NONE).then_some(first), |&child| {
             let next = self.tree[child].next;

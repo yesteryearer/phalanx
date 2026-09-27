@@ -41,5 +41,5 @@ pub use game::{Game, Node, Player};
 pub use playout::playout;
 pub use rng::SplitMix64;
 pub use search::{
-    Choices, Evaluator, FirstPlay, Root, Search, SearchError, Settings, Weighed, draw, purify,
+    Choices, Evaluator, FirstPlay, Root, Search, SearchError, Settings, View, Weighed, draw, purify,
 };
