@@ -54,6 +54,7 @@ Every choice here was decided with the owner one at a time on 2026-09-27, with i
 - **Batching needs many games at once.** One position at a time costs about 1 ms of overhead (measured); the driver keeps enough games running to fill batches of 256.
 - **A crash loses the chunk in progress.** A chunk's games are written when the chunk ends, in the order of their numbers, and a clean stop writes the finished ones; a crash loses the chunk's games.
 - **Gating and growing are knobs not yet built** (4.4).
+- **The position vectors double the network's cost as written.** Each call builds every pair's vectors and contracts them with `einsum`: 0.59 ms a position at batches of 256 on this machine's GPU, against 0.28 ms without them. With untrained games running to the round limit, self-play makes about 4,600 games a day (BENCHMARKS.md). The same arithmetic can be done through the 218 offsets' tables directly; the owner chose to leave that for later.
 
 ## 1. The inputs
 

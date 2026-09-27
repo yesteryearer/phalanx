@@ -2,6 +2,41 @@
 
 The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`, and those of the calls the search makes (spec 6.7) and of Diogenes' search (6.8) in `crates/phalanx-ai/benches/plumbing.rs`.
 
+## Achilles v0.1 self-play, untrained: 2026-09-28, commit d7bade2
+
+- **Machine and build:** as for rules v1, below, with nothing else running. The network runs in PyTorch 2.10 on the GPU (MPS); the engine is `maturin develop --release`'s build.
+- **The network:** the baseline's 6 layers, 128 wide, with Shaw position vectors per offset: 2,004,521 parameters, all still at their random start.
+- **Commands:**
+  - `python -m phalanx_train run --preset baseline --name smoke --games 32 --set selfplay.games_per_chunk=32 --set selfplay.threads=32 --set train.min_positions=0`, stopped with `python -m phalanx_train stop` after 18.4 minutes;
+  - a scratch script that served the baseline's self-play at 256 and at 512 games at once, 60 seconds each, counting after a 15-second warm-up;
+  - a scratch script that timed the network alone, about 150 moves asked about a position.
+
+**Self-play,** the baseline's search settings:
+
+| Games at once | Positions a batch | A batch | Positions a second | A position |
+|---|---|---|---|---|
+| 32 (the run) | 31.6 | 35.7 ms | 884 | 1.13 ms |
+| 256 | 256 | 154 ms | 1,660 | 0.60 ms |
+| 512 | 512 | 402 ms | 1,272 | 0.79 ms |
+
+- **The network is the whole cost.** At 256 games, serving spent 99% of its time judging batches and 0.5% waiting for the searches.
+- **Untrained games run to the round limit.** The 6 games the run finished all lasted 120 turns and took about 31,000 network calls each (30,912 batches, one position a game each). They gave 146 recorded positions, 24 a game.
+- **So an untrained game takes about 18.6 s** of self-play at 256 at once: **about 4,600 games a day.** The estimate made while designing, 20,000 to 25,000, assumed PyTorch's standard attention at 0.25 ms a position and games of about 48 moves.
+- **Batches beyond 256 do not help.** The 512 run came straight after the 256 one, so heat may have slowed the GPU.
+- **Training steps** were not measured: the stop also ends the training round.
+
+**The network alone,** a position's inference:
+
+| | Batch 32 | Batch 256 | Batch 512 |
+|---|---|---|---|
+| GPU, Shaw vectors (the design's) | 0.764 ms | 0.589 ms | 0.581 ms |
+| GPU, no position vectors | 0.309 ms | 0.284 ms | 0.281 ms |
+| CPU, 4 threads, Shaw vectors | 2.931 ms | 2.369 ms | 2.338 ms |
+| CPU, 4 threads, no position vectors | 1.747 ms | 1.508 ms | 1.514 ms |
+
+- **The position vectors double the cost as written.** Each call builds every pair's vectors from the offsets' tables and contracts them with `einsum`. The same arithmetic through the 218 offsets' tables directly should come close to the plain attention's cost; it is left for later.
+- **The CPU is four times slower** than the GPU.
+
 ## Achilles v0.0: 2026-09-27, branch achilles
 
 - **Machine and build:** as for rules v1, below. A game ran throughout, at load averages near 7, so the timings are a floor.
