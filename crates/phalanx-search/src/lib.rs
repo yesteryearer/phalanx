@@ -4,6 +4,7 @@
 //! The search works through the [`Game`] interface alone, so it is proven on the small games in [`toys`],
 //! whose answers are worked out by hand, before it plays Phalanx. It is Monte Carlo tree search
 //! ([`Search`], spec 6.8): PUCT where one player chooses, and regret matching+ where both pick blind.
+//! Where a network guides it (spec 6.9), PUCT weighs each option with the network's prior.
 //! Around it this crate holds the interface, a seeded generator and a uniform playout.
 //!
 //! ```
@@ -39,4 +40,6 @@ pub mod toys;
 pub use game::{Game, Node, Player};
 pub use playout::playout;
 pub use rng::SplitMix64;
-pub use search::{Evaluator, Root, Search, SearchError, Settings, draw, purify};
+pub use search::{
+    Choices, Evaluator, FirstPlay, Root, Search, SearchError, Settings, Weighed, draw, purify,
+};

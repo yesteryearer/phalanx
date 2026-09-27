@@ -7,6 +7,12 @@
 //! draws the combination to refine from both players' mixes, and on the way back up plays a round of
 //! regret matching+ on the table of the children's values. A joint pick passes up the table's value under
 //! the average mixes, so the share of even picks never drags it toward the average of all combinations.
+//!
+//! Where a network guides the search (spec 6.9, design-achilles 1), each new position where one player
+//! chooses gets its value and a prior for each option from one call to the evaluator. The walk then weighs
+//! every option by PUCT with those priors, counting an untried option at the first-play value.
+
+use core::cmp::Ordering;
 
 use crate::game::{Game, Node, Player};
 use crate::rng::SplitMix64;
@@ -26,12 +32,16 @@ pub struct Settings {
     /// Where both players pick blind among more combinations than this, the search uses sampled regret
     /// matching, which needs no full table (design-diogenes M1).
     pub table_limit: u32,
+    /// What an option not yet tried is worth where one player chooses: Diogenes' untried-first rule, or a
+    /// first-play value under which a network's priors guide the search (spec 6.9, design-achilles 1.2).
+    pub first_play: FirstPlay,
 }
 
 impl Default for Settings {
-    /// 3,000 simulations, AlphaZero's `c_init` of 1.25 and `c_base` of 19,652, a tenth of even picks, and
-    /// tables of up to 64 combinations. The budget and `c_init` are the acceptance sweep's choice
-    /// (design-diogenes 5): the smallest budget that won all 40 of its games against the one-move player.
+    /// Diogenes v0.1's settings: 3,000 simulations, AlphaZero's `c_init` of 1.25 and `c_base` of 19,652, a
+    /// tenth of even picks, tables of up to 64 combinations, and every option tried once before any is
+    /// tried twice. The budget and `c_init` are the acceptance sweep's choice (design-diogenes 5): the
+    /// smallest budget that won all 40 of its games against the one-move player.
     fn default() -> Settings {
         Settings {
             simulations: 3_000,
@@ -39,14 +49,77 @@ impl Default for Settings {
             c_base: 19_652.0,
             even_share: 0.1,
             table_limit: 64,
+            first_play: FirstPlay::Untried,
         }
     }
 }
 
-/// A guess at the value of a position the search sees no further than (design-diogenes D1).
+/// What an option the search has not yet tried is worth, where one player chooses (spec 6.9,
+/// design-achilles 1.2).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FirstPlay {
+    /// Every option is tried once, in order, before any is tried twice, and the priors are equal: Diogenes
+    /// v0.1's rule (design-diogenes D3). The search asks for no priors.
+    Untried,
+    /// A network guides the search, and an untried option is worth this much to the chooser: 0, an even
+    /// result, in AlphaZero.
+    Fixed(f64),
+    /// A network guides the search, and an untried option is worth the position's own value to the
+    /// chooser, less this much times the square root of the priors of the options tried there: 0.2 in
+    /// KataGo, after Leela Zero.
+    Reduced(f64),
+}
+
+/// A guess at the value of a position the search sees no further than (design-diogenes D1), and, where a
+/// network guides the search, a prior for each of its options (design-achilles 1.3).
 pub trait Evaluator<G: Game> {
     /// The first player's value of `s`, a position that is not over, between −1 and 1.
     fn value(&mut self, game: &G, s: &G::State) -> f32;
+
+    /// The first player's value of `s` and a prior for each of its options, as a network gives both in
+    /// one call. A guided search asks this, in place of [`value`](Evaluator::value), of every new position
+    /// where one player chooses (design-achilles M1).
+    ///
+    /// It writes one weight per option into `priors`, in the order of `choices`: finite and 0 or more,
+    /// with a positive total. The search scales them to sum to 1, and stops with [`SearchError::Priors`]
+    /// at anything else. By default it gives `value` and equal weights.
+    fn evaluate(
+        &mut self,
+        game: &G,
+        s: &G::State,
+        choices: Choices<'_, G::Action>,
+        priors: &mut Vec<f64>,
+    ) -> f32 {
+        priors.clear();
+        priors.resize(choices.count(), 1.0);
+        self.value(game, s)
+    }
+}
+
+/// What one player chooses among at a position (design-achilles 1.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choices<'a, A> {
+    /// The player moves: one of these actions, in the game's order.
+    Actions(Player, &'a [A]),
+    /// A joint pick where only this player chooses: a pick below this count.
+    Picks(Player, u32),
+}
+
+impl<A> Choices<'_, A> {
+    /// Who chooses.
+    pub const fn player(&self) -> Player {
+        match self {
+            Choices::Actions(player, _) | Choices::Picks(player, _) => *player,
+        }
+    }
+
+    /// How many options there are.
+    pub fn count(&self) -> usize {
+        match self {
+            Choices::Actions(_, actions) => actions.len(),
+            Choices::Picks(_, n) => index(*n),
+        }
+    }
 }
 
 /// Why a search stopped: the game broke its contract (design-diogenes M6).
@@ -58,6 +131,9 @@ pub enum SearchError {
     NoOptions,
     /// The game refused an action or a pick it had offered.
     Refused,
+    /// The evaluator's priors for a position were not one finite weight of 0 or more per option, with a
+    /// positive total (design-achilles M3).
+    Priors,
 }
 
 /// What decides at the root of a search.
@@ -127,6 +203,9 @@ struct Vertex<S> {
     options: u32,
     /// Where its actions start in `actions` (a move), or its tallies in `tables` (both players pick).
     data: usize,
+    /// Where a network guides the search: where its options' priors start in `priors`, and their children
+    /// in `links`.
+    edges: usize,
 }
 
 impl<S: Copy> Vertex<S> {
@@ -144,6 +223,7 @@ impl<S: Copy> Vertex<S> {
             expanded: false,
             options: 0,
             data: 0,
+            edges: 0,
         }
     }
 
@@ -192,6 +272,38 @@ fn with_share(mix: &mut [f64], share: f64) {
     }
 }
 
+/// Checks the evaluator's weights for a position with `count` options, and scales them to sum to 1
+/// (design-achilles M3): one finite weight of 0 or more per option, with a positive, finite total.
+fn normalise(weights: &mut [f64], count: usize) -> Result<(), SearchError> {
+    let total: f64 = weights.iter().sum();
+    let each = weights.iter().all(|w| w.is_finite() && *w >= 0.0);
+    if weights.len() != count || !each || !total.is_finite() || total <= 0.0 {
+        return Err(SearchError::Priors);
+    }
+    for w in weights.iter_mut() {
+        *w /= total;
+    }
+    Ok(())
+}
+
+/// One option where one player chooses, as the search weighs it now (design-achilles 1.5).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Weighed {
+    /// Its prior: the network's, scaled to sum to 1 over the options, or 1/n under Diogenes' rule.
+    pub prior: f64,
+    /// The simulations that went through its child.
+    pub visits: u32,
+    /// Its child's mean to the chooser, or `None` while it is untried.
+    pub value: Option<f64>,
+    /// PUCT's exploration: `c(N) · prior · √N / (1 + visits)`.
+    pub bonus: f64,
+    /// Its value, or the first-play value while it is untried, plus its bonus: +∞ for an untried option
+    /// under Diogenes' rule, which tries every option once first.
+    pub score: f64,
+    /// Its child's vertex, once it has one.
+    pub child: Option<usize>,
+}
+
 /// A Monte Carlo tree search over `G` (spec 6.8, design-diogenes 1). It keeps its buffers between runs,
 /// so once they have grown, a run allocates nothing.
 pub struct Search<G: Game> {
@@ -207,6 +319,12 @@ pub struct Search<G: Game> {
     path: Vec<usize>,
     /// Working space for a round of regret matching.
     scratch: Vec<f64>,
+    /// Where a network guides the search: each option's prior, scaled to sum to 1 at its vertex.
+    priors: Vec<f64>,
+    /// Beside `priors`: each option's child, or `NONE` while it is untried.
+    links: Vec<usize>,
+    /// The evaluator's weights for the position being expanded, before they are checked and scaled.
+    hunches: Vec<f64>,
     /// Simulations run by the last search.
     spent: u32,
 }
@@ -222,6 +340,9 @@ impl<G: Game> Search<G> {
             tables: Vec::new(),
             path: Vec::new(),
             scratch: Vec::new(),
+            priors: Vec::new(),
+            links: Vec::new(),
+            hunches: Vec::new(),
             spent: 0,
         }
     }
@@ -236,7 +357,8 @@ impl<G: Game> Search<G> {
     ///
     /// # Errors
     /// The game broke its contract: a move listed no actions, a joint pick offered a player no options,
-    /// or the game refused an action or a pick it offered. The search stops where it was.
+    /// or the game refused an action or a pick it offered. Or, where a network guides the search, the
+    /// evaluator's priors were not probabilities. The search stops where it was.
     pub fn run<E: Evaluator<G>>(
         &mut self,
         game: &G,
@@ -247,11 +369,20 @@ impl<G: Game> Search<G> {
         self.tree.clear();
         self.actions.clear();
         self.tables.clear();
+        self.priors.clear();
+        self.links.clear();
+        self.path.clear();
         self.spent = 0;
         let kind = Kind::of(game.node(root))?;
         self.tree.push(Vertex::new(*root, kind, [0, 0]));
         if matches!(kind, Kind::Over(_)) {
             return Ok(());
+        }
+        if self.guided() && matches!(kind, Kind::Move(_) | Kind::Pick(..)) {
+            // A network gives the root its priors before the first simulation; the root's own value is
+            // never used.
+            let _ = self.consult(game, eval, root, kind)?;
+            self.settle(0);
         }
         while self.spent < self.settings.simulations {
             self.simulate(game, eval, rng)?;
@@ -303,7 +434,8 @@ impl<G: Game> Search<G> {
 
     /// Where one player chooses at the root, its most visited option. Among equally visited options it is
     /// the one with the best value to the chooser, and then the lowest: with a budget near the number of
-    /// options, many share the most visits (design-diogenes M5).
+    /// options, many share the most visits (design-diogenes M5). A guided search creates its children out of
+    /// order, so the lowest is compared, not the first created.
     pub fn best(&self) -> Option<u32> {
         let root = self.tree.first()?;
         let (Kind::Move(player) | Kind::Pick(player, _)) = root.kind else { return None };
@@ -314,8 +446,11 @@ impl<G: Game> Search<G> {
                 Player::First => vertex.mean(),
                 Player::Second => -vertex.mean(),
             };
-            let better = best.is_none_or(|(visits, best_value, _)| {
-                vertex.visits > visits || (vertex.visits == visits && value > best_value)
+            let better = best.is_none_or(|(visits, best_value, best_option)| {
+                let lower = vertex.option[0] < best_option;
+                let tied = value.partial_cmp(&best_value) == Some(Ordering::Equal);
+                vertex.visits > visits
+                    || (vertex.visits == visits && (value > best_value || (tied && lower)))
             });
             if better {
                 best = Some((vertex.visits, value, vertex.option[0]));
@@ -449,6 +584,14 @@ impl<G: Game> Search<G> {
         };
         match kind {
             Kind::Move(player) | Kind::Pick(player, _) => {
+                if self.guided() {
+                    let option = self.choose(at, player);
+                    let edge = self.tree[at].edges + index(option);
+                    return match self.links.get(edge) {
+                        Some(&child) if child != NONE => Ok(Step::Into(child)),
+                        _ => self.create(game, eval, at, [option, 0]),
+                    };
+                }
                 if created < options {
                     return self.create(game, eval, at, [created, 0]);
                 }
@@ -481,7 +624,9 @@ impl<G: Game> Search<G> {
         at: usize,
         option: [u32; 2],
     ) -> Result<Step, SearchError> {
+        let guided = self.guided();
         let vertex = &self.tree[at];
+        let chooses = matches!(vertex.kind, Kind::Move(_) | Kind::Pick(..));
         let next = match vertex.kind {
             Kind::Move(_) => {
                 let action = self.actions.get(vertex.data + index(option[0])).copied();
@@ -493,22 +638,143 @@ impl<G: Game> Search<G> {
         };
         let next = next.ok_or(SearchError::Refused)?;
         let kind = Kind::of(game.node(&next))?;
+        // Where a network guides the search, a new position where one player chooses gets its value and its
+        // priors in one call (design-achilles M1).
+        let consulted = guided && matches!(kind, Kind::Move(_) | Kind::Pick(..));
         let value = match kind {
             Kind::Over(payoff) => f64::from(payoff),
+            _ if consulted => self.consult(game, eval, &next, kind)?,
             _ => f64::from(eval.value(game, &next)),
         };
         let child = self.tree.len();
         self.tree.push(Vertex::new(next, kind, option));
+        if consulted {
+            self.settle(child);
+        }
         let parent = &mut self.tree[at];
         let last = parent.last;
         parent.last = child;
         parent.created += 1;
+        let edge = parent.edges + index(option[0]);
         if last == NONE {
             parent.first = child;
         } else {
             self.tree[last].next = child;
         }
+        if guided
+            && chooses
+            && let Some(link) = self.links.get_mut(edge)
+        {
+            *link = child;
+        }
         Ok(Step::New(child, value))
+    }
+
+    /// Whether a network guides the search: a first-play value in place of Diogenes' untried-first rule.
+    const fn guided(&self) -> bool {
+        !matches!(self.settings.first_play, FirstPlay::Untried)
+    }
+
+    /// Where a network guides the search: the value of the new position `s`, where one player chooses, and
+    /// its priors, from one call to the evaluator (design-achilles M1). A move's actions are left in
+    /// `listed`, and the priors in `hunches`, checked and scaled to sum to 1, for `settle`.
+    fn consult<E: Evaluator<G>>(
+        &mut self,
+        game: &G,
+        eval: &mut E,
+        s: &G::State,
+        kind: Kind,
+    ) -> Result<f64, SearchError> {
+        let (value, count) = match kind {
+            Kind::Move(player) => {
+                game.actions(s, &mut self.listed);
+                if self.listed.is_empty() {
+                    return Err(SearchError::NoActions);
+                }
+                let choices = Choices::Actions(player, &self.listed);
+                (eval.evaluate(game, s, choices, &mut self.hunches), self.listed.len())
+            }
+            Kind::Pick(player, n) => {
+                (eval.evaluate(game, s, Choices::Picks(player, n), &mut self.hunches), index(n))
+            }
+            Kind::Pair(_) | Kind::Over(_) => return Ok(f64::from(eval.value(game, s))),
+        };
+        normalise(&mut self.hunches, count)?;
+        Ok(f64::from(value))
+    }
+
+    /// Records at the vertex `at` what `consult` left for it: a move's actions, and each option's prior,
+    /// every option untried.
+    fn settle(&mut self, at: usize) {
+        let Search { tree, actions, listed, priors, links, hunches, .. } = self;
+        let vertex = &mut tree[at];
+        if let Kind::Move(_) = vertex.kind {
+            vertex.data = actions.len();
+            actions.extend_from_slice(listed);
+        }
+        vertex.options = u32::try_from(hunches.len()).unwrap_or(u32::MAX);
+        vertex.edges = priors.len();
+        priors.extend_from_slice(hunches);
+        links.resize(links.len() + hunches.len(), NONE);
+        vertex.expanded = true;
+    }
+
+    /// The option a guided search takes at `at`, where `player` chooses (design-achilles 1.4): the best
+    /// score, then the stronger prior, then the lowest option (M2).
+    fn choose(&self, at: usize, player: Player) -> u32 {
+        let mut best: Option<(u32, Weighed)> = None;
+        self.each_guided(at, player, |option, weighed| {
+            let better = best.is_none_or(|(_, b)| match weighed.score.total_cmp(&b.score) {
+                Ordering::Greater => true,
+                Ordering::Equal => weighed.prior > b.prior,
+                Ordering::Less => false,
+            });
+            if better {
+                best = Some((option, weighed));
+            }
+        });
+        best.map_or(0, |(option, _)| option)
+    }
+
+    /// Each option at the guided vertex `at`, where `player` chooses, in option order, as the search weighs
+    /// it now (design-achilles 1.4).
+    fn each_guided(&self, at: usize, player: Player, mut each: impl FnMut(u32, Weighed)) {
+        let vertex = &self.tree[at];
+        let span = vertex.edges..vertex.edges + index(vertex.options);
+        let (Some(priors), Some(links)) = (self.priors.get(span.clone()), self.links.get(span))
+        else {
+            return;
+        };
+        let parent = f64::from(vertex.visits);
+        let Settings { c_init, c_base, first_play, .. } = self.settings;
+        let scale = (c_init + ((parent + c_base + 1.0) / c_base).ln()) * parent.sqrt();
+        let sign = match player {
+            Player::First => 1.0,
+            Player::Second => -1.0,
+        };
+        let untried = match first_play {
+            FirstPlay::Fixed(value) => value,
+            FirstPlay::Reduced(reduction) => {
+                let tried: f64 = priors
+                    .iter()
+                    .zip(links)
+                    .filter(|&(_, &child)| child != NONE)
+                    .map(|(prior, _)| prior)
+                    .sum();
+                sign * vertex.mean() - reduction * tried.sqrt()
+            }
+            FirstPlay::Untried => f64::INFINITY,
+        };
+        for (option, (&prior, &child)) in (0u32..).zip(priors.iter().zip(links)) {
+            let (value, visits) = match self.tree.get(child) {
+                Some(c) => (Some(sign * c.mean()), c.visits),
+                None => (None, 0),
+            };
+            let bonus = scale * prior / (1.0 + f64::from(visits));
+            let score = value.unwrap_or(untried) + bonus;
+            let child = (child != NONE).then_some(child);
+            each(option, Weighed { prior, visits, value, bonus, score, child });
+        }
     }
 
     /// The child of `at` with the best PUCT score for `player` (design-diogenes 1.3): its value to the
