@@ -2,7 +2,7 @@
 
 This design follows the owner's calls of 2026-09-26, which were all four recommendations of the plan. The spec (`spec/phalanx-v1.md`, v2.3: sections 6.1, 6.2, 6.6, 6.7, 7, 11 and 12) remains the source of truth. This document holds the detailed design, the test-first slices and their exact fixtures.
 
-**The way of working** (the owner's option (c), 2026-09-26): Claude builds the plumbing, and the owner writes the search itself (selection, expansion, backup and the joint-node update) with Claude alongside. Nothing here is the search.
+**The way of working** (the owner's option (c), 2026-09-26): Claude builds the plumbing, and the owner writes the search itself (selection, expansion, backup and the joint-node update) with Claude alongside. Nothing here is the search. *Superseded on 2026-09-27: Claude writes the search too, as designed in `design-diogenes.md`.*
 
 `Q39` is the spec 3.9 position, and `START` the standard start:
 
@@ -27,8 +27,8 @@ START A M 1 0-0 AHa1N4* AHb1N4* AHc1N4* AHd1N4* AHe1N4* AHa2N4* AHb2N4* AHc2N4* 
 | C1 | An action or pick a position does not offer gives `None`: `play` and `play_joint` return `Option`. | A search bug, such as applying one node's action to another node's position, cannot then pass unnoticed and quietly corrupt the values, and still no call panics (spec 11.4). It costs nothing at run time. The draft first left the state unchanged; the owner chose `Option` at sign-off. |
 | C2 | The assignment step stays in the tree. Every combat where some striker has two targets is a decision node of its own, a `Joint`: both sides pick blind, each from all its assignments, and every combination of the two sides' picks (2^kA × 2^kS) leads to its own child. A side with no choice there has one option. Only a combat where no striker has two targets resolves inside `play`, because it has nothing to decide. | The owner asked for this (2026-09-26): which of two to kill, or which to wound when the damage is equal, must count, and so must the other side's different possible assignments. Here each counts by its consequences further down the tree, and each side's picks are weighed against every possible pick of the other side. No fixed rule decides it, and no single reply is assumed. The stand-in rule serves only the one-move and uniform players, never the search. The spec skips a combat without choices too (3.7, 9.5). A one-sided pick stays a `Joint` whose other count is 1, so the search can treat it as a plain decision. |
 | C3 | Option bit j picks the target of the side's j-th chooser in tile order: 0 for front-left, 1 for front-right. | These are spec 10.2's assignment bits, packed into a number. Tile order is the core's own. |
-| C4 | Phalanx payoffs are +1, 0 and −1 from Athens' view. | Standard, and what the research recommended. The result scale is still open for the search session, so the adapter keeps it in one place. |
-| C5 | The heuristic leaf value is the antisymmetric part of section 7's score, squashed by softsign: `y / (1 + |y|)` with `y = (score(s, A) − score(s, S)) / 2 / 24`. A finished game gives exactly its payoff. | Section 7's nearest-enemy term is not zero-sum, and a leaf value must be. Softsign needs no transcendental function, so it is exact on every platform. The scale 24 puts a whole piece (20 + 4 health) at ±0.5. Both are ours to tune in the session. |
+| C4 | Phalanx payoffs are +1, 0 and −1 from Athens' view. | Standard, and what the research recommended. The result scale is still open for the search session, so the adapter keeps it in one place. *Amended 2026-09-27 (design-diogenes D7): a win is worth `1 − turn / 10,000`.* |
+| C5 | The heuristic leaf value is the antisymmetric part of section 7's score, squashed by softsign: `y / (1 + |y|)` with `y = (score(s, A) − score(s, S)) / 2 / 24`. A finished game gives exactly its payoff. *Amended 2026-09-27 (design-diogenes D2): ±12.5 for holding the centre is added before dividing by 24.* | Section 7's nearest-enemy term is not zero-sum, and a leaf value must be. Softsign needs no transcendental function, so it is exact on every platform. The scale 24 puts a whole piece (20 + 4 health) at ±0.5. Both are ours to tune in the session. |
 | C6 | The stand-in counts each enemy defender's tallied damage only up to its remaining health, so overkill counts for nothing. | The stand-in then prefers finishing one piece and wounding another over wasting a hit. The draft first counted overkill, as the simulator did; the owner chose the cap at sign-off: "hopefully a clever one will distribute the attacks intelligently, I guess the search will determine that". The search does: it weighs every combination of both sides' picks. |
 | C7 | If rounding leaves the softmax draw past the last weight, the pick falls back to the last of the top 8, not the first. | That is where the draw lies. The simulator fell back to the first. |
 | C8 | The uniform player draws its moves uniformly and picks its targets by the stand-in rule. A random playout draws both uniformly. | design-m2-m3 A8 gives the uniform player the stand-in picks. A playout's job is to be uniform. |
@@ -412,7 +412,7 @@ Heavy jobs run under `nice -n 19`, at most two at a time, and only when the owne
 
 ## 7. Left for the search session
 
-The plumbing supports every option here, so none of these blocks it:
+*All settled on 2026-09-27, in `design-diogenes.md`.* The plumbing supports every option here, so none of these blocks it:
 - regret matching, Exp3 or decoupled UCT at joint positions;
 - PUCT or UCT;
 - the interface for values and priors, and which leaf value;
