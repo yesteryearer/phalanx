@@ -6,6 +6,7 @@
 //!   and displacements the network reads them with.
 //! - [`net`]: batched evaluation. Each search runs on its own thread, and its evaluator blocks while the
 //!   driver has the network judge every waiting position at once.
+//! - [`record`]: games as small binary records, and their replay.
 //!
 //! The rules engine stays integer-only; the floats live here.
 #![forbid(unsafe_code)]
@@ -21,3 +22,4 @@
 
 pub mod encode;
 pub mod net;
+pub mod record;
