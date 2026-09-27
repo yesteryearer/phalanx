@@ -59,6 +59,12 @@ Before any change, two characterization tests pin what the search does now, read
 
 Each test hashes a text line per search with FNV-1a, as the core's digest of 1,000 games does. It also asserts a few readable values, such as the most visited move at Q39.
 
+*As built:*
+- The Phalanx pin samples every seventh position of each game, so that both sides are to move: 42 positions, 18 of them Sparta's.
+- Both pins failed against planted changes, and the Phalanx pin only against a change it could see:
+  - moving `c_init` from 1.25 to 1.26 broke both;
+  - moving the even share by a millionth broke the toys' pin, but not the Phalanx pin. Picks where both choose are rare in Phalanx, and a draw changes only when its number lands within a millionth of a boundary.
+
 ### 1.2 The settings
 
 ```rust
@@ -340,7 +346,7 @@ The visits are then [2, 3], and `root()` is `Pick(Second)`.
 | A1 | His settings | `Achilles::settings()` is 800 simulations, c_init 1.25, c_base 19,652, `Fixed(0.0)`, even share 0.1, tables to 64. |
 | A2 | A won game is finished | `A M 7 0-0 AHe6N4 SHe5S2`: one of `e6:SE`, `e6:S` and `e6-f6:S`, the three moves that kill e5 for the win. |
 | A3 | The first trip goes to the favourite | At Q39, one simulation. The root's only child is the move with the pretend network's strongest prior. |
-| A4 | A one-sided pick | `A C 5 0-0 AHe4N4 SHe5N4 SHf5SE1`: `A: e4>f5`, the kill. |
+| A4 | Where both sides choose, each kills | Design-diogenes P6, `A C 5 0-0 AHe3N4 AHd6S1 AHe6N4 SHe4S4 SHf4N1 SHe7S4`, at 2,000 simulations: `A: e3>f4` and `S: e7>d6`. *Changed while pinning Diogenes:* the one-sided pick first planned here, `A C 5 0-0 AHe4N4 SHe5N4 SHf5SE1`, has no answer worked out by hand. At 3,000 simulations Diogenes wounds e5, the centre's holder, rather than kill f5. |
 | A5 | Legality | On positions from random games, at 32 simulations: his actions are legal, and his picks pass `validate_assignment`. |
 | A6 | Determinism | The same seed gives the same choices. |
 | A7 | No allocation | A second search from the same position allocates nothing. It runs at Q39, and after `g5-g6:NW`. |
