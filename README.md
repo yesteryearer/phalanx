@@ -10,9 +10,12 @@ Phalanx is a chess-inspired, turn-based strategy game for two sides, Athens and 
 | `crates/phalanx-core/tests` | Integration tests: the laws every ply obeys, on the recorded reference plies and on random play, the reference legal-action sets, invariants and fuzzing, and records. |
 | `crates/phalanx-core/benches` | Throughput benchmarks, with results in [`BENCHMARKS.md`](BENCHMARKS.md). |
 | `crates/phalanx-session` | A game in progress: whose decision it is, target choices committed then revealed, what each side may see, undo, the record, and the move tree. |
-| `crates/phalanx-search` | The interface the search works through, in which players move in turn or pick blind at the same time; the search itself, Monte Carlo tree search with PUCT where one player chooses and regret matching+ where both pick blind (spec 6.8), which a network's priors and a first-play value can guide (spec 6.9), and a read-only window onto its tree; toy games whose answers are worked out by hand (Nim, a minimax tree, matching pennies, a biased rock-paper-scissors, a move then a joint pick, and three where damage persists: a duel, heavy pennies and focus-or-split); SplitMix64; and a uniform playout. No dependencies. |
-| `crates/phalanx-ai` | The computer players (the one-move player of spec 7, a uniform baseline, Diogenes v0.1, the first search player, and Achilles v0.0, the scaffold of the first neural approach, with a pretend network until one is trained), Phalanx as a game for the search (the assignment step is a joint pick of both sides), a heuristic leaf value that counts holding the centre, a fast uniform playout that draws each action with the core's sampler, the arena where any two players meet in seeded pairs of games, and the walk-through, which writes every trip of a search as JSON. Benchmarks in `benches/plumbing.rs`. |
+| `crates/phalanx-search` | The interface the search works through, in which players move in turn or pick blind at the same time; the search itself, Monte Carlo tree search with PUCT where one player chooses and regret matching+ where both pick blind (spec 6.8), which a network's priors and a first-play value can guide (spec 6.9), with Dirichlet noise at the root for self-play (spec 6.10), and a read-only window onto its tree; toy games whose answers are worked out by hand (Nim, a minimax tree, matching pennies, a biased rock-paper-scissors, a move then a joint pick, and three where damage persists: a duel, heavy pennies and focus-or-split); SplitMix64; and a uniform playout. No dependencies. |
+| `crates/phalanx-ai` | The computer players (the one-move player of spec 7, a uniform baseline, Diogenes v0.1, the first search player, and Achilles, the first neural approach, guided by any network: the pretend network in v0.0, and a trained one from v0.1), Phalanx as a game for the search (the assignment step is a joint pick of both sides), a heuristic leaf value that counts holding the centre, a fast uniform playout that draws each action with the core's sampler, the arena where any two players meet in seeded pairs of games, and the walk-through, which writes every trip of a search as JSON. Benchmarks in `benches/plumbing.rs`. |
 | `crates/phalanx-wasm` | The authority: one game behind a message API, answered as JSON, and built for the browser with wasm-bindgen. |
+| `crates/phalanx-learn` | Training support for Achilles' network (spec 10): the network's view of a position (26 features per tile and 13 whole-board numbers from the acting side's view), a batcher through which many searches, each on its own thread, share one network, self-play with every knob of spec 6.10, games as binary records and their replay, the sample store with KataGo's growing window and random symmetries, and the Diogenes ladder. |
+| `crates/phalanx-py` | The engine as the Python module `phalanx_train._engine` (PyO3), a thin layer over `phalanx-learn`. It is its own Cargo workspace, built by maturin. |
+| `python` | `phalanx_train`: Achilles' transformer in PyTorch, its losses, training with checkpoints, pause and resume, the local model registry, the ladder's crossover, the command line, and its tests. |
 | `web` | The browser app: Vue 3, TypeScript and Vite, with the authority in a Web Worker. It plays games against Diogenes, at a chosen strength, and local test games. Its look is the prototype `spec/explorations/q28-move-input.html`, plus the rules demo's marks from `spec/explorations/v2-breadth-depth.html`: bonus chips, supports and damage badges. Tests hold the layers rules v2 left unchanged equal to the prototype. |
 | `tests/reference` | Games and positions recorded from the simulator under v1's rules. The engine must reproduce every legal-action set, and every recorded ply feeds the ply laws; since rules v2, their combat outcomes are no longer replayed. Also the rules demo's own answers for every board it shows (`demo.tsv`), which the engine must reproduce exactly, and four seeded random games the engine played (`browser-games.tsv`), which the browser's end-to-end tests play again. |
 | `tools/` | The gate script, the WebAssembly build, and the generator of the reference data. |
@@ -33,12 +36,31 @@ npm run dev                # then open the address it prints
 
 `npm run build && npm run preview` serves the production build at http://localhost:4173 instead. An address such as `/?ppn=A%20M%207%200-0%20AHe6N4%20SHe5S2` starts a local test game from that position.
 
+## Training Achilles
+
+Runs and models live outside the repository, under `$PHALANX_HOME` (by default `~/.phalanx`). Once, from the repository's root:
+
+```sh
+python3 -m venv --system-site-packages python/.venv   # shares the installed PyTorch
+python/.venv/bin/pip install maturin pytest hypothesis mypy
+python/.venv/bin/pip install --ignore-installed ruff   # a shared ruff would not find its program
+(cd python && env -u CONDA_PREFIX VIRTUAL_ENV="$PWD/.venv" .venv/bin/maturin develop --release)
+```
+
+The last line builds the engine into the package; run it again after any change to the Rust code. Then, with `python/.venv/bin/python -m phalanx_train` as `train`:
+
+- `train run --preset baseline [--set selfplay.full=400] [--name trial] [--games 1000] [--hours 2]` starts a run. The presets are `baseline` and `strict-alphazero` (`train presets`), every knob of spec 6.10 can be set, and `train config ...` prints the configuration a run would get.
+- `train stop RUN` or Ctrl-C checkpoints and stops a run at its next batch or step; `train resume RUN` goes on from there. `train status [RUN]` shows the runs and a run's latest numbers.
+- `train register RUN` registers a run's averaged network as the next version, Achilles v0.1 first; `train ladder v0.1` plays it against Diogenes' ladder and records the crossover with it; `train models` lists them.
+
+Training runs at full speed, so agree a window before starting one.
+
 ## Working on it
 
 Rust is pinned by `rust-toolchain.toml`, and rustup installs it on first use.
 
-- **The gate** to run before every commit: `tools/check.sh`. It checks formatting, runs clippy with warnings as errors, runs the tests, and builds for WebAssembly.
-- **Coverage:** `cargo llvm-cov -p phalanx-core --fail-under-lines 95`, and the same for `phalanx-session`, `phalanx-search` and `phalanx-ai`, after `brew install cargo-llvm-cov`. CI enforces the same floor.
+- **The gate** to run before every commit: `tools/check.sh`. It checks formatting, runs clippy with warnings as errors, runs the tests, and builds for WebAssembly; then `tools/check-python.sh` does the same for the Python module and package: rustfmt and clippy on `crates/phalanx-py`, maturin's build, ruff, mypy and pytest, in `python/.venv`.
+- **Coverage:** `cargo llvm-cov -p phalanx-core --fail-under-lines 95`, and the same for `phalanx-session`, `phalanx-search`, `phalanx-ai` and `phalanx-learn`, after `brew install cargo-llvm-cov`. CI enforces the same floor.
 - **Benchmarks:** `nice -n 19 cargo bench -p phalanx-core --bench engine` for the engine, and `nice -n 19 cargo bench -p phalanx-ai --bench plumbing` for the calls the search makes. Record the results in `BENCHMARKS.md`. CI runs each benchmark once as a smoke test.
 - **The arena:** `nice -n 19 cargo run --release -p phalanx-ai --bin arena -- --x one-move --y uniform --pairs 100 --seed 1` plays pairs of seeded games between two players, each pair once from each side, and prints the first player's score with a 95% interval. `--records DIR` writes every game's record, `--threads N` sets the threads (2 by default; the results do not depend on it), and `--position PPN` starts every game from a position. The players are `uniform`, `one-move`, `one-move:t=<temperature>`, `diogenes` and `achilles`, the last two with optional `:sims=<simulations>` and `:c=<c_init>`, such as `diogenes:sims=3000:c=1.25`.
 - **The release-only checks:** `nice -n 19 cargo test --release -p phalanx-ai` runs the one-move player's 195 of 200, and Diogenes' and Achilles' 9 of 10, against random play (all three are ignored in debug builds).
