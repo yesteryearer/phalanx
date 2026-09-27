@@ -39,6 +39,30 @@ impl Phalanx {
         self.0.new_game(date, position).json()
     }
 
+    /// See [`Authority::new_computer_game`].
+    #[wasm_bindgen(js_name = newComputerGame)]
+    pub fn new_computer_game(
+        &mut self,
+        date: String,
+        human: &str,
+        seed: f64,
+        simulations: u32,
+        position: Option<String>,
+    ) -> String {
+        self.0.new_computer_game(date, human, seed, simulations, position).json()
+    }
+
+    /// See [`Authority::next_wake`].
+    #[wasm_bindgen(js_name = nextWake)]
+    pub fn next_wake(&self) -> f64 {
+        self.0.next_wake()
+    }
+
+    /// See [`Authority::wake`].
+    pub fn wake(&mut self) -> String {
+        self.0.wake().json()
+    }
+
     /// See [`Authority::legal_actions`].
     #[wasm_bindgen(js_name = legalActions)]
     pub fn legal_actions(&self, node: Option<u32>) -> String {
@@ -123,5 +147,12 @@ mod tests {
             "{}",
             js.export_record()
         );
+        assert_eq!(
+            js.new_computer_game(DATE.into(), "S", 5.0, 30, None),
+            rust.new_computer_game(DATE.into(), "S", 5.0, 30, None).json()
+        );
+        assert_eq!(js.next_wake().to_bits(), rust.next_wake().to_bits());
+        assert_eq!(js.wake(), rust.wake().json());
+        assert!(js.next_wake().is_nan(), "the computer has moved");
     }
 }
