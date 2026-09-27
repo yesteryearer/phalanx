@@ -1,10 +1,11 @@
-"""Shared fixtures: a registry home in a temporary folder, the fake engine's made-up board, and a
-tiny network on it."""
+"""Shared fixtures: a registry home in a temporary folder, the fake engine and its made-up board,
+and a tiny network on it."""
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -23,6 +24,11 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp_path / "phalanx-home"
     monkeypatch.setenv("PHALANX_HOME", str(root))
     return root
+
+
+@pytest.fixture
+def engine() -> SimpleNamespace:
+    return fakes.engine()
 
 
 @pytest.fixture

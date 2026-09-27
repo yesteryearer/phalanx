@@ -12,6 +12,9 @@ dependencies = ["numpy>=2", "torch>=2.4"]
 [project.optional-dependencies]
 dev = ["pytest>=8", "hypothesis>=6", "mypy>=1.10", "ruff>=0.9"]
 
+[project.scripts]
+phalanx-train = "phalanx_train.cli:main"
+
 [tool.maturin]
 manifest-path = "../crates/phalanx-py/Cargo.toml"
 module-name = "phalanx_train._engine"

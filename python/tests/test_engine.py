@@ -1,19 +1,31 @@
 """The real engine through its Python module (design-achilles-v0.1 7): its tables and encoding agree
 with the values the Rust tests work out by hand; its batches hold the positions its searches wait
-on, laid out as the encoding and the fake engine lay them out; and it refuses answers and settings
-it cannot use."""
+on, laid out as the encoding and the fake engine lay them out; it refuses answers and settings it
+cannot use; and one end-to-end run on the small board plays, trains, checkpoints, resumes, registers
+its network and climbs a rung of the ladder."""
 
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from typing import Any
 
 import fakes
 import numpy as np
 import numpy.typing as npt
 import pytest
+import torch
 
 engine: Any = pytest.importorskip("phalanx_train._engine")
+
+from phalanx_train.cli import main  # noqa: E402
+from phalanx_train.config import RunConfig  # noqa: E402
+from phalanx_train.ladder import climb, crossover  # noqa: E402
+from phalanx_train.model import AchillesNet, Board  # noqa: E402
+from phalanx_train.registry import Registry  # noqa: E402
+from phalanx_train.run import Limits, Session, load_weights  # noqa: E402
+
+CPU = torch.device("cpu")
 
 #: The small board: radius 2, three pieces a side, and one point wins.
 SMALL = (
@@ -333,3 +345,90 @@ def test_a_stopped_ladder_says_so() -> None:
     assert ladder.take() is None
     with pytest.raises(RuntimeError, match="the ladder stopped"):
         ladder.finish()
+
+
+def test_self_play_is_served_and_its_games_stored() -> None:
+    board = Board.from_engine(engine, SMALL)
+    torch.manual_seed(0)
+    net = AchillesNet(
+        RunConfig().with_overrides(["net.layers=1", "net.width=8", "net.heads=2"]).net, board
+    )
+    games = engine.SelfPlay(games=3, threads=2, seed=4, rules=SMALL, full=4, quick=2)
+    from phalanx_train.selfplay import serve
+
+    served = serve(games, net, CPU, 16, 2.0, lambda: False)
+    assert served.batches > 0
+    assert not served.stopped
+    data, failures = games.finish()
+    assert failures == []
+    summaries = engine.summaries(data, SMALL)
+    assert len(summaries) == 3
+    assert {s["reason"] for s in summaries} <= {"centre", "annihilation", "round-limit"}
+    store = engine.Store(seed=1, rules=SMALL, start=10)
+    added = store.add(data)
+    assert added == sum(s["samples"] for s in summaries)
+    assert store.games == 3
+    batch = store.batch(5)
+    assert batch["rows"] == 5
+    assert batch["tiles"].shape == (5, 19, 26)
+    assert batch["survival"].shape == (5, 19)
+    assert batch["move_slots"].shape == batch["move_targets"].shape
+    # A games file loads whole, and its games come back the same.
+    whole = engine.games_header(SMALL) + data
+    again = engine.Store(seed=1, rules=SMALL, start=10)
+    assert again.load(whole) == (added, False)
+    assert again.load(whole[:-3]) == (added - summaries[-1]["samples"], True)
+    with pytest.raises(ValueError, match="under"):
+        engine.Store(seed=1).load(whole)
+    with pytest.raises(RuntimeError, match="finished"):
+        games.take()
+
+
+def test_a_small_run_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    monkeypatch.setenv("PHALANX_HOME", str(home))
+    tiny = [
+        f"rules={SMALL}",
+        "net.layers=1",
+        "net.width=8",
+        "net.heads=2",
+        "net.feedforward=16",
+        "selfplay.full=4",
+        "selfplay.quick=2",
+        "selfplay.full_share=1.0",
+        "selfplay.games_per_chunk=2",
+        "selfplay.threads=2",
+        "selfplay.batch=8",
+        "train.batch=4",
+        "train.min_positions=0",
+        "train.device=cpu",
+        "ladder.rungs=[3]",
+        "ladder.pairs=1",
+        "ladder.threads=2",
+        "ladder.simulations=4",
+    ]
+    registry = Registry(home)
+    run = registry.new_run(RunConfig().with_overrides(tiny), "e2e")
+    session = Session(run, on=CPU)
+    assert session.loop(Limits(games=2)) == "limit"
+    assert session.counters["games"] == 2
+    assert session.trainer.steps > 0
+    steps = session.trainer.steps
+    resumed = Session(run, on=CPU)
+    assert resumed.counters["games"] == 2
+    assert resumed.trainer.steps == steps
+    assert resumed.loop(Limits(games=2)) == "limit"
+    assert resumed.counters["games"] == 4
+    assert len(run.game_files()) == 2
+    # Registered as Achilles v0.1, its network climbs the ladder's one rung: a pair of games.
+    assert main(["register", run.id]) == 0
+    card = registry.card("v0.1")
+    assert (card.games, card.run) == (4, run.id)
+    model = load_weights(home / card.weights, engine, CPU)
+    rungs = climb(engine, model, run.config(), CPU, lambda: False)
+    assert [r["simulations"] for r in rungs] == [3]
+    assert sum(rungs[0]["results"]) == 2
+    assert [g[0] for g in rungs[0]["games"]] == ["athens", "sparta"]
+    assert crossover(rungs) is None, "one rung places nobody"
+    assert main(["ladder", "v0.1"]) == 0
+    assert registry.card("v0.1").ladder is not None
