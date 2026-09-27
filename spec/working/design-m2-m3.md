@@ -323,6 +323,24 @@ export interface GameConfig { mode: 'local' | 'computer'; human?: Side; seed?: n
 - **X4 Bindings.** Build script plus a Node contract smoke test: `init({ module_or_path: bytes })` → `newGame` → the view equals `start.view.json`.
 - **X5 (M3).** Computer mode with `wake`/`nextWake`. The think-time charge is exact (FakeTime queue: window opens at 1 000, t1 = 1 037 → AI charged 37 ms). Clock events, resignation (`not-your-side` for the AI's side), and snapshot/restore including the RNG state.
 
+### 3.5 As built in M3: the computer mode (2026-09-27)
+
+- **Diogenes, not the one-move player,** plays the computer's side, at the strength chosen on the New game screen: 3,000, 10,000 or 30,000 simulations a move (spec 7, 9.2).
+- **The export** is `newComputerGame(date, human, seed, simulations, position?)`, beside the local `newGame`.
+  - `human` is `A` or `S`. The seed is a browser number, a whole number from 0 to 2^53 − 1, and the budget runs from 1 to 1,000,000; anything else is `bad-config`.
+  - The record names the computer `Computer: diogenes:sims=<n>, seed <s>`.
+  - Undo is off, and views are for the human's side only, so Diogenes' picks stay hidden until the reveal.
+- **`nextWake` and `wake`** follow 3.3 without a time source yet: `nextWake` is 0 while Diogenes owes a decision and NaN otherwise, so the host's one timer fires at once. The clocks will add their deadlines, and the think-time charge with them.
+- **`not-your-side`** refuses an action while Diogenes is to move, and picks for Diogenes' side.
+- **The worker host** has `waker(authority, post, timers)`: it clears the timer after every request, sets it for `nextWake`, and posts `wake`'s events when it fires.
+- **The interface.**
+  - Home offers Play against Diogenes and Local test game.
+  - New game has the side and the strength; Random picks a side for each game, and Rematch picks again with a new seed. `?seed=` fixes the seed for tests.
+  - The game screen opens move windows only for the human's side. While Diogenes decides it says "Diogenes is thinking." or "Diogenes is choosing its targets."
+  - Looking back is view-only until the game ends. The result says "You won." or "Diogenes won." before the words.
+- **Not built yet:** clocks, resignation, Settings, and snapshots with the RNG state (X5's remaining items, and M3's section 4.4).
+- **Speed** (BENCHMARKS.md): one decision in WebAssembly takes a median of 28 ms at 3,000 simulations, 77 ms at 10,000 and 244 ms at 30,000. Spec 11.5's 50 ms at the 99th percentile holds only at 3,000. The module grew from 62.9 kB to 77.3 kB gzipped, and the whole bundle is 124,483 bytes of 400,000.
+
 ## 4. Web app
 
 ### 4.1 Layout

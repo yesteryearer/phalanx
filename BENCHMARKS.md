@@ -2,6 +2,21 @@
 
 The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`, and those of the calls the search makes (spec 6.7) and of Diogenes' search (6.8) in `crates/phalanx-ai/benches/plumbing.rs`.
 
+## Diogenes in WebAssembly: 2026-09-27, branch computer-mode
+
+- **Machine and build:** as for rules v1, below. The module is the release WebAssembly build, `tools/build-wasm.sh`, run in Node 22 (V8, as in Chromium).
+- **Method:** a scratch script played a game against Diogenes from the start, the human taking the first legal action, and timed each `wake()` that made a decision: six decisions at each strength. The load average was about 2.
+
+| Strength | Median decision | Mean | Longest |
+|---|---|---|---|
+| 3,000 simulations | 28 ms | 33 ms | 53 ms |
+| 10,000 | 77 ms | 78 ms | 121 ms |
+| 30,000 | 244 ms | 245 ms | 433 ms |
+
+- **Compared with native:** these times are 2.5 to 3 times the native search's.
+- **Against spec 11.5's target** of 50 ms at the 99th percentile for the computer's move, only 3,000 simulations comes close. The search runs in the worker, so the page stays responsive while Diogenes thinks.
+- **Size:** the module grew from 62,902 to 76,288 bytes gzipped with Diogenes in it, and the whole bundle is 124,483 bytes of the 400,000 allowed.
+
 ## Diogenes v0.1: 2026-09-27, commit e73d28f
 
 - **Machine and build:** as for rules v1, below.
