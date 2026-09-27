@@ -6,6 +6,7 @@ members = [
     "crates/phalanx-wasm",
     "crates/phalanx-search",
     "crates/phalanx-ai",
+    "crates/phalanx-learn",
 ]
 
 [workspace.package]
