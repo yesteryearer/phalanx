@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Home (spec 9.2). The computer opponent and Settings arrive with milestone 3.
-const emit = defineEmits<{ local: [] }>();
+// Home (spec 9.2): a game against Diogenes, or a local test game. Settings arrive with milestone 3.
+const emit = defineEmits<{ computer: []; local: [] }>();
 </script>
 
 <template>
@@ -14,7 +14,10 @@ const emit = defineEmits<{ local: [] }>();
       </p>
     </header>
     <div class="buttons">
-      <button type="button" class="btn primary" @click="emit('local')">Local test game</button>
+      <button type="button" class="btn primary" @click="emit('computer')">
+        Play against Diogenes
+      </button>
+      <button type="button" class="btn" @click="emit('local')">Local test game</button>
     </div>
   </main>
 </template>

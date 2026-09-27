@@ -155,6 +155,7 @@ export type ErrorCode =
   | 'bad-notation'
   | 'illegal-action'
   | 'wrong-stage'
+  | 'not-your-side'
   | 'nothing-to-assign'
   | 'already-locked'
   | 'bad-assignment'
@@ -164,10 +165,21 @@ export type ErrorCode =
   | 'no-node'
   | 'live-game';
 
-/** A local test game: its date for the record, and a start position in PPN if not the standard one. */
+/** A game's setup: its date for the record, a start position in PPN if not the standard one, and in a
+ * game against the computer, how Diogenes plays. Without `computer` it is a local test game. */
 export interface GameConfig {
   readonly date: string;
   readonly position?: string;
+  readonly computer?: ComputerConfig;
+}
+
+/** A game against Diogenes: the side the human plays, and Diogenes' seed and budget. */
+export interface ComputerConfig {
+  readonly human: Side;
+  /** A whole number from 0 to 2^53 − 1, drawn afresh for each game. */
+  readonly seed: number;
+  /** The simulations Diogenes searches for each decision. */
+  readonly simulations: number;
 }
 
 /** What the interface can ask of the authority. */

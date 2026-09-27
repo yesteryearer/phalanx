@@ -19,6 +19,14 @@ const isPairs = (x: unknown): boolean => Array.isArray(x) && x.every(isPair);
 /** A position of the move tree, as the module numbers it: a whole number that fits in 32 bits. */
 const isNode = isPieceId;
 
+/** A game against the computer's setup, by kind: the module itself refuses a seed or a budget out of
+ * range. */
+const isComputer = (x: unknown): boolean =>
+  isRecord(x) &&
+  (x.human === 'A' || x.human === 'S') &&
+  typeof x.seed === 'number' &&
+  isPieceId(x.simulations);
+
 /** The id a reply to `message` carries: its own when it has a usable one, otherwise -1. */
 export const replyId = (message: unknown): number =>
   isRecord(message) && isId(message.id) ? (message.id as number) : -1;
@@ -32,7 +40,8 @@ export function isRequest(message: unknown): message is Request {
       return (
         isRecord(config) &&
         typeof config.date === 'string' &&
-        (config.position === undefined || typeof config.position === 'string')
+        (config.position === undefined || typeof config.position === 'string') &&
+        (config.computer === undefined || isComputer(config.computer))
       );
     }
     case 'preview':

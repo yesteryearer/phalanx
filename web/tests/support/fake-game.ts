@@ -57,6 +57,7 @@ export function fakeGame(settings: Settings = DEFAULTS) {
     settings: () => settings,
     reduced: () => false,
     today: () => '2026-09-26',
+    seed: () => 12345,
   };
   const game = useGame(deps);
   /** Lets the replies already sent arrive. */

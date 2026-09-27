@@ -1,6 +1,7 @@
 // The game controller: it talks to the authority, feeds its events to the presentation queue, turns taps
 // and keys into orders and assignments, lets the player look back through the move tree and branch from
-// it, and gives the screen everything it shows as reactive state. The authority's messages are held whole
+// it, and gives the screen everything it shows as reactive state. Against Diogenes it takes input only
+// for the human's side, says what Diogenes is doing while it decides, and keeps a live game view-only. The authority's messages are held whole
 // in shallow refs and replaced, never made deeply reactive.
 
 import { computed, markRaw, shallowRef } from 'vue';
@@ -32,7 +33,15 @@ import {
   startAssigning,
   whoAssigns,
 } from './assign';
-import { describeResult, lookingAt, moveStatus, phaseStatus, roundOf, sideName } from './format';
+import {
+  computerStatus,
+  describeResult,
+  lookingAt,
+  moveStatus,
+  phaseStatus,
+  roundOf,
+  sideName,
+} from './format';
 import { type Input, NO_ORDERS, type Orders, nextOrders } from './orders';
 import { phaseClasses } from './phases';
 import { type Clock, type Shown, presenter } from './presentation';
@@ -50,6 +59,17 @@ export interface GameDeps {
   readonly reduced: () => boolean;
   /** Today's date for the record, as YYYY-MM-DD. */
   readonly today: () => string;
+  /** A fresh seed for Diogenes: a whole number from 0 to 2^53 − 1. */
+  readonly seed: () => number;
+}
+
+/** The side chosen on the New game screen: one of the two, or either at random for each game. */
+export type SideChoice = Side | 'random';
+
+/** A game against Diogenes: the side the human plays, and Diogenes' simulations a move. */
+export interface Opponent {
+  readonly human: Side;
+  readonly simulations: number;
 }
 
 export interface Control {
@@ -125,6 +145,13 @@ const pendingTurn = (view: View): boolean => view.moves.length >= view.tree.main
 const sameDecision = (a: View, b: View): boolean =>
   JSON.stringify({ ...a, tree: null }) === JSON.stringify({ ...b, tree: null });
 
+/** Whether the human decides for `side`: always in a local game, for their own side against Diogenes. */
+const yours = (view: View, side: Side): boolean => view.you === 'both' || view.you === side;
+
+/** Whether a game against Diogenes is under way: looking back is then view-only (spec 9.3). */
+const underWay = (view: View | null): boolean =>
+  view !== null && view.you !== 'both' && view.stage.kind !== 'over';
+
 /** Whether `side` has still to lock in a variation's picks. */
 const chooses = (v: Variation, side: Side): boolean =>
   v.assigning.side === side || v.after.includes(side);
@@ -137,6 +164,7 @@ export function useGame(deps: GameDeps) {
   const over = shallowRef<Over | null>(null);
   const failed = shallowRef(false);
   const notice = shallowRef<string | null>(null);
+  const opponent = shallowRef<Opponent | null>(null);
   /** The view whose decision window is open in the game: replies meant for an older one are dropped. */
   let window: View | null = null;
   /** Counts the positions looked at: replies meant for an earlier one are dropped. */
@@ -183,6 +211,8 @@ export function useGame(deps: GameDeps) {
     if (view.stage.kind === 'move') {
       window = view;
       live.value = openWindow(null);
+      // Diogenes' own move window stays shut: the authority wakes it.
+      if (!yours(view, view.stage.side)) return;
       void ask({ type: 'legalActions' }).then((list) => {
         if (list && window === view) live.value = { ...live.value, actions: markRaw(list) };
       });
@@ -198,8 +228,9 @@ export function useGame(deps: GameDeps) {
   /** The move window that takes input now, if one does. */
   function activeWindow(): MoveWindow | null {
     const b = browse.value;
-    if (b) return b.variation || b.position.over ? null : b.window;
-    return idle()?.stage.kind === 'move' ? live.value : null;
+    if (b) return b.variation || b.position.over || underWay(shown.value.view) ? null : b.window;
+    const view = idle();
+    return view?.stage.kind === 'move' && yours(view, view.stage.side) ? live.value : null;
   }
 
   function setWindow(next: MoveWindow): void {
@@ -471,9 +502,16 @@ export function useGame(deps: GameDeps) {
     }
     switch (view.stage.kind) {
       case 'move':
-        return windowStatus(view.toAct, live.value);
-      case 'assign':
-        return assigning.value ? assignStatus(assigning.value) : '';
+        return yours(view, view.toAct)
+          ? windowStatus(view.toAct, live.value)
+          : computerStatus('move');
+      case 'assign': {
+        if (assigning.value) return assignStatus(assigning.value);
+        if (view.you === 'both') return '';
+        const at = index(other(view.you));
+        const waiting = view.stage.owes[at] && !view.stage.locked[at];
+        return waiting ? computerStatus('assign') : '';
+      }
       case 'over':
         return over.value?.words ?? '';
       case 'presenting':
@@ -552,6 +590,16 @@ export function useGame(deps: GameDeps) {
     return { rows: rows(view.tree), current: browse.value?.node ?? game, pending };
   });
 
+  /** Clears everything the last game left, for a new one against `against`. */
+  function begin(against: Opponent | null): void {
+    present.reset();
+    window = null;
+    back();
+    over.value = null;
+    notice.value = null;
+    opponent.value = against;
+  }
+
   const browsing = computed((): string | null => {
     const b = browse.value;
     const view = shown.value.view;
@@ -576,18 +624,22 @@ export function useGame(deps: GameDeps) {
     over,
     failed,
     notice,
+    /** The game against Diogenes being played, or null in a local test game. */
+    opponent,
     /** Starts a local test game, from a position in PPN or from the start. */
     async start(position?: string): Promise<void> {
-      present.reset();
-      window = null;
-      back();
-      over.value = null;
-      notice.value = null;
+      begin(null);
       const date = deps.today();
       await ask({
         type: 'newGame',
         config: position === undefined ? { date } : { date, position },
       });
+    },
+    /** Starts a game against Diogenes, the human playing `human`, with a fresh seed. */
+    async startComputer(human: Side, simulations: number): Promise<void> {
+      begin({ human, simulations });
+      const computer = { human, seed: deps.seed(), simulations };
+      await ask({ type: 'newGame', config: { date: deps.today(), computer } });
     },
     tap(tap: Tap): void {
       notice.value = null;

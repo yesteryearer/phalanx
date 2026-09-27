@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import init, { Phalanx } from '../../pkg/phalanx.js';
-import { answer } from '../../src/authority/host';
+import { answer, waker } from '../../src/authority/host';
 import type { AuthorityEvent, Call, FromAuthority, View } from '../../src/protocol/types';
 
 const DATE = '2026-09-26';
@@ -128,6 +128,42 @@ describe('the real authority, through the worker host (X4)', () => {
     await expect(fixture('readonly AuthorityEvent[]', events)).toMatchFileSnapshot(
       file('over.events'),
     );
+  });
+
+  it('plays against Diogenes: the human sees their own side, and the waker lets Diogenes move', () => {
+    const phalanx = new Phalanx();
+    const computer = { human: 'S', seed: 42, simulations: 200 } as const;
+    const [reply, ...events] = answer(phalanx, {
+      id: 0,
+      type: 'newGame',
+      config: { date: DATE, computer },
+    });
+    expect(reply).toEqual({ re: 0, ok: null });
+    expect(viewIn(events as AuthorityEvent[]).you).toBe('S');
+    expect(phalanx.nextWake()).toBe(0);
+    const posted: FromAuthority[] = [];
+    let fire = (): void => undefined;
+    const timers = {
+      now: () => 0,
+      setTimeout: (run: () => void) => {
+        fire = run;
+        return 1;
+      },
+      clearTimeout: () => undefined,
+    };
+    waker(phalanx, (m) => posted.push(m), timers)();
+    fire();
+    expect(posted.map((m) => ('type' in m ? m.type : 'reply'))).toEqual([
+      'played',
+      'reveal',
+      'view',
+    ]);
+    expect(Number.isNaN(phalanx.nextWake())).toBe(true);
+    const [refused] = answer(phalanx, { id: 1, type: 'submitAction', action: 'c2-c3:N' });
+    expect(refused).toEqual({
+      re: 1,
+      err: { code: 'wrong-stage', message: 'the game is not at a stage that accepts this request' },
+    });
   });
 
   it("refuses with the module's codes, and the host's for a malformed request", () => {
