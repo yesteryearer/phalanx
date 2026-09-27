@@ -9,6 +9,7 @@
 //! - [`selfplay`]: self-play games, their knobs, and many of them at once.
 //! - [`record`]: games as small binary records, and their replay.
 //! - [`store`]: the window of recent positions, and training batches drawn from it in random symmetries.
+//! - [`ladder`]: Achilles against Diogenes at a ladder of budgets.
 //!
 //! The rules engine stays integer-only; the floats live here.
 #![forbid(unsafe_code)]
@@ -23,6 +24,7 @@
 )]
 
 pub mod encode;
+pub mod ladder;
 pub mod net;
 pub mod record;
 pub mod selfplay;

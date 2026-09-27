@@ -1,10 +1,11 @@
-//! Achilles v0.0 (spec 6.9, design-achilles 2.2): the scaffold of the first neural approach, Monte Carlo
-//! tree search guided by a network's priors and value, with the pretend network standing in for the
-//! network until one is trained.
+//! Achilles (spec 6.9, design-achilles 2.2, design-achilles-v0.1 5.4): the first neural approach, Monte
+//! Carlo tree search guided by a network's priors and value. Achilles v0.0, the scaffold, is guided by the
+//! pretend network; from v0.1 on a trained network guides him.
 
 use phalanx_core::{Action, Assignment, Phase, Ruleset, Side, State};
 use phalanx_search::{
-    FirstPlay, Game, Node, Player as Seat, Root, Search, Settings, SplitMix64, draw, purify,
+    Evaluator, FirstPlay, Game, Node, Player as Seat, Root, Search, Settings, SplitMix64, draw,
+    purify,
 };
 
 use crate::diogenes::PURIFY;
@@ -12,15 +13,15 @@ use crate::game::Phalanx;
 use crate::player::Player;
 use crate::pretend::PretendNet;
 
-/// Achilles v0.0 (spec 6.9), the first neural approach's scaffold.
+/// Achilles (spec 6.9), guided by the network `E`: the pretend network in v0.0.
 ///
-/// He searches every decision afresh, guided by the pretend network's priors and valued by it, and plays
-/// the most visited move. At a joint pick he plays the most visited option where only his side chooses.
-/// Where both choose, he draws from his average mix after dropping options under 5%, as Diogenes does. His
+/// He searches every decision afresh, guided by the network's priors and valued by it, and plays the most
+/// visited move. At a joint pick he plays the most visited option where only his side chooses. Where both
+/// choose, he draws from his average mix after dropping options under 5%, as Diogenes does. His
 /// generator is seeded once and every decision continues it, so a seed gives one game.
-pub struct Achilles {
+pub struct Achilles<E = PretendNet> {
     game: Phalanx,
-    net: PretendNet,
+    net: E,
     search: Search<Phalanx>,
     rng: SplitMix64,
     /// A scratch mix, kept so that a decision allocates nothing once it has grown.
@@ -44,11 +45,20 @@ impl Achilles {
         }
     }
 
-    /// Achilles under `rules`, seeded with `seed`, searching with `settings`.
+    /// Achilles v0.0 under `rules`, seeded with `seed`, searching with `settings`, guided by the pretend
+    /// network.
     pub fn new(rules: Ruleset, seed: u64, settings: Settings) -> Achilles {
+        Achilles::guided_by(rules, seed, settings, PretendNet::default())
+    }
+}
+
+impl<E: Evaluator<Phalanx>> Achilles<E> {
+    /// Achilles under `rules`, seeded with `seed`, searching with `settings`, guided by `net`: a trained
+    /// network from v0.1 on (design-achilles-v0.1 5.4).
+    pub fn guided_by(rules: Ruleset, seed: u64, settings: Settings, net: E) -> Achilles<E> {
         Achilles {
             game: Phalanx::new(rules),
-            net: PretendNet::default(),
+            net,
             search: Search::new(settings),
             rng: SplitMix64::new(seed),
             mix: Vec::new(),
@@ -58,6 +68,11 @@ impl Achilles {
     /// The search behind his last decision.
     pub const fn search(&self) -> &Search<Phalanx> {
         &self.search
+    }
+
+    /// The network that guides him.
+    pub const fn net(&self) -> &E {
+        &self.net
     }
 
     /// `side`'s option at the joint pick `s`: `None` when the side has no choice there, or when the
@@ -81,7 +96,7 @@ impl Achilles {
     }
 }
 
-impl Player for Achilles {
+impl<E: Evaluator<Phalanx>> Player for Achilles<E> {
     fn choose_action(&mut self, s: &State) -> Option<Action> {
         if s.phase() != Phase::Move {
             return None;
