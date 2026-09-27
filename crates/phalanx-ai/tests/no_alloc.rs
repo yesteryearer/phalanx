@@ -8,9 +8,11 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::hint::black_box;
 
-use phalanx_ai::{Heuristic, OneMove, Phalanx, Player, stand_in};
+use phalanx_ai::{Heuristic, OneMove, Phalanx, Player, PretendNet, stand_in};
 use phalanx_core::{Action, Ruleset, Side, State};
-use phalanx_search::{Game, Node, Search, Settings, SplitMix64, playout};
+use phalanx_search::{
+    Choices, Evaluator, Game, Node, Player as Seat, Search, Settings, SplitMix64, playout,
+};
 
 thread_local! {
     static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
@@ -118,4 +120,24 @@ fn a_second_search_allocates_nothing() {
         assert_eq!(used, 0, "{name}");
         assert_eq!(search.simulations(), 500, "{name}");
     }
+}
+
+/// The pretend network keeps its buffer (design-achilles 2.1): once grown, `evaluate` allocates nothing,
+/// for a move with the start's 221 actions, and for a pick where only Athens chooses.
+#[test]
+fn the_pretend_network_allocates_nothing_once_grown() {
+    let game = Phalanx::default();
+    let start = game.rules().initial();
+    let mut actions = Vec::new();
+    game.actions(&start, &mut actions);
+    let pick: State = game.rules().parse("A C 5 0-0 AHe4N4 SHe5N4 SHf5SE1").expect("a combat");
+    let mut net = PretendNet::default();
+    let mut priors = Vec::with_capacity(512);
+    let _ = net.evaluate(&game, &start, Choices::Actions(Seat::First, &actions), &mut priors);
+    let used = allocations_during(|| {
+        let moves = Choices::Actions(Seat::First, &actions);
+        let _ = black_box(net.evaluate(&game, &start, moves, &mut priors));
+        let _ = black_box(net.evaluate(&game, &pick, Choices::Picks(Seat::First, 2), &mut priors));
+    });
+    assert_eq!(used, 0);
 }
