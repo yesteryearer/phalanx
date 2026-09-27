@@ -1,9 +1,10 @@
 //! Search for two-player, zero-sum games in which the players either move in turn or pick at the same
 //! moment without seeing each other's pick (spec 6.7).
 //!
-//! The search works through the [`Game`] interface alone, so it can be proven on the small games in
-//! [`toys`], whose answers are worked out by hand, before it plays Phalanx. The owner writes the search
-//! itself. Around it this crate holds the interface, a seeded generator and a uniform playout.
+//! The search works through the [`Game`] interface alone, so it is proven on the small games in [`toys`],
+//! whose answers are worked out by hand, before it plays Phalanx. It is Monte Carlo tree search
+//! ([`Search`], spec 6.8): PUCT where one player chooses, and regret matching+ where both pick blind.
+//! Around it this crate holds the interface, a seeded generator and a uniform playout.
 //!
 //! ```
 //! use phalanx_search::toys::{Nim, NimState};
@@ -32,8 +33,10 @@
 mod game;
 mod playout;
 mod rng;
+mod search;
 pub mod toys;
 
 pub use game::{Game, Node, Player};
 pub use playout::playout;
 pub use rng::SplitMix64;
+pub use search::{Evaluator, Root, Search, SearchError, Settings, draw, purify};

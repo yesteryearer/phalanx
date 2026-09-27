@@ -277,7 +277,8 @@ fn plain_exposure(board: &Board, owners: &Owners, side: Side, p: Piece) -> u8 {
 }
 
 /// Checks the evaluation at `s` against its plain computation: the terms from both sides' views, and a
-/// game not yet over's heuristic value, `softsign((score(A) − score(S)) / 2 / 24)`.
+/// game not yet over's heuristic value, `softsign(((score(A) − score(S)) / 2 + hold) / 24)`, where hold is
+/// ±12.5 for the side that holds the centre by the scoring rule.
 fn matches_plain_computation(rules: &Ruleset, s: &State) -> Result<(), String> {
     let [athens, sparta] = Side::BOTH.map(|side| plain_terms(rules, s, side));
     for (side, plain) in Side::BOTH.into_iter().zip([athens, sparta]) {
@@ -287,7 +288,14 @@ fn matches_plain_computation(rules: &Ruleset, s: &State) -> Result<(), String> {
         }
     }
     if s.outcome().is_none() {
-        let y = (score(&athens) - score(&sparta)) / 2.0 / 24.0;
+        let hold = if rules.holds_centre(s, Side::Athens) {
+            12.5
+        } else if rules.holds_centre(s, Side::Sparta) {
+            -12.5
+        } else {
+            0.0
+        };
+        let y = ((score(&athens) - score(&sparta)) / 2.0 + hold) / 24.0;
         #[expect(clippy::cast_possible_truncation, reason = "the value rounds to f32 as it does")]
         let plain = (y / (1.0 + y.abs())) as f32;
         let fast = Heuristic::default().value(rules, s);
@@ -343,7 +351,8 @@ proptest! {
     ) {
         let game = Phalanx::default();
         let payoff = game.playout(&s, &mut SplitMix64::new(seed));
-        prop_assert!(matches!(payoff, Some(v) if [-1.0, 0.0, 1.0].contains(&v)), "{:?}", payoff);
+        // A draw is 0, and a win or loss by turn 120 is worth 0.988 to 1 either way.
+        prop_assert!(matches!(payoff, Some(v) if v == 0.0 || (0.988..1.0).contains(&v.abs())), "{:?}", payoff);
         prop_assert_eq!(game.playout(&s, &mut SplitMix64::new(seed)), payoff);
     }
 

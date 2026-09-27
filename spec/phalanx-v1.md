@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved for implementation (v2.3). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
+| **Status** | Approved for implementation (v2.4). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7); v2.4 the first search player, Diogenes v0.1 (6.8). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
@@ -48,7 +48,7 @@ These are explicitly not v1, and the architecture must not preclude them:
 
 - **Not now, but planned:**
   - Online play. It's the intended way the real game will be played; this spec makes the architecture network-ready (section 6.5).
-  - Stronger AI, such as search (MCTS) and trained networks. The plumbing for search (6.7) is built in milestone 3, and the owner writes the search itself with Claude.
+  - Stronger AI, such as trained networks. The first search player, Diogenes v0.1 (6.8), is built in milestone 3 on the plumbing of 6.7.
   - The campaign, a desktop or Steam build, and a phone layout.
 - **Removed from the design for now:** mods (in-game bonuses) and first strike.
 - **One action per turn.** The owner capped this at one, "we'll see". v1 has no parameter for more: supporting more would first need a decision on whether one piece may act twice.
@@ -433,9 +433,9 @@ crates/
   phalanx-session/         a game in progress: turn phases, commit-then-reveal, clocks, resignation,
                            undo snapshots, the game record. Time is injected.
   phalanx-search/          the game interface the search works through, SplitMix64, toy games with known
-                           answers, and the search the owner writes (6.7). No dependencies at all.
+                           answers, and the search (6.7, 6.8). No dependencies at all.
   phalanx-ai/              the Player interface, the one-move and uniform players, Phalanx as a game for the
-                           search, leaf values, and the arena where players meet (6.6, 6.7, 7).
+                           search, leaf values, Diogenes, and the arena where players meet (6.6–6.8, 7).
   phalanx-wasm/            WebAssembly bindings (wasm-bindgen) exposing the authority API.
   phalanx-py/              Python bindings (PyO3 and maturin). Milestone 4.
 web/                       Vue 3 + TypeScript + Vite app; the Web Worker hosts phalanx-wasm.
@@ -478,6 +478,7 @@ The names are indicative; the behaviour is binding. Operations are methods on `R
   - `walls(&State)`: every wall pair, each once, named left member first;
   - `supports(&State)`: each supporter with the piece it supports;
   - `bonus(&State, tile)`: the piece's breadth (front armor) and its attack bonus, depth plus the centre bonus (in half-points);
+  - `holds_centre(&State, side)`: whether the side holds the centre (3.8), the test the scoring moment applies;
   - `pending(&State)`: the combat the board holds, as a preview, in any phase.
 - **Transitions** (pure functions returning new values):
   - `apply_action(&State, Action) -> Result<State /* phase C */, ActionError>`;
@@ -548,9 +549,9 @@ trait Player {
 - Players are seeded and deterministic.
 - The v1 computer player is one implementation. Future search and network players are others, and they plug in without changes elsewhere.
 
-### 6.7 Search plumbing (the owner writes the search)
+### 6.7 Search plumbing
 
-The owner writes the search itself with Claude: selection, expansion, backup, and the update where both sides pick. This section specifies everything around it, which is built first. The detailed design and its fixtures are in `spec/working/design-search.md`.
+This section specifies everything around the search, which was built first; the search itself is 6.8. The detailed design and its fixtures are in `spec/working/design-search.md`.
 
 - **The game interface** (`phalanx-search`). The search works on any two-player, zero-sum game through one small interface, so that it can be proven on toy games whose answers are worked out by hand before it plays Phalanx:
 
@@ -574,14 +575,35 @@ The owner writes the search itself with Claude: selection, expansion, backup, an
   - A position awaiting an action is a `Move`. Its actions are the legal actions in index order (6.3).
   - **The assignment step is a decision in the search.** When some striker of either side has two targets after an action, that position is a `Joint`. Each side's option is a number whose bit j picks the target of its j-th two-option striker in tile order: 0 for front-left and 1 for front-right, as the assignment bits of 10.2. A side with k such strikers has 2^k options, and a side with none has one. Every combination of both sides' picks, 2^kA × 2^kS in all, reaches its own position. Since neither side sees the other's picks, the search weighs each side's picks against every possible pick of the other side, rather than assuming one reply.
   - A combat in which no striker has two targets has nothing to decide, so it resolves as part of the action (as 3.7 and 9.5 skip it).
-  - The payoff is +1 when Athens wins, −1 when Sparta wins, and 0 for a draw.
+  - The payoff to the winner is `1 − turn / 10,000`, so that quicker wins count a little more, and the loser's is its negation; a draw is 0 (the owner's call, 2026-09-27). The latest win, at turn 120, is still worth 0.988.
 - **Toy games:** Nim, a small minimax tree, matching pennies, a biased rock-paper-scissors, and a game that moves and then picks jointly. Each has its value and best play in its documentation.
 - **Players and the arena.** The one-move and uniform players of section 7 implement the player interface (6.6), and so will the search's player. The **arena** plays any two players against each other, headless:
   - every pairing is played twice from the same seeds, once from each side;
   - it is deterministic: the same results and records whatever the number of threads, which is 2 by default under the development machine's load limit;
   - it reports each player's score with a 95% interval, the results by side and by ending, and, on request, every game's record (5.6).
-- **Leaf values:** a uniformly random playout for any game; for Phalanx, a faster one that draws each action with the core's `random_action` (6.3) instead of listing them all; and section 7's evaluation turned into a value between −1 and 1. The search's own interface for values and priors is designed together with the search.
+- **Leaf values:** a uniformly random playout for any game; for Phalanx, a faster one that draws each action with the core's `random_action` (6.3) instead of listing them all; and section 7's evaluation turned into a value between −1 and 1, with a term for holding the centre (6.8).
 - **Speed.** The calls the search makes are benchmarked and recorded (11.5). The core is profiled and optimised where the profile points, with its behaviour unchanged, and each change is benchmarked before and after.
+
+### 6.8 The search: Diogenes v0.1
+
+Diogenes v0.1 is the first search player: Monte Carlo tree search with no network and no priors, in `phalanx-search`, played through `phalanx-ai`. Claude writes it, test-first (the owner's call, 2026-09-27). The design, its fixtures and its slices are in `spec/working/design-diogenes.md`.
+
+- **The loop.** Each simulation walks down the tree from the root, adds one new position, values it, and passes the value back up to the root. The budget is counted in simulations. Each decision builds a fresh tree.
+- **Moves: PUCT,** with equal priors.
+  - Every option is tried once before any is tried twice.
+  - After that, the walk takes the option with the highest value plus `c(N) · (1/n) · √N / (1 + visits)`. Here N is the position's visits, n its options, and c(N) = c_init + ln((N + c_base + 1) / c_base), AlphaZero's schedule.
+  - The move played is the most visited, and among equally visited moves the one with the best value.
+- **Joint picks where both sides choose: regret matching+, in the table version.**
+  - Every combination is tried once first.
+  - After that, each visit plays one round of regret matching+ on the table of the children's current values. Then it refines one entry, drawn from each side's current mix with 10% even picks.
+  - The joint pick passes up the table's value under the average mixes.
+  - A table of more than 64 combinations uses sampled regret matching instead.
+  - Diogenes' own pick is drawn from its average mix, after options under 5% are dropped.
+- **Joint picks where one side chooses** are ordinary decisions for that side, searched by PUCT.
+- **The leaf value** is the heuristic of 6.7, plus 12.5 score points (half a point) for the side that holds the centre (3.8). A position whose combat is pending is valued after resolving that combat with both sides' stand-in picks. Section 7's evaluation and the one-move player are unchanged.
+- **Determinism:** the same seed gives the same search on the same machine. Across platforms, the logarithm may differ in its last bit (the owner's call).
+- **Bounded** (11.4): no call panics, and a game that breaks its contract stops the search with an error. A tree holds at most one node per simulation, plus the root.
+- **In the arena** it plays as `diogenes`, at 3,000 simulations and c_init 1.25 by default (the acceptance sweep's choice, BENCHMARKS.md), or as `diogenes:sims=<n>:c=<c_init>`.
 
 ---
 
@@ -889,6 +911,7 @@ This follows the owner's global instructions. The owner's standing rule is that 
 | Session | With a fake clock and exact milliseconds: window opening and closing, both clocks running in an assignment, timeouts in every mode, simultaneous timeout, pausing between windows. Also secrecy (the other side's view never contains a pending assignment), resignation, undo snapshots, and record contents. |
 | AI | Always returns a legal action or assignment. Identical choices for the same seed, natively and under WebAssembly. Evaluation terms on hand-built positions with exact values. Wins ≥ **195 of 200** against a uniformly random mover (measured baseline: 200 of 200, under v1.3's rules). |
 | Search plumbing | For every toy game: its value and best play, worked out by hand. For Phalanx as a game: every call equal to the core's own, including every combination of both sides' picks at a joint position. Exact playouts from seeded generators. The arena's exact results for scripted players, and the same results for any number of threads. |
+| Search | For every toy game, the search's answer within a stated tolerance at a fixed budget and seed: the minimax value, Nim's winning moves, the mixes of pennies, biased rock-paper-scissors and heavy pennies, and the duel and focus-or-split, where damage persists. Exact checks of the budget, the order options are tried in, the tree's size and determinism. For Diogenes: legal choices, a won game finished, the kill each side takes where both choose, and at least 9 of 10 games against random play. |
 | WebAssembly contract | The TypeScript side, against the real WebAssembly package in Vitest. Every protocol message round-trips, and hidden choices never appear in the viewing side's messages. |
 | Interface components (Vitest) | The board renders 61 tiles at the specified geometry. For the 3.9 position with `g5-g6:NW` pending, the preview shows exactly the badges `1` on e5, `0–1` on f6 and e4, and `0` on g7, d4 and g6, plus `?` on g6 and e5. The input state machine covers selecting, the corner-target sets, pending, cancelling and instant mode. |
 | Animation | With injected time and a stubbed `requestAnimationFrame`, as proven in the prototype. At 140 ms each striker's offset is 9 units along its target direction and its spear angle equals the target direction. Health numbers have changed. Blocked strikes add the clang class. |
@@ -948,7 +971,8 @@ The owner asked for an engine that is *"properly tested and bounded"*. It means:
 | Computer player's move | under 50 ms at the 99th percentile in the browser |
 | Animation | 60 frames per second during combat on a 2020-or-newer laptop |
 | Web bundle, excluding fonts | under 400 kB gzipped |
-| The calls the search makes: an expansion, an action, a joint pick, a playout and an evaluation | measured and recorded; no target until the search exists |
+| The calls the search makes: an expansion, an action, a joint pick, a playout and an evaluation | measured and recorded |
+| Diogenes' search | simulations per second, measured and recorded |
 
 `criterion` benchmarks and a bundle-size check run in CI, and the results are recorded. The browser timing and frame-rate targets are measured and recorded, not asserted in CI.
 
@@ -1010,12 +1034,16 @@ The owner's chosen order: be playing after milestone 2, and playing the computer
 - **Order** (the owner's call, 2026-09-26):
   1. section 7's pieces: SplitMix64, the player interface, the stand-in picks, the evaluation, the uniform and one-move players, and the 195-of-200 check;
   2. the search plumbing (6.7);
-  3. the search itself, written by the owner with Claude;
+  3. the search itself, Diogenes v0.1 (6.8), which Claude writes (the owner's call, 2026-09-27);
   4. clocks, the screens and the computer in the browser.
 - **The plumbing is done when:**
   - the search-plumbing and AI suites pass;
   - the search's calls are benchmarked and recorded;
   - every core optimisation it made came with before and after numbers and left the core's behaviour unchanged.
+- **The search is done when:**
+  - its suite passes (11.2);
+  - its speed is recorded;
+  - Diogenes beats the one-move player over 100 pairs, with the whole 95% interval of its score above ½, and the owner signs off on the result.
 - **Done when:**
   - a full timed game against the computer is playable;
   - the AI and session suites pass, including the 195 of 200 criterion;
@@ -1139,6 +1167,19 @@ The owner chose the reach (the seven tiles, over only the three ahead or only th
 
 The owner decided the order, the crate and interface, the optimisation of the core, and that both sides' assignments count in the search. I made the calls listed in the design document's table, such as total calls, the option bits and the arena's pairs.
 
+**v2.4 (2026-09-27): the first search player, Diogenes v0.1.** The owner decided its design in one session, item by item, with every option laid out. Detailed design: `spec/working/design-diogenes.md`.
+
+1. **The search** (6.8): Monte Carlo tree search with PUCT at moves, and regret matching+ in the table version where both sides pick blind. Joint picks where one side chooses are searched as that side's decisions.
+2. **PUCT's exploration grows with visits** by AlphaZero's logarithmic schedule. The owner accepted that the logarithm may differ across platforms in its last bit: "I don't care about hard determinism."
+3. **A joint pick passes up its table's value** under the average mixes, not the raw value of each visit.
+4. **Holding the centre enters the leaf value,** at half a point (6.8). Section 7's evaluation is unchanged: "Just as a start, doesn't have to be tuned. Just keep it sensible."
+5. **Quicker wins count a little more** (6.7): a win is worth `1 − turn / 10,000`, and a loss the negation.
+6. **The core** exposes `holds_centre` (6.3).
+7. **Toy games where damage persists:** the duel, heavy pennies, and focus-or-split. The owner doubted that rock-paper-scissors alone holds up to a damage system where health persists.
+8. **Claude writes the search** as well as the plumbing: "You do everything. TDD. Make sure everything is absolutely tight." The owner signs off on the acceptance result (12).
+
+The owner decided the items above. I made the calls in the design document's table, which the owner accepted with "Go for it": sampled regret matching above 64 combinations, dropping options under 5% from Diogenes' own draw, the 10% even share, a fresh tree per decision, ties to the lowest option, and errors for a broken game contract. One changed during the build: among equally visited moves, the move played is the one with the better value, and only then the lowest (6.8), since at small budgets many moves share the most visits.
+
 ---
 
 ## Appendix A: decision provenance
@@ -1170,3 +1211,4 @@ The owner decided the order, the crate and interface, the optimisation of the co
 | The centre tile gives +1 attack, chosen over +1 damage through armor | owner, while v2 was being built (2026-09-26) |
 | The two-tile first step: seven tiles two away, facing as after the second step, clear paths only; tile names on the board | owner (2026-09-26); `explorations/first-step.html` |
 | Search plumbing: section 7's pieces first; a generic game interface in its own crate; the assignment step as a joint decision over both sides' picks; the core profiled and optimised | owner (2026-09-26); `working/design-search.md` |
+| Diogenes v0.1: PUCT with c growing by AlphaZero's schedule; regret matching+ in the table version at joint picks, passing up the table's value; holding the centre in the leaf value; quicker wins count a little more; Claude writes it all | owner (2026-09-27); `working/design-diogenes.md` |

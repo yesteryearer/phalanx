@@ -5,9 +5,9 @@
 //!     [--threads 2] [--records DIR] [--position PPN]
 //! ```
 //!
-//! The players are `uniform`, `one-move` (at section 7's temperature, 1.5) and
-//! `one-move:t=<temperature>`. It prints X's results; with `--records` it also writes every game's record
-//! to `DIR/game-0001.txt` and on.
+//! The players are `uniform`, `one-move` (at section 7's temperature, 1.5), `one-move:t=<temperature>`,
+//! and `diogenes` with optional `:sims=<simulations>` and `:c=<c_init>` (spec 6.8). It prints X's results;
+//! with `--records` it also writes every game's record to `DIR/game-0001.txt` and on.
 #![forbid(unsafe_code)]
 #![deny(
     clippy::unwrap_used,
@@ -21,26 +21,31 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use phalanx_ai::{Arena, OneMove, Player, Uniform};
+use phalanx_ai::{Arena, Diogenes, OneMove, Player, Uniform};
 use phalanx_core::{Ruleset, State};
+use phalanx_search::Settings;
 
 /// A player the command line can build.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Spec {
     Uniform,
     OneMove { temperature: f64 },
+    Diogenes(Settings),
 }
 
 impl Spec {
-    /// `uniform`, `one-move`, or `one-move:t=<temperature>` with a finite temperature of 0 or more.
+    /// `uniform`, `one-move`, `one-move:t=<temperature>` with a finite temperature of 0 or more, or
+    /// `diogenes` with optional `:sims=<n>`, at least 1, and `:c=<c_init>`, finite and 0 or more.
     fn parse(text: &str) -> Result<Spec, String> {
         match text {
             "uniform" => Ok(Spec::Uniform),
             "one-move" => Ok(Spec::OneMove { temperature: 1.5 }),
+            _ if text == "diogenes" || text.starts_with("diogenes:") => Spec::diogenes(text),
             _ => {
                 let t = text.strip_prefix("one-move:t=").ok_or_else(|| {
                     format!(
-                        "unknown player {text:?}: uniform, one-move or one-move:t=<temperature>"
+                        "unknown player {text:?}: uniform, one-move, one-move:t=<temperature> or \
+                         diogenes[:sims=<n>][:c=<c>]"
                     )
                 })?;
                 match t.parse::<f64>() {
@@ -53,12 +58,33 @@ impl Spec {
         }
     }
 
+    /// Diogenes' settings from `diogenes[:sims=<n>][:c=<c>]`, the rest as by default.
+    fn diogenes(text: &str) -> Result<Spec, String> {
+        let mut settings = Settings::default();
+        for part in text.split(':').skip(1) {
+            let bad = || format!("bad Diogenes setting {part:?}: sims=<n> or c=<c>");
+            match part.split_once('=').ok_or_else(bad)? {
+                ("sims", n) => match n.parse::<u32>() {
+                    Ok(n) if n >= 1 => settings.simulations = n,
+                    _ => return Err(format!("bad simulations {n:?}: a whole number of 1 or more")),
+                },
+                ("c", c) => match c.parse::<f64>() {
+                    Ok(c) if c.is_finite() && c >= 0.0 => settings.c_init = c,
+                    _ => return Err(format!("bad c {c:?}: a number of 0 or more")),
+                },
+                _ => return Err(bad()),
+            }
+        }
+        Ok(Spec::Diogenes(settings))
+    }
+
     fn build(self, rules: &Ruleset, seed: u64) -> Box<dyn Player> {
         match self {
             Spec::Uniform => Box::new(Uniform::new(rules.clone(), seed)),
             Spec::OneMove { temperature } => {
                 Box::new(OneMove::new(rules.clone(), seed, temperature))
             }
+            Spec::Diogenes(settings) => Box::new(Diogenes::new(rules.clone(), seed, settings)),
         }
     }
 }
@@ -174,6 +200,7 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::{Options, Spec, parse, run};
+    use phalanx_search::Settings;
 
     fn args(text: &str) -> Vec<String> {
         text.split_whitespace().map(String::from).collect()
@@ -195,6 +222,29 @@ mod tests {
         ] {
             assert!(Spec::parse(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn diogenes_and_its_settings() {
+        let with = |simulations, c_init| {
+            Spec::Diogenes(Settings { simulations, c_init, ..Settings::default() })
+        };
+        assert_eq!(Spec::parse("diogenes"), Ok(Spec::Diogenes(Settings::default())));
+        assert_eq!(Spec::parse("diogenes:sims=500"), Ok(with(500, 1.25)));
+        assert_eq!(Spec::parse("diogenes:sims=500:c=0.5"), Ok(with(500, 0.5)));
+        assert_eq!(Spec::parse("diogenes:c=3:sims=1000"), Ok(with(1000, 3.0)));
+        for (bad, error) in [
+            ("diogenes:", "bad Diogenes setting \"\": sims=<n> or c=<c>"),
+            ("diogenes:sims", "bad Diogenes setting \"sims\": sims=<n> or c=<c>"),
+            ("diogenes:depth=3", "bad Diogenes setting \"depth=3\": sims=<n> or c=<c>"),
+            ("diogenes:sims=0", "bad simulations \"0\": a whole number of 1 or more"),
+            ("diogenes:sims=many", "bad simulations \"many\": a whole number of 1 or more"),
+            ("diogenes:c=-1", "bad c \"-1\": a number of 0 or more"),
+            ("diogenes:c=inf", "bad c \"inf\": a number of 0 or more"),
+        ] {
+            assert_eq!(Spec::parse(bad), Err(error.to_string()), "{bad}");
+        }
+        assert!(Spec::parse("diogenesx").is_err(), "not a Diogenes spec");
     }
 
     #[test]
@@ -230,7 +280,8 @@ mod tests {
             ("--x uniform --y uniform --colour red", "unknown option --colour"),
             (
                 "--x random --y uniform",
-                "unknown player \"random\": uniform, one-move or one-move:t=<temperature>",
+                "unknown player \"random\": uniform, one-move, one-move:t=<temperature> or \
+                 diogenes[:sims=<n>][:c=<c>]",
             ),
         ] {
             assert_eq!(parse(&args(line)), Err(error.to_string()), "{line}");
