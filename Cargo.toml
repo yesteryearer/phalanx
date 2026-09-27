@@ -8,6 +8,8 @@ members = [
     "crates/phalanx-ai",
     "crates/phalanx-learn",
 ]
+# The Python module links against Python, so it builds on its own with maturin (design-achilles-v0.1 3).
+exclude = ["crates/phalanx-py"]
 
 [workspace.package]
 edition = "2024"

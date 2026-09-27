@@ -265,7 +265,7 @@ Nothing is written inside the repository. `.gitignore` covers `.venv/` and a `ru
 
 Exhaustive and test-first, as the owner's rules require:
 - small synthetic fixtures with results worked out by hand and asserted exactly;
-- fakes at the seams: the batch protocol in Rust, the engine module in Python's orchestration tests;
+- fakes at the seams: the batch protocol in Rust, the engine module in Python's orchestration tests, the fake held to the real module's arrays;
 - property tests for the laws: symmetries, softmax, round trips;
 - one end-to-end proof through the cheapest real path.
 
@@ -278,6 +278,7 @@ Exhaustive and test-first, as the owner's rules require:
 | Batcher | threads get their own answers; batches form on count, on everyone waiting, and on timeout; stop wakes all |
 | Self-play | with a fake network: games finish; full and quick shares from a seeded generator; only full searches recorded; sampling turns; picks; targets on hand-built endings; survival; resignation |
 | Records and store | round trips; exact batches from one known sample; augmentation keeps slots and targets aligned |
+| The Python module | the tables and the encoding as the Rust tests work them out; a batch's positions and the store's lessons as the encoding and the fake engine lay them out; answers, settings and bytes it cannot use refused; stops; the ladder's tally from its games |
 | Python | presets and overrides; the registry; model shapes, masking and a relabelling property of the relative attention; exact losses; checkpoint and resume equal to an unbroken run; the crossover fit on synthetic scores |
 | End to end | a tiny network plays two games, trains a step, checkpoints, resumes, and plays a ladder pair |
 

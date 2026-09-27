@@ -1,0 +1,2 @@
+description = "The first run: AlphaZero with KataGo's refinements (design-achilles-v0.1 N13): the input extras, the five side questions at 0.15, playout cap randomization, and KataGo's noise shared among the moves."
+# Every knob not set here keeps its default, which is this preset's value.

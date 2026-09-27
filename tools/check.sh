@@ -10,4 +10,5 @@ run cargo clippy --workspace --all-targets -- -D warnings
 run cargo test --workspace
 run cargo build -p phalanx-core -p phalanx-session -p phalanx-wasm -p phalanx-search -p phalanx-ai --lib \
   --target wasm32-unknown-unknown
+tools/check-python.sh
 echo "== all checks passed"

@@ -1,0 +1,16 @@
+description = "The first comparison: strict AlphaZero (design-achilles-v0.1 N13): raw inputs, only the value, move and pick targets, every move searched in full, and AlphaZero's noise at a fixed concentration of 0.3."
+
+[selfplay]
+full_share = 1.0
+noise_alpha = 0.3
+noise_per_option = false
+
+[net]
+extras = false
+
+[loss]
+points = 0.0
+pieces = 0.0
+turns = 0.0
+survival = 0.0
+reply = 0.0
