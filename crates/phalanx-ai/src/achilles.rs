@@ -31,6 +31,7 @@ impl Achilles {
     /// Achilles v0.0's settings (spec 6.9, design-achilles A4): AlphaZero's search, with 800 simulations,
     /// `c_init` 1.25, `c_base` 19,652, and an untried option worth 0, an even result. Where both sides pick
     /// blind, Diogenes' regret matching+, with a tenth of even picks and tables of up to 64 combinations.
+    /// No root noise: that is for self-play (spec 6.10).
     pub const fn settings() -> Settings {
         Settings {
             simulations: 800,
@@ -39,6 +40,7 @@ impl Achilles {
             even_share: 0.1,
             table_limit: 64,
             first_play: FirstPlay::Fixed(0.0),
+            root_noise: None,
         }
     }
 

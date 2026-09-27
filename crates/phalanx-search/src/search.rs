@@ -10,11 +10,13 @@
 //!
 //! Where a network guides the search (spec 6.9, design-achilles 1), each new position where one player
 //! chooses gets its value and a prior for each option from one call to the evaluator. The walk then weighs
-//! every option by PUCT with those priors, counting an untried option at the first-play value.
+//! every option by PUCT with those priors, counting an untried option at the first-play value. In
+//! self-play, noise may be mixed into the root's priors first (spec 6.10).
 
 use core::cmp::Ordering;
 
 use crate::game::{Game, Node, Player};
+use crate::noise::RootNoise;
 use crate::rng::SplitMix64;
 
 /// A search's settings (design-diogenes 1.1).
@@ -35,13 +37,16 @@ pub struct Settings {
     /// What an option not yet tried is worth where one player chooses: Diogenes' untried-first rule, or a
     /// first-play value under which a network's priors guide the search (spec 6.9, design-achilles 1.2).
     pub first_play: FirstPlay,
+    /// Noise mixed into the priors at the root, where a network guides the search and one player chooses
+    /// there (spec 6.10): self-play's exploration. `None` searches the priors as the network gives them.
+    pub root_noise: Option<RootNoise>,
 }
 
 impl Default for Settings {
     /// Diogenes v0.1's settings: 3,000 simulations, AlphaZero's `c_init` of 1.25 and `c_base` of 19,652, a
-    /// tenth of even picks, tables of up to 64 combinations, and every option tried once before any is
-    /// tried twice. The budget and `c_init` are the acceptance sweep's choice (design-diogenes 5): the
-    /// smallest budget that won all 40 of its games against the one-move player.
+    /// tenth of even picks, tables of up to 64 combinations, every option tried once before any is tried
+    /// twice, and no root noise. The budget and `c_init` are the acceptance sweep's choice
+    /// (design-diogenes 5): the smallest budget that won all 40 of its games against the one-move player.
     fn default() -> Settings {
         Settings {
             simulations: 3_000,
@@ -50,6 +55,7 @@ impl Default for Settings {
             even_share: 0.1,
             table_limit: 64,
             first_play: FirstPlay::Untried,
+            root_noise: None,
         }
     }
 }
@@ -134,6 +140,9 @@ pub enum SearchError {
     /// The evaluator's priors for a position were not one finite weight of 0 or more per option, with a
     /// positive total (design-achilles M3).
     Priors,
+    /// The root noise was not noise: a weight outside 0 to 1, or a concentration that is not finite and
+    /// above 0 (spec 6.10).
+    Noise,
 }
 
 /// What decides at a vertex of the search's tree: at its root ([`Search::root`]), or anywhere in it
@@ -379,13 +388,24 @@ impl<G: Game> Search<G> {
         &self.settings
     }
 
+    /// Replaces the settings for the runs to come. Each run builds a fresh tree, so one search can run
+    /// with a full budget for one decision and a quick one for the next (spec 6.10).
+    pub fn set_settings(&mut self, settings: Settings) {
+        self.settings = settings;
+    }
+
     /// Searches from `root` for the settings' simulations, valuing new positions with `eval` and drawing
     /// joint picks with `rng`. A finished root needs no simulation. Each run builds a fresh tree.
+    ///
+    /// Where a network guides the search and one player chooses at the root, the root gets its priors
+    /// before the first simulation, and the settings' root noise, if any, is mixed into them with `rng`'s
+    /// first draws (spec 6.10).
     ///
     /// # Errors
     /// The game broke its contract: a move listed no actions, a joint pick offered a player no options,
     /// or the game refused an action or a pick it offered. Or, where a network guides the search, the
-    /// evaluator's priors were not probabilities. The search stops where it was.
+    /// evaluator's priors were not probabilities, or the root noise was not noise. The search stops where
+    /// it was.
     pub fn run<E: Evaluator<G>>(
         &mut self,
         game: &G,
@@ -409,6 +429,9 @@ impl<G: Game> Search<G> {
             // A network gives the root its priors before the first simulation; the root's own value is
             // never used.
             let _ = self.consult(game, eval, root, kind)?;
+            if let Some(noise) = self.settings.root_noise {
+                noise.mix(&mut self.hunches, rng, &mut self.scratch).ok_or(SearchError::Noise)?;
+            }
             self.settle(0);
         }
         while self.spent < self.settings.simulations {

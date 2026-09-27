@@ -4,8 +4,9 @@
 //! The search works through the [`Game`] interface alone, so it is proven on the small games in [`toys`],
 //! whose answers are worked out by hand, before it plays Phalanx. It is Monte Carlo tree search
 //! ([`Search`], spec 6.8): PUCT where one player chooses, and regret matching+ where both pick blind.
-//! Where a network guides it (spec 6.9), PUCT weighs each option with the network's prior.
-//! Around it this crate holds the interface, a seeded generator and a uniform playout.
+//! Where a network guides it (spec 6.9), PUCT weighs each option with the network's prior, and in
+//! self-play Dirichlet noise may be mixed into the root's priors (spec 6.10). Around it this crate holds
+//! the interface, a seeded generator and a uniform playout.
 //!
 //! ```
 //! use phalanx_search::toys::{Nim, NimState};
@@ -32,12 +33,14 @@
 )]
 
 mod game;
+mod noise;
 mod playout;
 mod rng;
 mod search;
 pub mod toys;
 
 pub use game::{Game, Node, Player};
+pub use noise::{Alpha, RootNoise, dirichlet};
 pub use playout::playout;
 pub use rng::SplitMix64;
 pub use search::{
