@@ -45,15 +45,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-llvm-cov
       - name: Line coverage of phalanx-core, at least 95% (spec 11.3)
-        run: cargo llvm-cov -p phalanx-core --fail-under-lines 95
+        run: cargo llvm-cov -p phalanx-core --fail-under-lines 95 --show-missing-lines
       - name: Line coverage of phalanx-session, at least 95% (spec 11.3)
-        run: cargo llvm-cov -p phalanx-session --fail-under-lines 95
+        run: cargo llvm-cov -p phalanx-session --fail-under-lines 95 --show-missing-lines
       - name: Line coverage of phalanx-search, at least 95% (spec 11.3)
-        run: cargo llvm-cov -p phalanx-search --fail-under-lines 95
+        run: cargo llvm-cov -p phalanx-search --fail-under-lines 95 --show-missing-lines
       - name: Line coverage of phalanx-ai, at least 95% (spec 11.3)
-        run: cargo llvm-cov -p phalanx-ai --fail-under-lines 95
+        run: cargo llvm-cov -p phalanx-ai --fail-under-lines 95 --show-missing-lines
       - name: Line coverage of phalanx-learn, at least 95% (spec 11.3)
-        run: cargo llvm-cov -p phalanx-learn --fail-under-lines 95
+        run: cargo llvm-cov -p phalanx-learn --fail-under-lines 95 --show-missing-lines
 
   python:
     runs-on: ubuntu-latest
