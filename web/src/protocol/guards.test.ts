@@ -7,6 +7,11 @@ describe('request guard (W9)', () => {
     for (const request of [
       { id: 0, type: 'newGame', config: { date: '2026-09-26' } },
       { id: 1, type: 'newGame', config: { date: '2026-09-26', position: 'A M 1 0-0' } },
+      {
+        id: 1,
+        type: 'newGame',
+        config: { date: '2026-09-27', computer: { human: 'S', seed: 2 ** 53 - 1, simulations: 1 } },
+      },
       { id: 2, type: 'legalActions' },
       { id: 2, type: 'legalActions', node: 3 },
       { id: 3, type: 'preview', action: 'g5-g6:NW' },
@@ -40,6 +45,16 @@ describe('request guard (W9)', () => {
       { id: 1, type: 'newGame', config: { position: 'A M 1 0-0' } },
       { id: 1, type: 'newGame', config: { date: 20260926 } },
       { id: 1, type: 'newGame', config: { date: '2026-09-26', position: null } },
+      // The module itself refuses a seed or a budget out of range; the guard checks their kinds.
+      ...[
+        'yes',
+        { human: 'X', seed: 1, simulations: 10 },
+        { human: 'A', seed: '1', simulations: 10 },
+        { human: 'A', simulations: 10 },
+        { human: 'A', seed: 1, simulations: -1 },
+        { human: 'A', seed: 1, simulations: 1.5 },
+        { human: 'A', seed: 1, simulations: 2 ** 32 },
+      ].map((computer) => ({ id: 1, type: 'newGame', config: { date: '2026-09-27', computer } })),
       { id: 1, type: 'preview' },
       { id: 1, type: 'preview', action: 'g5-g6:NW', node: -1 },
       { id: 1, type: 'legalActions', node: 1.5 },

@@ -5,7 +5,7 @@ import { onMounted, useTemplateRef } from 'vue';
 
 import RecordCopy from './RecordCopy.vue';
 
-defineProps<{ words: string; record: () => Promise<string> }>();
+defineProps<{ words: string; headline?: string | null; record: () => Promise<string> }>();
 const emit = defineEmits<{ rematch: []; home: []; close: [] }>();
 
 // The result takes the focus as it opens, so the keyboard starts from it rather than behind it.
@@ -23,7 +23,9 @@ onMounted(() => panel.value?.focus());
     tabindex="-1"
   >
     <p class="eyebrow">Game over</p>
-    <h2 id="over-words">{{ words }}</h2>
+    <h2 id="over-words">
+      <span v-if="headline">{{ headline }} </span>{{ words }}
+    </h2>
     <div class="buttons">
       <button type="button" class="btn primary" @click="emit('rematch')">Rematch</button>
       <button type="button" class="btn" @click="emit('home')">Home</button>

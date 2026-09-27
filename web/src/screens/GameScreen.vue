@@ -4,7 +4,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import HexBoard from '../board/HexBoard.vue';
-import { sideName } from '../game/format';
+import { matchup, sideName, verdict } from '../game/format';
 import type { useGame } from '../game/useGame';
 import DamageLegend from '../ui/DamageLegend.vue';
 import GameOverPanel from '../ui/GameOverPanel.vue';
@@ -28,6 +28,7 @@ const {
   over,
   failed,
   notice,
+  opponent,
 } = props.game;
 
 // Closing the Game over panel leaves the finished game on screen; a new result opens it again.
@@ -73,6 +74,9 @@ onBeforeUnmount(() => {
         />
       </div>
       <div class="side">
+        <p v-if="opponent" class="matchup">
+          {{ matchup(opponent.human, opponent.simulations) }}
+        </p>
         <p v-if="turn" class="turn">
           Round {{ turn.round }} of {{ turn.of }} · {{ sideName(turn.side) }} to move
         </p>
@@ -151,6 +155,7 @@ onBeforeUnmount(() => {
     <div v-if="over && !closed" class="curtain">
       <GameOverPanel
         :words="over.words"
+        :headline="opponent ? verdict(over.result, opponent.human) : null"
         :record="game.record"
         @rematch="emit('rematch')"
         @home="emit('home')"

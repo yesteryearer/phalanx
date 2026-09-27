@@ -46,6 +46,18 @@ export function describeResult(
   }
 }
 
+/** What Diogenes is doing while the human waits for it. */
+export const computerStatus = (stage: 'move' | 'assign'): string =>
+  stage === 'move' ? 'Diogenes is thinking.' : 'Diogenes is choosing its targets.';
+
+/** Who plays whom in a game against Diogenes, and how hard it searches. */
+export const matchup = (human: Side, simulations: number): string =>
+  `You play ${sideName(human)} against Diogenes, at ${simulations.toLocaleString('en-US')} simulations a move.`;
+
+/** The result for the human in a game against Diogenes. */
+export const verdict = (result: Result, human: Side): string =>
+  result === 'D' ? 'A draw.' : result === human ? 'You won.' : 'Diogenes won.';
+
 /** Which position of the move tree is on the board while looking back (spec 9.3). */
 export const lookingAt = (line: string | null): string =>
   line === null ? 'Looking at the start of the game.' : `Looking at the position after ${line}.`;

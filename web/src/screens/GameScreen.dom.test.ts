@@ -223,10 +223,13 @@ describe('the game screen (W12, spec 9.3)', () => {
 });
 
 describe('the home screen (spec 9.2)', () => {
-  it('starts a local test game', async () => {
+  it('offers a game against Diogenes first, then a local test game', async () => {
     const home = mount(HomeScreen);
     expect(home.find('h1').text()).toBe('Phalanx');
-    await home.find('button').trigger('click');
-    expect(home.emitted('local')).toHaveLength(1);
+    const [computer, local] = home.findAll('button');
+    expect([computer?.text(), local?.text()]).toEqual(['Play against Diogenes', 'Local test game']);
+    await computer?.trigger('click');
+    await local?.trigger('click');
+    expect([home.emitted('computer'), home.emitted('local')]).toEqual([[[]], [[]]]);
   });
 });

@@ -393,3 +393,65 @@ describe('the game controller (W12)', () => {
     expect(h.calls.at(-1)).toEqual({ type: 'submitAction', action: 'g5-h6:N' });
   });
 });
+
+describe('a game against Diogenes (M3)', () => {
+  it("starts with the human's side, a fresh seed and Diogenes' strength", async () => {
+    const h = fakeGame();
+    await h.game.startComputer('S', 10_000);
+    expect(h.calls).toEqual([
+      {
+        type: 'newGame',
+        config: { date: '2026-09-26', computer: { human: 'S', seed: 12345, simulations: 10_000 } },
+      },
+    ]);
+    expect(h.game.opponent.value).toEqual({ human: 'S', simulations: 10_000 });
+    await h.game.start();
+    expect(h.game.opponent.value).toBeNull();
+  });
+
+  it("takes no input on Diogenes' turn, and says it is thinking", async () => {
+    const h = fakeGame();
+    await h.game.startComputer('A', 10_000);
+    await h.send(viewed({ ...q39Next, you: 'A' }));
+    expect(h.calls.map((c) => c.type)).toEqual(['newGame']);
+    expect(h.game.status.value).toBe('Diogenes is thinking.');
+    h.game.tap({ kind: 'piece', piece: 6 });
+    h.game.key('Enter');
+    expect(h.game.scene.value?.kites).toEqual([]);
+    expect(h.calls.map((c) => c.type)).toEqual(['newGame']);
+    expect(h.game.controls.value.endTurn.shown).toBe(false);
+    expect(h.game.controls.value.undo.shown).toBe(false);
+  });
+
+  it("opens the human's own move window as in a local game", async () => {
+    const h = fakeGame();
+    await h.game.startComputer('A', 10_000);
+    await h.send(viewed({ ...q39View, you: 'A' }));
+    expect(h.calls.at(-1)).toEqual({ type: 'legalActions' });
+    expect(h.game.status.value).toBe('Athens’ move. Tap one of your hoplites.');
+    h.game.tap({ kind: 'piece', piece: 5 });
+    expect(h.game.scene.value?.kites).toHaveLength(21);
+  });
+
+  it('lets the human pick for their own side only, then waits for Diogenes', async () => {
+    const h = fakeGame();
+    await h.game.startComputer('A', 10_000);
+    await h.send(viewed({ ...q39Assign, you: 'A' }));
+    expect(h.game.status.value).toMatch(/^Athens assigns attacks\./);
+    await h.send(viewed({ ...q39Locked, you: 'A' }));
+    expect(h.game.status.value).toBe('Diogenes is choosing its targets.');
+    expect(h.game.controls.value.lock.shown).toBe(false);
+  });
+
+  it('lets the human look back at a live game, but not branch from it', async () => {
+    const h = fakeGame();
+    await h.game.startComputer('A', 10_000);
+    await h.send(viewed({ ...q39Next, you: 'A' }));
+    await h.game.select(0);
+    expect(h.game.browsing.value).toBe('Looking at the start of the game.');
+    h.game.tap({ kind: 'piece', piece: 5 });
+    await h.settle();
+    expect(h.game.scene.value?.kites).toEqual([]);
+    expect(h.calls.some((c) => c.type === 'preview')).toBe(false);
+  });
+});

@@ -1,19 +1,38 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  computerStatus,
   describeResult,
   isoDate,
   lookingAt,
+  matchup,
   moveStatus,
   phaseStatus,
   roundOf,
   sideName,
+  verdict,
 } from './format';
 
 describe('the words the game uses (W13, reviewed by the owner)', () => {
   it('names the sides and counts rounds of two turns', () => {
     expect([sideName('A'), sideName('S')]).toEqual(['Athens', 'Sparta']);
     expect([1, 2, 3, 119, 120].map(roundOf)).toEqual([1, 1, 2, 60, 60]);
+  });
+
+  it('speaks for the computer, and says who won (M3)', () => {
+    expect(computerStatus('move')).toBe('Diogenes is thinking.');
+    expect(computerStatus('assign')).toBe('Diogenes is choosing its targets.');
+    expect(matchup('A', 10_000)).toBe(
+      'You play Athens against Diogenes, at 10,000 simulations a move.',
+    );
+    expect(matchup('S', 3_000)).toBe(
+      'You play Sparta against Diogenes, at 3,000 simulations a move.',
+    );
+    expect([verdict('A', 'A'), verdict('S', 'A'), verdict('D', 'S')]).toEqual([
+      'You won.',
+      'Diogenes won.',
+      'A draw.',
+    ]);
   });
 
   it('dates the record by the local calendar', () => {

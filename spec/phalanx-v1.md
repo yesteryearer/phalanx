@@ -610,6 +610,7 @@ Diogenes v0.1 is the first search player: Monte Carlo tree search with no networ
 ## 7. Computer opponent (v1)
 
 - **Owner's decision:** start with the simulator's one-move player, keep it simple, and add stronger AIs later. There are no difficulty levels in v1.
+  - *Changed 2026-09-27:* the browser's opponent is Diogenes v0.1 (6.8), at one of three strengths chosen on the New game screen (9.2). The owner asked for it: "let's get to a version where I can play versus Diogenes now." The one-move player stays as the arena's baseline and Diogenes' yardstick.
 - **Choosing an action.** For each legal action:
   1. apply it;
   2. resolve the combat with **both** sides' assignments picked by the stand-in rule below, which is sound because each side's best targets do not depend on the other side's picks;
@@ -707,7 +708,8 @@ A clock mode is chosen for each game in the New game screen. It applies to games
 1. **Home:** Play against the computer, Local test game, Settings. A local test game can start from any position given as a `?ppn=` address parameter, for testing.
 2. **New game:**
    - your side, against the computer: Athens, Sparta or Random;
-   - the clock: Off; Game clock with minutes; or Turn timer with seconds per move and per assignment.
+   - Diogenes' strength, in simulations a move: 3,000, 10,000 (the default) or 30,000;
+   - the clock: Off; Game clock with minutes; or Turn timer with seconds per move and per assignment. *Until the clocks are built (8), games against Diogenes are untimed.*
 3. **Game:** see 9.3.
 4. **Game over:** the winner and the reason in words, for example "Sparta held the centre for 5 points". Buttons: Rematch, Home, Look over the game, Copy game record. **Look over the game** closes the result and leaves the finished game on screen to look back over (9.3). **Rematch** starts a new game with the same mode, side choice and clock. Random picks the side again, and the computer player gets a new seed.
 5. **Settings:**

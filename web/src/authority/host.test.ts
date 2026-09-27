@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Exports, answer } from './host';
+import { type Exports, type Timers, answer, waker } from './host';
 
 /** A fake module that answers every call with `out`, and records each call with its arguments. */
 function fake(out: string): { exports: Exports; calls: unknown[][] } {
@@ -22,8 +22,31 @@ function fake(out: string): { exports: Exports; calls: unknown[][] } {
     presentationDone: record('presentationDone'),
     undo: record('undo'),
     exportRecord: record('exportRecord'),
+    newComputerGame: record('newComputerGame'),
+    nextWake: () => Number.NaN,
+    wake: record('wake'),
   };
   return { exports, calls };
+}
+
+/** Timers that run only when told, at a fixed time, and say which are set. */
+function fakeTimers(now: number): Timers & { pending: () => number[]; fire: () => void } {
+  let id = 0;
+  const set = new Map<number, { run: () => void; ms: number }>();
+  return {
+    now: () => now,
+    setTimeout: (run, ms) => {
+      set.set(++id, { run, ms });
+      return id;
+    },
+    clearTimeout: (timer) => set.delete(timer),
+    pending: () => [...set.values()].map((t) => t.ms),
+    fire: () => {
+      const due = [...set.entries()];
+      set.clear();
+      for (const [, t] of due) t.run();
+    },
+  };
 }
 
 const NOTHING = '{"ok":null,"events":[]}';
@@ -70,6 +93,45 @@ describe('the worker host (W9)', () => {
       ['undo'],
       ['exportRecord'],
     ]);
+  });
+
+  it("starts a game against Diogenes with the human's side, the seed and the strength", () => {
+    const { exports, calls } = fake(NOTHING);
+    const computer = { human: 'S', seed: 42, simulations: 10_000 };
+    answer(exports, { id: 0, type: 'newGame', config: { date: '2026-09-27', computer } });
+    answer(exports, {
+      id: 1,
+      type: 'newGame',
+      config: { date: '2026-09-27', position: 'S M 20 4-0', computer },
+    });
+    expect(calls).toEqual([
+      ['newComputerGame', '2026-09-27', 'S', 42, 10_000, null],
+      ['newComputerGame', '2026-09-27', 'S', 42, 10_000, 'S M 20 4-0'],
+    ]);
+  });
+
+  it('wakes the authority when the computer is due, with one timer at a time (M3)', () => {
+    const { exports, calls } = fake(NOTHING);
+    let due = 0;
+    exports.nextWake = () => due;
+    exports.wake = () => {
+      calls.push(['wake']);
+      due = Number.NaN;
+      return '{"ok":null,"events":[{"type":"played"},{"type":"view"}]}';
+    };
+    const posted: unknown[] = [];
+    const timers = fakeTimers(1000);
+    const arm = waker(exports, (m) => posted.push(m), timers);
+    arm();
+    arm();
+    expect(timers.pending()).toEqual([0]);
+    expect(posted).toEqual([]);
+    timers.fire();
+    expect(calls).toEqual([['wake']]);
+    expect(posted).toEqual([{ type: 'played' }, { type: 'view' }]);
+    expect(timers.pending()).toEqual([]);
+    arm();
+    expect(timers.pending()).toEqual([]);
   });
 
   it('answers with the reply to the request id, then each event in order', () => {
