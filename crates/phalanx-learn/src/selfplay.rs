@@ -490,3 +490,103 @@ impl Drop for Games {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! The picks at a joint pick, from hand-built combats (design-achilles-v0.1 3.3). A self-play game
+    //! meets them only where its moves happen to lead.
+    use phalanx_ai::Phalanx;
+    use phalanx_core::{Ruleset, Side, State};
+    use phalanx_search::{Evaluator, Search, SplitMix64};
+
+    use super::{Judge, SelfPlayConfig, Table};
+    use crate::record::{Lesson, Sample};
+
+    /// Even chances: every option alike, and every position level.
+    struct Even;
+
+    impl Evaluator<Phalanx> for Even {
+        fn value(&mut self, _: &Phalanx, _: &State) -> f32 {
+            0.0
+        }
+    }
+
+    impl Judge for Even {}
+
+    /// Q39 after g5-g6:NW, the combat pending (spec 3.9): Athens' g6 picks f6 or g7, and Sparta's e5
+    /// picks e4 or d4.
+    const BOTH_PICK: &str = "A C 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg6NW4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
+
+    /// The same without Athens' d4: e5 has only e4 in front, so only g6 picks.
+    const ATHENS_PICKS: &str =
+        "A C 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHe4N4 AHg6NW4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
+
+    /// The picks at `ppn`, not sampling, and the lesson kept, from a table searching with `config`.
+    fn picked(config: &SelfPlayConfig, ppn: &str) -> ([u32; 2], Option<Sample>) {
+        let s = config.rules.parse(ppn).unwrap_or_else(|e| panic!("{ppn}: {e:?}"));
+        let mut eval = Even;
+        let mut table = Table {
+            config,
+            eval: &mut eval,
+            game: Phalanx::new(config.rules.clone()),
+            search: Search::new(config.search),
+            rng: SplitMix64::new(1),
+            actions: Vec::new(),
+            mix: Vec::new(),
+        };
+        table.picked(&s, 7, false).expect("a searched pick")
+    }
+
+    #[test]
+    fn a_one_sided_pick_is_searched_in_full_and_kept() {
+        let rules = Ruleset::default();
+        let s: State = rules.parse(ATHENS_PICKS).expect("a position");
+        let strikers = rules.strikers(&s);
+        assert_eq!(
+            (strikers.choosers(Side::Athens).count(), strikers.choosers(Side::Sparta).count()),
+            (1, 0)
+        );
+        let config = SelfPlayConfig { full: 4, noise: None, ..SelfPlayConfig::baseline(rules) };
+        let (picks, sample) = picked(&config, ATHENS_PICKS);
+        // With even chances, four simulations take g6's two options in turn, two each. The most visited,
+        // then the better, then the lower is option 0: f6.
+        assert_eq!(picks, [0, 0]);
+        let sample = sample.expect("every pick is searched in full, and so kept");
+        assert_eq!(sample.ply, 7);
+        assert_eq!(sample.lesson, Lesson::Pick { side: Side::Athens, visits: vec![2, 2] });
+    }
+
+    #[test]
+    fn a_quick_pick_teaches_nothing() {
+        let config = SelfPlayConfig {
+            quick: 2,
+            full_share: 0.0,
+            picks_full: false,
+            noise: None,
+            ..SelfPlayConfig::baseline(Ruleset::default())
+        };
+        let (picks, sample) = picked(&config, ATHENS_PICKS);
+        assert_eq!(picks, [0, 0], "one visit each, and the lower of the tied");
+        assert_eq!(sample, None);
+    }
+
+    #[test]
+    fn a_blind_pick_keeps_both_mixes_and_draws_from_them_purified() {
+        let config = SelfPlayConfig {
+            full: 4,
+            purify: 0.6,
+            noise: None,
+            ..SelfPlayConfig::baseline(Ruleset::default())
+        };
+        let (picks, sample) = picked(&config, BOTH_PICK);
+        // Where every position is level, regret matching never moves either side off the even mix. Purified
+        // at 0.6, above both options' ½, each mix keeps only its first option, so both picks are 0.
+        assert_eq!(picks, [0, 0]);
+        let sample = sample.expect("a full search, kept");
+        assert_eq!(
+            sample.lesson,
+            Lesson::Blind([vec![0.5, 0.5], vec![0.5, 0.5]]),
+            "the mixes before purifying"
+        );
+    }
+}

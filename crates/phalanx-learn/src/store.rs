@@ -390,3 +390,26 @@ fn add_picks(
         out.pick_targets.extend(chances);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use phalanx_core::{Params, Ruleset};
+
+    use super::{SampleStore, Window};
+
+    #[test]
+    fn a_new_store_is_empty_under_its_rules() {
+        let rules = Ruleset::new(Params {
+            radius: 2,
+            pieces_per_side: 3,
+            start_row: 2,
+            points_to_win: 1,
+            ..Params::default()
+        })
+        .expect("a valid ruleset");
+        let store = SampleStore::new(rules.clone(), Window::baseline(), 1);
+        assert!(store.is_empty());
+        assert_eq!((store.len(), store.total(), store.games()), (0, 0, 0));
+        assert_eq!(store.rules(), &rules);
+    }
+}
