@@ -686,6 +686,7 @@ mod legal_tests {
 #[cfg(test)]
 mod random_tests {
     use super::*;
+    use crate::list::List;
 
     /// The action `random_action` finds in `state` when `below` returns `draws` in turn, in notation, and
     /// each count it drew below.
@@ -735,6 +736,15 @@ mod random_tests {
         assert_eq!(drawn(&rules, &fresh, &[51]), (Some("e3-g4:NW".into()), vec![52]));
         let stepped = at(&rules, "A M 11 0-0 AHe3N4 SHe8S4");
         assert_eq!(drawn(&rules, &stepped, &[20]), (Some("e3-f4:NW".into()), vec![21]));
+    }
+
+    #[test]
+    fn a_side_without_pieces_draws_nothing() {
+        // Neither the rules nor the parser make such a position, but the sampler must not draw below 0.
+        let rules = Ruleset::default();
+        let mut s = at(&rules, "A M 11 0-0 AHe3N4 SHe8S4");
+        s.armies[Side::Athens.index()] = List::new();
+        assert_eq!(drawn(&rules, &s, &[]), (None, vec![]));
     }
 
     #[test]
