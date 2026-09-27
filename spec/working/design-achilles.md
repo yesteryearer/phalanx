@@ -46,6 +46,14 @@ START A M 1 0-0 AHa1N4* AHb1N4* AHc1N4* AHd1N4* AHe1N4* AHa2N4* AHb2N4* AHc2N4* 
 - **Its priors cost one leaf value per option,** about 100 to 300 µs at a new position of 100 to 200 options. So Achilles v0.0 runs far fewer simulations a second than Diogenes.
 - **No training yet:** no Dirichlet noise, no sampling by visits in the first moves, and no self-play loop. Those come with the network.
 - **Picks where both sides choose get no priors** (M7).
+- **Such picks settle more slowly under guidance.** At design-diogenes' P6, the guided search finds Sparta's two replies closer in value than Diogenes does. At 2,000 simulations they are 0.02 apart, where Diogenes has them 0.16 apart. So regret matching+'s average mix leans less at first:
+
+  | Simulations | Sparta's mix on the kill: Achilles | Diogenes |
+  |---|---|---|
+  | 2,000 | 0.75 | 1.00 |
+  | 10,000 | 0.99 | 1.00 |
+
+  At Achilles' own budget of 800, a pick drawn from such a mix can miss the better pick.
 
 ## 1. phalanx-search
 
@@ -346,7 +354,7 @@ The visits are then [2, 3], and `root()` is `Pick(Second)`.
 | A1 | His settings | `Achilles::settings()` is 800 simulations, c_init 1.25, c_base 19,652, `Fixed(0.0)`, even share 0.1, tables to 64. |
 | A2 | A won game is finished | `A M 7 0-0 AHe6N4 SHe5S2`: one of `e6:SE`, `e6:S` and `e6-f6:S`, the three moves that kill e5 for the win. |
 | A3 | The first trip goes to the favourite | At Q39, one simulation. The root's only child is the move with the pretend network's strongest prior. |
-| A4 | Where both sides choose, each kills | Design-diogenes P6, `A C 5 0-0 AHe3N4 AHd6S1 AHe6N4 SHe4S4 SHf4N1 SHe7S4`, at 2,000 simulations: `A: e3>f4` and `S: e7>d6`. *Changed while pinning Diogenes:* the one-sided pick first planned here, `A C 5 0-0 AHe4N4 SHe5N4 SHf5SE1`, has no answer worked out by hand. At 3,000 simulations Diogenes wounds e5, the centre's holder, rather than kill f5. |
+| A4 | Where both sides choose, each kills | Design-diogenes P6, `A C 5 0-0 AHe3N4 AHd6S1 AHe6N4 SHe4S4 SHf4N1 SHe7S4`, at 10,000 simulations: each kill holds at least 98% of its side's average mix, and the picks are `A: e3>f4` and `S: e7>d6`. *Changed during the build:* at 2,000 simulations, as planned, Sparta's kill held only 0.75 of its mix (see the known limits). *Changed while pinning Diogenes:* the one-sided pick first planned here, `A C 5 0-0 AHe4N4 SHe5N4 SHf5SE1`, has no answer worked out by hand. At 3,000 simulations Diogenes wounds e5, the centre's holder, rather than kill f5. |
 | A5 | Legality | On positions from random games, at 32 simulations: his actions are legal, and his picks pass `validate_assignment`. |
 | A6 | Determinism | The same seed gives the same choices. |
 | A7 | No allocation | A second search from the same position allocates nothing. It runs at Q39, and after `g5-g6:NW`. |
