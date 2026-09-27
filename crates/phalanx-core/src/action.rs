@@ -8,7 +8,7 @@ use crate::cursor::Cursor;
 use crate::hex::{Bearing, Dir, Facing, Group};
 use crate::notation::{Notation, ParseError, ParseErrorKind};
 use crate::ruleset::Ruleset;
-use crate::state::{Kind, Phase, Piece, Side, State};
+use crate::state::{Kind, MAX_PIECES, Phase, Piece, Side, State};
 use crate::symmetry::{Sym, Symmetric};
 
 /// What a side does on its turn. In notation (spec 5.3) a step reads `from-to:facing`, a two-tile step
@@ -322,8 +322,7 @@ pub struct LegalActions<'a> {
 
 impl LegalActions<'_> {
     fn is_empty(&self, t: Tile) -> bool {
-        let i = t.index();
-        self.occupied.get(usize::from(i / 64)).is_some_and(|word| word & (1 << (i % 64)) == 0)
+        free(&self.occupied, t)
     }
 }
 
@@ -383,15 +382,102 @@ impl Iterator for LegalActions<'_> {
 impl Ruleset {
     /// The legal actions of `state` (spec 3.6), in increasing absolute index.
     pub fn legal_actions<'a>(&'a self, state: &'a State) -> LegalActions<'a> {
-        let mut occupied = [0u64; 4];
-        for p in state.pieces(Side::Athens).iter().chain(state.pieces(Side::Sparta)) {
-            let i = p.tile.index();
-            if let Some(word) = occupied.get_mut(usize::from(i / 64)) {
-                *word |= 1 << (i % 64);
-            }
-        }
+        let occupied = occupied(state);
         LegalActions { rules: self, state, piece: 0, candidate: 0, stride: 0, open: 0, occupied }
     }
+
+    /// A uniformly random legal action of `state` (spec 3.6), found without listing them all, or `None`
+    /// unless it awaits an action. `below(n)` must return a uniform draw below `n`.
+    ///
+    /// Each piece of the side to act offers its table's candidates: its 21 turns and steps, and its 31
+    /// two-tile steps while it may take one. Every legal action is exactly one candidate, so drawing a
+    /// candidate uniformly, and drawing again while the candidate is illegal, gives every legal action
+    /// the same chance. A piece may always turn in place, so at least one draw in eleven succeeds, and
+    /// in play about one in two.
+    pub fn random_action(
+        &self,
+        state: &State,
+        mut below: impl FnMut(u32) -> u32,
+    ) -> Option<Action> {
+        if state.phase() != Phase::Move {
+            return None;
+        }
+        let army = state.pieces(state.to_act());
+        let occupied = occupied(state);
+        // Where each piece's candidates end, counting on from the previous piece's.
+        let mut ends = [0u32; MAX_PIECES];
+        let mut total = 0;
+        for (end, &piece) in ends.iter_mut().zip(army) {
+            let (table, strides) = self.candidates(piece);
+            total += u32::try_from(table.len() + strides.len()).unwrap_or(0);
+            *end = total;
+        }
+        if total == 0 {
+            return None;
+        }
+        loop {
+            let draw = below(total);
+            let Some(i) = ends.iter().position(|&end| draw < end) else { continue };
+            let first = i.checked_sub(1).and_then(|k| ends.get(k)).copied().unwrap_or(0);
+            if let Some(action) =
+                army.get(i).and_then(|&piece| self.candidate(&occupied, piece, draw - first))
+            {
+                return Some(action);
+            }
+        }
+    }
+
+    /// A piece's candidates for `random_action`, in increasing index: its table's turns and steps, then
+    /// its two-tile steps while it may take one.
+    fn candidates(&self, piece: Piece) -> (&'static [(u8, Facing)], &'static [TwoStep]) {
+        let facing = usize::from(piece.facing.index());
+        match piece.kind {
+            Kind::Hoplite => {
+                let strides: &[TwoStep] =
+                    if self.may_stride(piece) { &STRIDES[facing] } else { &[] };
+                (&HOPLITE[facing], strides)
+            }
+        }
+    }
+
+    /// The piece's candidate `j`, if it is legal: a turn always is, a step needs an empty tile, and a
+    /// two-tile step an empty tile two away with a clear tile between, as `legal_actions` finds them.
+    fn candidate(&self, occupied: &[u64; 4], piece: Piece, j: u32) -> Option<Action> {
+        let board = self.board();
+        let (table, strides) = self.candidates(piece);
+        let j = usize::try_from(j).ok()?;
+        if let Some(&(slot, facing)) = table.get(j) {
+            if slot == 0 {
+                return Some(Action::Turn { tile: piece.tile, facing });
+            }
+            let dir = Dir::new(slot - 1);
+            let open = board.neighbour(piece.tile, dir).is_some_and(|to| free(occupied, to));
+            return open.then_some(Action::Step { from: piece.tile, dir, facing });
+        }
+        let &TwoStep { bearing, facing, via } = strides.get(j - table.len())?;
+        let empty = |t| free(occupied, t);
+        let open = board.two_away(piece.tile, bearing).is_some_and(empty)
+            && clear(board, piece.tile, via, empty);
+        open.then_some(Action::Stride { from: piece.tile, bearing, facing })
+    }
+}
+
+/// Every occupied tile of `state`, one bit each by tile index.
+fn occupied(state: &State) -> [u64; 4] {
+    let mut occupied = [0u64; 4];
+    for p in state.pieces(Side::Athens).iter().chain(state.pieces(Side::Sparta)) {
+        let i = p.tile.index();
+        if let Some(word) = occupied.get_mut(usize::from(i / 64)) {
+            *word |= 1 << (i % 64);
+        }
+    }
+    occupied
+}
+
+/// Whether no piece stands on `t`, by the bits of `occupied`.
+fn free(occupied: &[u64; 4], t: Tile) -> bool {
+    let i = t.index();
+    occupied.get(usize::from(i / 64)).is_some_and(|word| word & (1 << (i % 64)) == 0)
 }
 
 #[cfg(test)]
@@ -594,6 +680,79 @@ mod legal_tests {
         assert!(listed(&rules, combat).is_empty());
         assert!(listed(&rules, "A E 11 5-0 AHe5N4 SHi9S4 = A centre").is_empty());
         assert!(listed(&rules, "A E 7 0-0 = D annihilation").is_empty());
+    }
+}
+
+#[cfg(test)]
+mod random_tests {
+    use super::*;
+    use crate::list::List;
+
+    /// The action `random_action` finds in `state` when `below` returns `draws` in turn, in notation, and
+    /// each count it drew below.
+    fn drawn(rules: &Ruleset, state: &State, draws: &[u32]) -> (Option<String>, Vec<u32>) {
+        let (mut script, mut counts) = (draws.iter(), Vec::new());
+        let action = rules.random_action(state, |n| {
+            counts.push(n);
+            *script.next().expect("a scripted draw")
+        });
+        (action.map(|a| rules.show(&a).to_string()), counts)
+    }
+
+    fn at(rules: &Ruleset, ppn: &str) -> State {
+        rules.parse(ppn).unwrap_or_else(|e| panic!("{ppn}: {e:?}"))
+    }
+
+    #[test]
+    fn a_legal_candidate_is_the_action() {
+        // At the start each of Athens' eleven pieces offers 52 candidates, in tile order: a1 has 0 to
+        // 51, and e2, the tenth, 468 to 519. Draw 505 is e2's candidate 37, its two-tile step 16: two
+        // steps NW through the empty e3 to the empty e4, ending facing NW.
+        let rules = Ruleset::default();
+        assert_eq!(drawn(&rules, &rules.initial(), &[505]), (Some("e2-e4:NW".into()), vec![572]));
+    }
+
+    #[test]
+    fn an_illegal_candidate_is_drawn_again() {
+        let rules = Ruleset::default();
+        let start = rules.initial();
+        // Draw 30 is a1's two-tile step 9, W then NW, off the board.
+        assert_eq!(drawn(&rules, &start, &[30, 505]), (Some("e2-e4:NW".into()), vec![572, 572]));
+        // Draw 5 is a1's step E into b1, which is taken; draw 0 is a1's first turn, to NE.
+        assert_eq!(drawn(&rules, &start, &[5, 0]), (Some("a1:NE".into()), vec![572, 572]));
+    }
+
+    #[test]
+    fn a_piece_that_has_stepped_offers_only_its_turns_and_steps() {
+        // Sparta's h8 and i8 have stepped, so they offer 21 candidates each, and 30 of the 42 are legal:
+        // h8 cannot step E onto i8, nor i8 step E off the board or W onto h8. Draw 28 is i8's candidate
+        // 7, the step E; draw 31 is its candidate 10, the step SE to i7, ending facing SE.
+        let rules = Ruleset::default();
+        let s = at(&rules, "S M 20 4-0 AHa2N4 AHe5N4 SHh8S4 SHi8S4");
+        assert_eq!(rules.legal_actions(&s).count(), 30);
+        assert_eq!(drawn(&rules, &s, &[28, 31]), (Some("i8-i7:SE".into()), vec![42, 42]));
+        // A lone piece offers its 21 turns and steps, and its 31 two-tile steps until it has stepped.
+        let fresh = at(&rules, "A M 11 0-0 AHe3N4* SHe8S4");
+        assert_eq!(drawn(&rules, &fresh, &[51]), (Some("e3-g4:NW".into()), vec![52]));
+        let stepped = at(&rules, "A M 11 0-0 AHe3N4 SHe8S4");
+        assert_eq!(drawn(&rules, &stepped, &[20]), (Some("e3-f4:NW".into()), vec![21]));
+    }
+
+    #[test]
+    fn a_side_without_pieces_draws_nothing() {
+        // Neither the rules nor the parser make such a position, but the sampler must not draw below 0.
+        let rules = Ruleset::default();
+        let mut s = at(&rules, "A M 11 0-0 AHe3N4 SHe8S4");
+        s.armies[Side::Athens.index()] = List::new();
+        assert_eq!(drawn(&rules, &s, &[]), (None, vec![]));
+    }
+
+    #[test]
+    fn nothing_is_drawn_outside_the_move_phase() {
+        let rules = Ruleset::default();
+        for ppn in ["A C 5 0-0 AHe4N4 SHe5N4 SHf5SE1", "A E 7 0-0 AHe6S4 = A annihilation"] {
+            assert_eq!(drawn(&rules, &at(&rules, ppn), &[]), (None, vec![]), "{ppn}");
+        }
     }
 }
 
@@ -1009,6 +1168,24 @@ mod laws {
     const INDICES: u16 = 61 * PER_TILE;
 
     proptest! {
+        #[test]
+        fn every_legal_action_is_exactly_one_candidate(s in arb_state()) {
+            // The side to act's legal candidates, piece by piece in tile order, are its legal actions in
+            // index order: so each legal action is one candidate, and no two candidates are one action.
+            let rules = Ruleset::default();
+            let occupied = occupied(&s);
+            let mut found = Vec::new();
+            if s.phase() == Phase::Move {
+                for &piece in s.pieces(s.to_act()) {
+                    let (table, strides) = rules.candidates(piece);
+                    for j in 0..table.len() + strides.len() {
+                        found.extend(rules.candidate(&occupied, piece, u32::try_from(j).unwrap()));
+                    }
+                }
+            }
+            prop_assert_eq!(found, rules.legal_actions(&s).collect::<Vec<_>>());
+        }
+
         #[test]
         fn apply_accepts_exactly_the_legal_actions(s in arb_state()) {
             let rules = Ruleset::default();

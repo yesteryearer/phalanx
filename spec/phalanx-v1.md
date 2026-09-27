@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved for implementation (v2.2). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). v1.1 adds the amendments from implementation planning, v1.2 the owner's changes during the build (side steps and the move-history tree), v1.3 the owner's calls at the milestone 2 visual checkpoint, v2.0 the owner's rules v2: walls, breadth, depth, damage tallied per defender, and eleven hoplites a side (ruleset `phalanx-v2`), v2.1 the centre tile's +1 attack, and v2.2 the two-tile first step and tile names on the board. "v1" in the title names the first release, whose scope is unchanged. See section 14. |
+| **Status** | Approved for implementation (v2.3). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
@@ -48,7 +48,7 @@ These are explicitly not v1, and the architecture must not preclude them:
 
 - **Not now, but planned:**
   - Online play. It's the intended way the real game will be played; this spec makes the architecture network-ready (section 6.5).
-  - Stronger AI, such as search (MCTS) and trained networks.
+  - Stronger AI, such as search (MCTS) and trained networks. The plumbing for search (6.7) is built in milestone 3, and the owner writes the search itself with Claude.
   - The campaign, a desktop or Steam build, and a phone layout.
 - **Removed from the design for now:** mods (in-game bonuses) and first strike.
 - **One action per turn.** The owner capped this at one, "we'll see". v1 has no parameter for more: supporting more would first need a decision on whether one piece may act twice.
@@ -432,7 +432,10 @@ crates/
   phalanx-core/            rules, ruleset, notation, symmetries, action indices. No I/O, no dependencies.
   phalanx-session/         a game in progress: turn phases, commit-then-reveal, clocks, resignation,
                            undo snapshots, the game record. Time is injected.
-  phalanx-ai/              the Player interface and the v1 one-move player.
+  phalanx-search/          the game interface the search works through, SplitMix64, toy games with known
+                           answers, and the search the owner writes (6.7). No dependencies at all.
+  phalanx-ai/              the Player interface, the one-move and uniform players, Phalanx as a game for the
+                           search, leaf values, and the arena where players meet (6.6, 6.7, 7).
   phalanx-wasm/            WebAssembly bindings (wasm-bindgen) exposing the authority API.
   phalanx-py/              Python bindings (PyO3 and maturin). Milestone 4.
 web/                       Vue 3 + TypeScript + Vite app; the Web Worker hosts phalanx-wasm.
@@ -449,9 +452,9 @@ spec/                      this spec, explorations, working notes.
 
 ### 6.2 Dependency rules
 
-- `phalanx-core` depends on nothing outside `std` and contains `#![forbid(unsafe_code)]`.
-- `phalanx-session` and `phalanx-ai` depend only on `phalanx-core`, apart from test-only crates.
-- **Floating-point arithmetic is forbidden in `phalanx-core`**: all rules are integer arithmetic. The AI may use floats (section 7).
+- `phalanx-core` and `phalanx-search` depend on nothing outside `std`, and contain `#![forbid(unsafe_code)]`.
+- `phalanx-session` depends only on `phalanx-core`, and `phalanx-ai` only on `phalanx-core` and `phalanx-search`, apart from test-only crates and the runtime crates allowed below.
+- **Floating-point arithmetic is forbidden in `phalanx-core`**: all rules are integer arithmetic. The search and the AI may use floats (sections 6.7 and 7).
 - **Allowed third-party crates:**
   - Runtime: `wasm-bindgen`, `pyo3`, `numpy` (the Python array bridge) and, if needed for deterministic transcendental functions in the AI, `libm`.
   - Development only: `proptest` and `criterion`.
@@ -470,6 +473,7 @@ The names are indicative; the behaviour is binding. Operations are methods on `R
 - `State::initial(&Ruleset) -> State`. A `State` is a small value that is cheap to copy. It holds the pieces, points, turn number, side to act, phase, and the result if the game has finished.
 - **Queries:**
   - `legal_actions(&State) -> iterator of Action`: turns in place, steps and two-tile steps, in increasing **absolute action index** (section 10.2);
+  - `random_action(&State, below) -> Option<Action>`: one legal action drawn uniformly without listing them all, where `below(n)` returns a uniform draw below n. It draws a candidate from the pieces' tables and draws again while the candidate is illegal. Every legal action is exactly one candidate, so each is equally likely;
   - `strikers(&State) -> for each striker, its target options`, a query on the current board in any phase; in phase C it is the pending combat;
   - `walls(&State)`: every wall pair, each once, named left member first;
   - `supports(&State)`: each supporter with the piece it supports;
@@ -534,14 +538,50 @@ Protocol rules:
 
 ```rust
 trait Player {
-    fn choose_action(&mut self, view: &PublicView) -> Action;
-    fn choose_assignment(&mut self, view: &PublicView, side: Side) -> Assignment;
+    fn choose_action(&mut self, s: &State) -> Option<Action>;
+    fn choose_assignment(&mut self, s: &State, side: Side) -> Assignment;
 }
 ```
 
-- A player sees only what its side may see.
+- A player sees only what its side may see. The public view is the core `State`: pending picks live in the session, never in the state.
+- `choose_action` returns `None` when no action is owed. `choose_assignment` returns no picks when the side has none to make.
 - Players are seeded and deterministic.
 - The v1 computer player is one implementation. Future search and network players are others, and they plug in without changes elsewhere.
+
+### 6.7 Search plumbing (the owner writes the search)
+
+The owner writes the search itself with Claude: selection, expansion, backup, and the update where both sides pick. This section specifies everything around it, which is built first. The detailed design and its fixtures are in `spec/working/design-search.md`.
+
+- **The game interface** (`phalanx-search`). The search works on any two-player, zero-sum game through one small interface, so that it can be proven on toy games whose answers are worked out by hand before it plays Phalanx:
+
+  ```rust
+  pub enum Node { Move(Player), Joint([u32; 2]), Over(f32) }
+  pub trait Game {
+      type State: Copy;
+      type Action: Copy + Eq;
+      fn node(&self, s: &Self::State) -> Node;
+      fn actions(&self, s: &Self::State, out: &mut Vec<Self::Action>);
+      fn play(&self, s: &Self::State, a: Self::Action) -> Option<Self::State>;
+      fn play_joint(&self, s: &Self::State, picks: [u32; 2]) -> Option<Self::State>;
+  }
+  ```
+
+  - `Move(p)`: player p picks one of the position's actions.
+  - `Joint(counts)`: both players pick at the same moment, neither seeing the other's pick, each an option below its count. A player with nothing to choose has one option.
+  - `Over(payoff)`: the game is over. The payoff is the first player's, and the second's is its negation.
+  - An action or pick the position does not offer gives `None`. No call can crash, and a search that passes the wrong position's action cannot go on unnoticed (the owner's call, 2026-09-27).
+- **Phalanx as a game** (`phalanx-ai`), with Athens as the first player:
+  - A position awaiting an action is a `Move`. Its actions are the legal actions in index order (6.3).
+  - **The assignment step is a decision in the search.** When some striker of either side has two targets after an action, that position is a `Joint`. Each side's option is a number whose bit j picks the target of its j-th two-option striker in tile order: 0 for front-left and 1 for front-right, as the assignment bits of 10.2. A side with k such strikers has 2^k options, and a side with none has one. Every combination of both sides' picks, 2^kA × 2^kS in all, reaches its own position. Since neither side sees the other's picks, the search weighs each side's picks against every possible pick of the other side, rather than assuming one reply.
+  - A combat in which no striker has two targets has nothing to decide, so it resolves as part of the action (as 3.7 and 9.5 skip it).
+  - The payoff is +1 when Athens wins, −1 when Sparta wins, and 0 for a draw.
+- **Toy games:** Nim, a small minimax tree, matching pennies, a biased rock-paper-scissors, and a game that moves and then picks jointly. Each has its value and best play in its documentation.
+- **Players and the arena.** The one-move and uniform players of section 7 implement the player interface (6.6), and so will the search's player. The **arena** plays any two players against each other, headless:
+  - every pairing is played twice from the same seeds, once from each side;
+  - it is deterministic: the same results and records whatever the number of threads, which is 2 by default under the development machine's load limit;
+  - it reports each player's score with a 95% interval, the results by side and by ending, and, on request, every game's record (5.6).
+- **Leaf values:** a uniformly random playout for any game; for Phalanx, a faster one that draws each action with the core's `random_action` (6.3) instead of listing them all; and section 7's evaluation turned into a value between −1 and 1. The search's own interface for values and priors is designed together with the search.
+- **Speed.** The calls the search makes are benchmarked and recorded (11.5). The core is profiled and optimised where the profile points, with its behaviour unchanged, and each change is benchmarked before and after.
 
 ---
 
@@ -575,11 +615,11 @@ trait Player {
 
   The simulator's "aggressive" profile uses 0.6 as that last weight. The measured alternative is 0, "cautious". Both beat a random mover in 200 of 200 games. These terms and weights were tuned under v1.3's rules; milestone 3's 195-of-200 criterion re-checks them under v2.
 - **Assignment (stand-in rule):**
-  - choose the targets that kill the most enemy pieces, then deal the most total damage, each defender's damage tallied as in 3.3;
+  - choose the targets that kill the most enemy pieces, then deal the most total damage, each defender's damage tallied as in 3.3 and counted only up to its remaining health, so that overkill counts for nothing (the owner's call, 2026-09-27);
   - on a tie, prefer front-left targets, comparing strikers in the acting side's own canonical order: the perspective of 10.1, rotated 180° for Sparta. This keeps the computer's behaviour mirror-symmetric between the sides.
 - **Determinism:**
   - the same seed gives the same choices on every platform;
-  - the random generator is SplitMix64, implemented in the crate;
+  - the random generator is SplitMix64, implemented in `phalanx-search` and shared with the search (6.7);
   - each game's seed comes from the browser's cryptographic random source, and the game record shows it;
   - floats are limited to exactly reproducible operations: use a deterministic `exp`, for example the `libm` crate, not the platform's maths library.
 - The computer player is given only its public view, so it cannot see the opponent's assignment. Its thinking time counts against its clock.
@@ -847,7 +887,8 @@ This follows the owner's global instructions. The owner's standing rule is that 
 | Demo parity | Every board of `spec/explorations/v2-breadth-depth.html`, exactly as the page's rules code computes it: its strikes, damage ranges, bonuses and supports, and each defender's least and most tally. The page predates the centre bonus, so this suite sets it to 0. |
 | Notation | Round-trip properties; strict parsing with typed errors; parser fuzzing that must not panic; golden strings for the starting position and 3.9. |
 | Session | With a fake clock and exact milliseconds: window opening and closing, both clocks running in an assignment, timeouts in every mode, simultaneous timeout, pausing between windows. Also secrecy (the other side's view never contains a pending assignment), resignation, undo snapshots, and record contents. |
-| AI | Always returns a legal action or assignment. Identical choices for the same seed, natively and under WebAssembly. Evaluation terms on hand-built positions with exact values. Wins ≥ **195 of 200** against a uniformly random mover (measured baseline: 200 of 200). |
+| AI | Always returns a legal action or assignment. Identical choices for the same seed, natively and under WebAssembly. Evaluation terms on hand-built positions with exact values. Wins ≥ **195 of 200** against a uniformly random mover (measured baseline: 200 of 200, under v1.3's rules). |
+| Search plumbing | For every toy game: its value and best play, worked out by hand. For Phalanx as a game: every call equal to the core's own, including every combination of both sides' picks at a joint position. Exact playouts from seeded generators. The arena's exact results for scripted players, and the same results for any number of threads. |
 | WebAssembly contract | The TypeScript side, against the real WebAssembly package in Vitest. Every protocol message round-trips, and hidden choices never appear in the viewing side's messages. |
 | Interface components (Vitest) | The board renders 61 tiles at the specified geometry. For the 3.9 position with `g5-g6:NW` pending, the preview shows exactly the badges `1` on e5, `0–1` on f6 and e4, and `0` on g7, d4 and g6, plus `?` on g6 and e5. The input state machine covers selecting, the corner-target sets, pending, cancelling and instant mode. |
 | Animation | With injected time and a stubbed `requestAnimationFrame`, as proven in the prototype. At 140 ms each striker's offset is 9 units along its target direction and its spear angle equals the target direction. Health numbers have changed. Blocked strikes add the clang class. |
@@ -886,7 +927,7 @@ This follows the owner's global instructions. The owner's standing rule is that 
   - the core serves every consumer;
   - the board renderer is a standalone component, so a future replay viewer can reuse it;
   - the clock logic lives only in the session.
-- **Coverage:** at least 95% line coverage for `phalanx-core` and `phalanx-session`, measured with `cargo llvm-cov`, and at least 90% for web logic modules. Coverage is a floor, never the goal.
+- **Coverage:** at least 95% line coverage for `phalanx-core`, `phalanx-session`, `phalanx-search` and `phalanx-ai`, measured with `cargo llvm-cov`, and at least 90% for web logic modules. Coverage is a floor, never the goal.
 
 ### 11.4 What "bounded" means
 
@@ -907,6 +948,7 @@ The owner asked for an engine that is *"properly tested and bounded"*. It means:
 | Computer player's move | under 50 ms at the 99th percentile in the browser |
 | Animation | 60 frames per second during combat on a 2020-or-newer laptop |
 | Web bundle, excluding fonts | under 400 kB gzipped |
+| The calls the search makes: an expansion, an action, a joint pick, a playout and an evaluation | measured and recorded; no target until the search exists |
 
 `criterion` benchmarks and a bundle-size check run in CI, and the results are recorded. The browser timing and frame-rate targets are measured and recorded, not asserted in CI.
 
@@ -965,6 +1007,15 @@ The owner's chosen order: be playing after milestone 2, and playing the computer
 ### Milestone 3: the computer opponent and clocks
 
 - `phalanx-ai` (section 7), all clock modes (section 8), the New game screen, Settings (preview, instant moves, animation speed), resignation, and resume after reload.
+- **Order** (the owner's call, 2026-09-26):
+  1. section 7's pieces: SplitMix64, the player interface, the stand-in picks, the evaluation, the uniform and one-move players, and the 195-of-200 check;
+  2. the search plumbing (6.7);
+  3. the search itself, written by the owner with Claude;
+  4. clocks, the screens and the computer in the browser.
+- **The plumbing is done when:**
+  - the search-plumbing and AI suites pass;
+  - the search's calls are benchmarked and recorded;
+  - every core optimisation it made came with before and after numbers and left the core's behaviour unchanged.
 - **Done when:**
   - a full timed game against the computer is playable;
   - the AI and session suites pass, including the 195 of 200 criterion;
@@ -1076,6 +1127,18 @@ Still open for discussion: whether the weakest direction struck should apply (3.
 
 The owner chose the reach (the seven tiles, over only the three ahead or only the one straight ahead) and the facing rule, and accepted my recommendations for a tile in the way, what uses the step up, how it is drawn, and the notation and encodings. After seeing the demo's tile names, they asked for them on the board.
 
+**v2.3 (2026-09-26): the plumbing for the owner's search.** The owner writes the search itself with Claude, and chose how the plumbing around it is built. Detailed design: `spec/working/design-search.md`.
+
+1. **Order** (12, milestone 3): section 7's pieces first, then the search plumbing, then the search, then clocks and screens.
+2. **A generic game interface in its own crate** (6.1, 6.2, 6.7). `phalanx-search` has no dependencies. It holds the interface, SplitMix64, and toy games with answers worked out by hand, so the search is proven on them before it plays Phalanx.
+3. **The assignment step is a decision in the search** (6.7). A combat in which a striker has two targets is a joint pick, both sides blind, with every combination of both sides' picks reaching its own position. The owner stressed that which of two to kill, equal damage, and the other side's different assignments must all count.
+4. **Speed** (6.3, 6.7, 11.5). The core is profiled and optimised where the profile points, with its behaviour unchanged and before and after numbers recorded. For random playouts, it gains `random_action`, which draws a legal action uniformly without listing them all.
+5. **The player interface** (6.6) takes the core `State` as its public view and returns `Option<Action>`, as design-m2-m3 approved.
+6. **Coverage** (11.3) covers the two new crates, and 11.2 gains the search plumbing's suite.
+7. **Sign-off** (2026-09-27): the owner signed off every call in the design document's table. Two changed on a second look. A move or pick the position does not offer gives `None`, rather than the position unchanged (6.7). The stand-in counts each defender's damage only up to its remaining health (7). On the second, the owner added that a clever player should distribute its attacks intelligently, and that the search will determine that: it weighs every combination of both sides' picks.
+
+The owner decided the order, the crate and interface, the optimisation of the core, and that both sides' assignments count in the search. I made the calls listed in the design document's table, such as total calls, the option bits and the arena's pairs.
+
 ---
 
 ## Appendix A: decision provenance
@@ -1106,3 +1169,4 @@ The owner chose the reach (the seven tiles, over only the three ahead or only th
 | Chips in fixed places, the same for both sides; health at each piece's back | owner (2026-09-26) |
 | The centre tile gives +1 attack, chosen over +1 damage through armor | owner, while v2 was being built (2026-09-26) |
 | The two-tile first step: seven tiles two away, facing as after the second step, clear paths only; tile names on the board | owner (2026-09-26); `explorations/first-step.html` |
+| Search plumbing: section 7's pieces first; a generic game interface in its own crate; the assignment step as a joint decision over both sides' picks; the core profiled and optimised | owner (2026-09-26); `working/design-search.md` |

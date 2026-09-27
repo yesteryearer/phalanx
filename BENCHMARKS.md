@@ -1,6 +1,130 @@
 # Benchmarks
 
-The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`.
+The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`, and those of the calls the search makes (spec 6.7) in `crates/phalanx-ai/benches/plumbing.rs`.
+
+## Optimising the engine for the search (design-search 4)
+
+**How each change is measured.** The machine's load drifts while a benchmark runs, so criterion's comparisons between runs can mislead. Its first comparison here showed calls that had not changed as 4 to 24% slower.
+- So each change is measured A/B: one harness is built against the engine before the change and another against the engine after. The two run alternately, five times each, and the table gives each one's median.
+- The harness is a scratch program outside the repository. Its workloads are:
+  - a random ply of the engine benchmark (count the legal actions, take one, apply it, pick targets at random, resolve);
+  - a uniform playout of a whole game through `Phalanx`;
+  - `play` of every action of 2,000 positions met in random games, as in an expansion;
+  - the heuristic value of those positions;
+  - a one-move decision in 200 of them.
+- Wall time is only a rough guide on this machine. A game ran throughout, and one build's times varied by up to 25% between runs, since a low-priority run may land on a performance core or an efficiency core (the M2 has four of each).
+  - So each workload's instructions are counted too. The harness runs the setup and one workload in a process, `/usr/bin/time -l` reports the instructions it retired, and a setup-only run's count is subtracted.
+  - Instructions depend on neither the load nor the core, and the counts vary by under 1% between runs. The tables give them per unit of work: a ply, a playout, a `play`, a value or a decision.
+- A change is kept only if the digest of 1,000 random games (`crates/phalanx-core/tests/core/digest.rs`) and the whole suite stay unchanged.
+
+**Where it stands** after the four changes below, in instructions per unit of work. Counts from different runs of the harness vary by under 1%.
+
+| Workload | Baseline (ac28404) | Now | Change |
+|---|---|---|---|
+| Random ply of the engine benchmark | 37,501 | 29,087 | −22% |
+| Uniform playout of a whole game | 2,931,461 | 330,754, drawn with the core's sampler | −89%, nearly nine times fewer |
+| `play` in an expansion | 12,824 | 2,806 | −78% |
+| Heuristic value | 26,639 | 5,963 | −78% |
+| One-move decision | 5,499,331 | 1,948,187 | −65% |
+
+**1. Lookups in a table built once per query.** The combat and formation queries used to find each piece by binary search of both armies, dozens of times per ply: design-m1 kept the state free of any auxiliary grid.
+- They now build a 256-entry tile table once per query, in about 20 ns, and look everything up in it.
+- `State` itself is unchanged, so it grows no bigger in a search tree.
+- The profile before: `piece_at` took 29% of a playout, 64% of an expansion and 48% of a one-move decision.
+- The times were measured under load averages of 6.6 to 7.2. The instructions were counted afterwards, from the same two commits (ac28404 and 844f8ca).
+
+| Workload | Instructions before | After | Change | Time before | After | Change |
+|---|---|---|---|---|---|---|
+| Random ply | 37,501 | 29,084 | −22% | 4,096 ns | 3,319 ns | −19% |
+| Uniform playout of a whole game | 2,931,461 | 2,093,473 | −29% | 318 µs | 223 µs | −30% |
+| `play` in an expansion | 12,824 | 4,040 | −68% | 1,391 ns | 457 ns | −67% |
+| Heuristic value | 26,639 | 16,416 | −38% | 3,686 ns | 2,387 ns | −35% |
+| One-move decision | 5,499,331 | 2,334,705 | −58% | 597 µs | 267 µs | −55% |
+
+**2. The strikers found once when a move resolves at once.** The adapter's `play` used to find the strikers to see whether anyone had a pick to make, and then `resolve_combat` found them again.
+- Resolving without picks fails with `Missing` exactly when some striker has two options. So `play` now resolves first, and keeps the pending combat on that error. The core is unchanged.
+- The random ply, the heuristic and the one-move decision don't call `play`. Their instructions moved by 0.3% at most, and their times by −8% to +2%: that range is the noise under this load.
+- The playout's saving of 6% is too small to show in its time.
+
+| Workload | Instructions before | After | Change | Time before | After | Change |
+|---|---|---|---|---|---|---|
+| Uniform playout of a whole game | 2,096,479 | 1,978,058 | −5.6% | 238 µs | 237 µs | −0.6% |
+| `play` in an expansion | 4,056 | 2,826 | −30% | 486 ns | 322 ns | −34% |
+
+**3. Both views of the evaluation in one pass.** The heuristic value scores a position from both sides' views, and each view computed every term afresh: the owner table, the walls, and both sides' exposure and distances. Only the nearest-enemy term differs between the views.
+- `views` now computes both views in one pass:
+  - It builds the owner table once and finds the walls once.
+  - It marks the tiles next to each side's pieces, so an exposed tile takes one lookup instead of six neighbour checks.
+  - It looks up each piece's coordinates once, for all its distances.
+- `terms` returns one of the two views, so a one-move decision, which evaluates one view per action, gains too.
+- A copy of the plain computation now lives in the law tests (`crates/phalanx-ai/tests/laws.rs`). The evaluation must match it exactly, both views' terms and the heuristic value, along 100 random games and on random positions. Each of four planted bugs made both tests fail.
+- The random ply, the playout and `play` don't evaluate. Their instructions moved by 0.2% at most.
+- The one-move player's 200 games against random play come out exactly as before: 200 wins, every one on the centre, in 16.4 turns on average.
+
+| Workload | Instructions before | After | Change | Time before | After | Change |
+|---|---|---|---|---|---|---|
+| Heuristic value | 16,294 | 5,963 | −63% | 1,911 ns | 698 ns | −63% |
+| One-move decision | 2,336,685 | 1,948,187 | −17% | 210 µs | 160 µs | −24% |
+
+The heuristic's profile afterwards has no single hot spot. Exposure is about 30%, the core's `walls` 27%, the pass itself 14%, marking the tiles next to each side 11%, and the nearest-enemy distances 9%.
+
+**4. Playouts that draw one action instead of listing them all.** A playout listed every legal action, about 160 on average, to take one, and the listing was 78% of its cost.
+- The core's `random_action` draws a candidate from the pieces' tables of turns, steps and two-tile steps, and draws again while the candidate is illegal.
+  - Every legal action is exactly one candidate, so each is equally likely. A law over random positions proves the exactly-once part, and four planted bugs each failed the tests.
+  - Along 500 random games it took 1.86 draws per action on average, and 19 at most.
+- `Phalanx::playout` draws each action that way, and each joint pick as the generic playout does.
+  - From the same seed it takes a different path from the generic playout's, but it draws every action and pick just as uniformly.
+  - It needs no buffer, and the allocation guard runs it too.
+- Both playouts were measured in one build, over 1,000 whole games from the start each.
+  - Its instructions run at a lower rate per cycle, so its time falls fourfold where its instructions fall sixfold.
+
+| Workload | Instructions before | After | Change | Time before | After | Change |
+|---|---|---|---|---|---|---|
+| Uniform playout of a whole game | 1,978,063 | 330,754 | −83% | 188 µs | 47 µs | −75% |
+
+The fast playout's profile afterwards:
+- about 48% is spent finding the strikers and resolving each combat;
+- about 28% is the sampler;
+- about 10% is `apply_action` checking again an action the sampler has already found legal.
+
+## The search plumbing, before any optimisation: 2026-09-27, commit 8c137ac
+
+- **Machine, build and command:** as for rules v1, below, plus `nice -n 19 cargo bench -p phalanx-ai --bench plumbing`.
+- **Load:** the machine was busy, with load averages of 6.7 to 6.9 and a game idling in the background, so these numbers are a floor.
+  - The engine's own benchmarks ran straight after, and came out about 40% slower than the entry below, uniformly. Nothing in the engine changed between the two, so the load accounts for it. Every optimisation is therefore measured before and after, back to back.
+- **The baseline:** these numbers are the baseline for design-search section 4.
+
+**The calls the search makes:**
+
+| Benchmark | Median | 95% interval |
+|---|---|---|
+| Actions at the start (221), into a kept buffer | 2.04 µs | 2.01–2.07 µs |
+| Actions at the worked example (98) | 645 ns | 636–654 ns |
+| Play `c2-c3:N` from the start, which resolves at once | 1.09 µs | 1.07–1.10 µs |
+| Play `g5-g6:NW` at the worked example, which stops at the joint pick | 277 ns | 273–280 ns |
+| `play_joint [0, 0]` after it | 984 ns | 971–998 ns |
+| 16 uniform playouts of a whole game from the start | 4.82 ms: **301 µs a playout, 3,322 a second** | 4.76–4.88 ms |
+| Heuristic value at the start | 2.33 µs | 2.30–2.36 µs |
+| Heuristic value at the worked example | 1.30 µs | 1.28–1.33 µs |
+| Stand-in picks for both sides after `g5-g6:NW` | 3.97 µs | 3.89–4.05 µs |
+| One-move decision at the start (221 actions) | 607 µs | 596–619 µs |
+| One-move decision at the worked example (98 actions) | 297 µs | 291–303 µs |
+
+**The engine under the same load:**
+
+| Benchmark | Median | 95% interval |
+|---|---|---|
+| Random play, 10,000 plies | 37.22 ms, **268,700 plies per second** | 36.78–37.69 ms |
+| Legal actions at the start (221 actions) | 1.78 µs | 1.77–1.80 µs |
+| Apply `g5-g6:NW` | 29.5 ns | 28.8–30.2 ns |
+| Preview `g5-g6:NW` | 1.19 µs | 1.18–1.21 µs |
+| Resolve the worked example | 891 ns | 876–907 ns |
+| Print and parse a position | 1.41 µs | 1.38–1.44 µs |
+
+**What the numbers say:**
+- A random playout costs about 300 µs, while a heuristic value costs about 2 µs. So a search with the heuristic leaf value could run on the order of a hundred times more simulations than one with playouts, before any optimisation.
+- The arena is fast too. The one-move player's 200 games against random play (100 pairs, seed 1) take 0.49 s on two threads, and it wins all 200, every one on the centre, in 16.4 turns on average.
+- A quiet move costs a microsecond, mostly finding the strikers twice: once in the adapter to see whether anyone chooses, and once in `resolve_combat`. This, the lookups by binary search and the playouts' action lists are what the profile is to confirm (design-search 4).
 
 ## The two-tile first step: 2026-09-26, commit f9e9949
 

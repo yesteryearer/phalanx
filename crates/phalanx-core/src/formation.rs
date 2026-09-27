@@ -3,8 +3,9 @@
 
 use crate::board::{Board, Tile};
 use crate::hex::{Group, Slot};
+use crate::list::List;
 use crate::ruleset::Ruleset;
-use crate::state::{Piece, Side, State};
+use crate::state::{MAX_PIECES, Occupancy, Piece, Side, State};
 use crate::symmetry::{Sym, Symmetric};
 
 /// Whether two adjacent friends form a wall (spec 3.3), from the slot each occupies around the other:
@@ -63,51 +64,61 @@ impl Ruleset {
     /// Every wall on the board, once each, left member first (spec 3.3). Athens' walls come first,
     /// each side's in its left members' tile order.
     pub fn walls<'a>(&'a self, s: &'a State) -> impl Iterator<Item = WallLink> + 'a {
-        // Every wall has exactly one left member, so looking only along right flanks finds each once.
-        Side::BOTH.into_iter().flat_map(move |side| {
-            s.pieces(side).iter().flat_map(move |&p| {
-                [Slot::Right, Slot::FrontRight].into_iter().filter_map(move |slot| {
-                    self.wall_partner(s, side, p, slot)
-                        .map(|right| WallLink { left: p.tile, right })
-                })
-            })
-        })
+        let occ = Occupancy::new(s);
+        // Each piece is the left member of at most two walls, one along each slot of its right flank.
+        let mut found: List<WallLink, { 4 * MAX_PIECES }> = List::new();
+        for side in Side::BOTH {
+            for &p in s.pieces(side) {
+                // Every wall has exactly one left member, so looking only along right flanks finds each
+                // once.
+                for slot in [Slot::Right, Slot::FrontRight] {
+                    if let Some(right) = self.wall_partner(&occ, side, p, slot) {
+                        let _ = found.push(WallLink { left: p.tile, right });
+                    }
+                }
+            }
+        }
+        (0..found.len()).filter_map(move |i| found.as_slice().get(i).copied())
     }
 
     /// Every support on the board (spec 3.3). Athens' come first; each side's in the supported pieces'
     /// tile order, the rear-right supporter before the rear-left one.
     pub fn supports<'a>(&'a self, s: &'a State) -> impl Iterator<Item = Support> + 'a {
-        Side::BOTH.into_iter().flat_map(move |side| {
-            s.pieces(side).iter().flat_map(move |&p| {
-                self.supporters(s, side, p)
-                    .into_iter()
-                    .flatten()
-                    .map(move |o| Support { supporter: o.tile, supported: p.tile })
-            })
-        })
+        let occ = Occupancy::new(s);
+        // Each piece has at most two supporters, one in each rear tile.
+        let mut found: List<Support, { 4 * MAX_PIECES }> = List::new();
+        for side in Side::BOTH {
+            for &p in s.pieces(side) {
+                for o in self.supporters(&occ, side, p).into_iter().flatten() {
+                    let _ = found.push(Support { supporter: o.tile, supported: p.tile });
+                }
+            }
+        }
+        (0..found.len()).filter_map(move |i| found.as_slice().get(i).copied())
     }
 
     /// The bonuses of the piece on `tile` (spec 3.3), or `None` for an empty tile.
     pub fn bonus(&self, s: &State, tile: Tile) -> Option<Bonus> {
-        let (side, p) = s.piece_at(tile)?;
+        let occ = Occupancy::new(s);
+        let (side, p) = occ.piece_at(tile)?;
         Some(Bonus {
-            breadth: self.partnered_flanks(s, side, p) * self.params().breadth,
-            attack: self.attack_bonus(s, side, p),
+            breadth: self.partnered_flanks(&occ, side, p) * self.params().breadth,
+            attack: self.attack_bonus(&occ, side, p),
         })
     }
 
     /// The attack the piece adds to each strike (spec 3.3), in half-points: its depth, and the centre's
     /// bonus while it stands on the centre.
-    pub(crate) fn attack_bonus(&self, s: &State, side: Side, p: Piece) -> u8 {
+    pub(crate) fn attack_bonus(&self, occ: &Occupancy<'_>, side: Side, p: Piece) -> u8 {
         let params = self.params();
         let centre = if p.tile == self.board().centre() { params.centre } else { 0 };
-        self.supporter_count(s, side, p) * params.depth + centre
+        self.supporter_count(occ, side, p) * params.depth + centre
     }
 
     /// How many of the piece's flanks hold a wall partner (spec 3.3): 0, 1 or 2.
-    pub(crate) fn partnered_flanks(&self, s: &State, side: Side, p: Piece) -> u8 {
+    pub(crate) fn partnered_flanks(&self, occ: &Occupancy<'_>, side: Side, p: Piece) -> u8 {
         let partnered = |flank: [Slot; 2]| {
-            flank.into_iter().any(|slot| self.wall_partner(s, side, p, slot).is_some())
+            flank.into_iter().any(|slot| self.wall_partner(occ, side, p, slot).is_some())
         };
         u8::from(partnered([Slot::Right, Slot::FrontRight]))
             + u8::from(partnered([Slot::Left, Slot::FrontLeft]))
@@ -115,10 +126,10 @@ impl Ruleset {
 
     /// How many friends support the piece (spec 3.3): its supporters, and the distinct friends that
     /// support those, one rank further back. At most 6.
-    pub(crate) fn supporter_count(&self, s: &State, side: Side, p: Piece) -> u8 {
-        let first = self.supporters(s, side, p);
+    pub(crate) fn supporter_count(&self, occ: &Occupancy<'_>, side: Side, p: Piece) -> u8 {
+        let first = self.supporters(occ, side, p);
         let [right, left] = first.map(|o| {
-            o.map_or([None; 2], |o| self.supporters(s, side, o).map(|q| q.map(|q| q.tile)))
+            o.map_or([None; 2], |o| self.supporters(occ, side, o).map(|q| q.map(|q| q.tile)))
         });
         // Only the tile directly behind the piece, two back, can support both first-rank supporters.
         let shared = left.iter().filter(|&t| t.is_some() && right.contains(t)).count();
@@ -127,19 +138,19 @@ impl Ruleset {
     }
 
     /// The friend in the piece's `slot`, if the two form a wall.
-    fn wall_partner(&self, s: &State, side: Side, p: Piece, slot: Slot) -> Option<Tile> {
+    fn wall_partner(&self, occ: &Occupancy<'_>, side: Side, p: Piece, slot: Slot) -> Option<Tile> {
         let dir = p.facing.dir_of(slot);
         let tile = self.board().neighbour(p.tile, dir)?;
-        let (their_side, o) = s.piece_at(tile)?;
+        let (their_side, o) = occ.piece_at(tile)?;
         (their_side == side && wall(slot, o.facing.slot_of(dir.opposite()))).then_some(tile)
     }
 
     /// The piece's supporters, rear-right then rear-left: friends in its rear tiles that have it in a
     /// front tile.
-    fn supporters(&self, s: &State, side: Side, p: Piece) -> [Option<Piece>; 2] {
+    fn supporters(&self, occ: &Occupancy<'_>, side: Side, p: Piece) -> [Option<Piece>; 2] {
         [Slot::RearRight, Slot::RearLeft].map(|slot| {
             let dir = p.facing.dir_of(slot);
-            let (their_side, o) = s.piece_at(self.board().neighbour(p.tile, dir)?)?;
+            let (their_side, o) = occ.piece_at(self.board().neighbour(p.tile, dir)?)?;
             let faces = o.facing.slot_of(dir.opposite()).group() == Group::Front;
             (their_side == side && faces).then_some(o)
         })
@@ -289,10 +300,11 @@ mod tests {
         let s: State = rules.parse(ppn).expect("position");
         let b = rules.board();
         let mut out = Vec::new();
+        let occ = Occupancy::new(&s);
         for side in Side::BOTH {
             for &p in s.pieces(side) {
-                let flanks = rules.partnered_flanks(&s, side, p);
-                let supporters = rules.supporter_count(&s, side, p);
+                let flanks = rules.partnered_flanks(&occ, side, p);
+                let supporters = rules.supporter_count(&occ, side, p);
                 if flanks + supporters > 0 {
                     out.push(format!("{}:{flanks}/{supporters}", b.name(p.tile)));
                 }
@@ -380,11 +392,12 @@ mod tests {
             armies[0].as_mut_slice().sort_unstable_by_key(|q| q.tile);
             assert!(armies[1].push(piece(t("e9"), 3)));
             let s = State { armies, points: [0, 0], turn: 1, phase: Phase::Move };
-            let first = rules.supporters(&s, Side::Athens, p);
+            let occ = Occupancy::new(&s);
+            let first = rules.supporters(&occ, Side::Athens, p);
             both += usize::from(first.iter().all(Option::is_some));
             for o in first.into_iter().flatten() {
                 let other = if o.tile == t1 { t2 } else { t1 };
-                for q in rules.supporters(&s, Side::Athens, o).into_iter().flatten() {
+                for q in rules.supporters(&occ, Side::Athens, o).into_iter().flatten() {
                     assert!(q.tile != p.tile && q.tile != other, "facings {fp} {f1} {f2}");
                 }
             }

@@ -1,0 +1,39 @@
+//! Search for two-player, zero-sum games in which the players either move in turn or pick at the same
+//! moment without seeing each other's pick (spec 6.7).
+//!
+//! The search works through the [`Game`] interface alone, so it can be proven on the small games in
+//! [`toys`], whose answers are worked out by hand, before it plays Phalanx. The owner writes the search
+//! itself. Around it this crate holds the interface, a seeded generator and a uniform playout.
+//!
+//! ```
+//! use phalanx_search::toys::{Nim, NimState};
+//! use phalanx_search::{Game, Node, Player, SplitMix64, playout};
+//!
+//! let nim = Nim { take: 3 };
+//! let start = NimState { stones: 7, to_move: Player::First };
+//! assert_eq!(nim.node(&start), Node::Move(Player::First));
+//! let mut actions = Vec::new();
+//! nim.actions(&start, &mut actions);
+//! assert_eq!(actions, [1, 2, 3]);
+//! // Random play from seed 0 takes 3, 2, 1 and 1: the second player takes the last stone.
+//! assert_eq!(playout(&nim, &start, &mut SplitMix64::new(0), &mut actions), Some(-1.0));
+//! ```
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+#![deny(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::unreachable
+)]
+
+mod game;
+mod playout;
+mod rng;
+pub mod toys;
+
+pub use game::{Game, Node, Player};
+pub use playout::playout;
+pub use rng::SplitMix64;

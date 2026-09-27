@@ -198,6 +198,55 @@ impl State {
     }
 }
 
+/// Who stands on each tile, built once by a combat or formation query so that each lookup is a single
+/// array access rather than a search of both armies.
+#[derive(Clone, Copy)]
+pub(crate) struct Occupancy<'a> {
+    state: &'a State,
+    /// For each tile index: 0 when it is empty, otherwise 1 + the piece's place in Athens' army, or
+    /// 1 + `MAX_PIECES` + its place in Sparta's.
+    at: [u8; 256],
+}
+
+impl<'a> Occupancy<'a> {
+    /// The occupancy of `state`'s board.
+    pub(crate) fn new(state: &'a State) -> Occupancy<'a> {
+        let mut at = [0u8; 256];
+        for (side, first) in [(Side::Athens, 1), (Side::Sparta, 1 + MAX_PIECES)] {
+            for (i, p) in state.pieces(side).iter().enumerate() {
+                if let Ok(code) = u8::try_from(first + i) {
+                    at[usize::from(p.tile.index())] = code;
+                }
+            }
+        }
+        Occupancy { state, at }
+    }
+
+    /// The position.
+    pub(crate) const fn state(&self) -> &'a State {
+        self.state
+    }
+
+    /// The piece on `tile`, and its side.
+    pub(crate) fn piece_at(&self, tile: Tile) -> Option<(Side, Piece)> {
+        let (side, i) = match usize::from(self.at[usize::from(tile.index())]) {
+            0 => return None,
+            code if code <= MAX_PIECES => (Side::Athens, code - 1),
+            code => (Side::Sparta, code - 1 - MAX_PIECES),
+        };
+        self.state.pieces(side).get(i).map(|&p| (side, p))
+    }
+
+    /// The side of the piece on `tile`.
+    pub(crate) fn owner(&self, tile: Tile) -> Option<Side> {
+        match usize::from(self.at[usize::from(tile.index())]) {
+            0 => None,
+            code if code <= MAX_PIECES => Some(Side::Athens),
+            _ => Some(Side::Sparta),
+        }
+    }
+}
+
 impl Ruleset {
     /// The starting position (spec 3.4): each side's pieces fill the row at `start_row` from the centre,
     /// then each row behind it, and the last row's remainder is centred in it. Athens stands below facing

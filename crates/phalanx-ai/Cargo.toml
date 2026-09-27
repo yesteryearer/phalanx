@@ -1,0 +1,27 @@
+[package]
+name = "phalanx-ai"
+version = "0.1.0"
+description = "The Phalanx computer players, Phalanx as a game for the search, leaf values, and the arena where players meet."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+phalanx-core = { path = "../phalanx-core" }
+phalanx-search = { path = "../phalanx-search" }
+# Deterministic exp and log10 (spec 6.2, 7): the platform's maths library may differ in the last bit
+# between native and WebAssembly builds, and the one-move player's choices must not.
+libm = "0.2"
+
+[dev-dependencies]
+# No fork or timeout features: property tests run in-process, within the two-thread limit.
+proptest = { version = "1.11", default-features = false, features = ["std"] }
+# Without rayon (it would add threads under the two-job limit) and without plotting.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "plumbing"
+harness = false
