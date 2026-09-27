@@ -1,13 +1,13 @@
 //! Benchmarks of the calls the search makes (spec 11.5, design-search 3.4): the adapter, the leaf values
-//! and the players. Run them at low priority with `nice -n 19 cargo bench -p phalanx-ai --bench plumbing`,
-//! and record the results in BENCHMARKS.md.
+//! and the players, and Diogenes' search itself (design-diogenes 4). Run them at low priority with
+//! `nice -n 19 cargo bench -p phalanx-ai --bench plumbing`, and record the results in BENCHMARKS.md.
 
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use phalanx_ai::{Heuristic, OneMove, Phalanx, Player, stand_in};
 use phalanx_core::{Action, Side, State};
-use phalanx_search::{Game, SplitMix64, playout};
+use phalanx_search::{Game, Search, Settings, SplitMix64, playout};
 
 /// The worked example (spec 3.9), Athens to move.
 const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
@@ -109,5 +109,30 @@ fn players(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, adapter, leaves, players);
+/// Diogenes' search (spec 6.8): 1,000 simulations from the start and from the worked example, counted in
+/// simulations per second.
+fn searches(c: &mut Criterion) {
+    let game = Phalanx::default();
+    let (start, q39, _) = positions(&game);
+    let mut search = Search::new(Settings { simulations: 1_000, ..Settings::default() });
+    let mut heuristic = Heuristic::default();
+    let mut group = c.benchmark_group("Diogenes' search");
+    group.throughput(Throughput::Elements(1_000));
+    for (name, position) in [("from the start", start), ("from the worked example", q39)] {
+        group.bench_function(format!("1,000 simulations {name}"), |b| {
+            b.iter(|| {
+                let _ = search.run(
+                    &game,
+                    black_box(&position),
+                    &mut heuristic,
+                    &mut SplitMix64::new(1),
+                );
+                search.best()
+            });
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(benches, adapter, leaves, players, searches);
 criterion_main!(benches);
