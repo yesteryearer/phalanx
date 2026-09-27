@@ -39,6 +39,15 @@ pub(crate) fn finish(rules: &Ruleset, mut s: State) -> (State, Option<Side>) {
     (s, Some(side))
 }
 
+impl Ruleset {
+    /// Whether `side` holds the centre (spec 3.8): one of its pieces stands on it, and no enemy piece stands
+    /// on any of its six neighbours. The scoring moment scores a point for the side about to move exactly
+    /// when it holds.
+    pub fn holds_centre(&self, s: &State, side: Side) -> bool {
+        holds_centre(self, s, side)
+    }
+}
+
 /// Whether `side` holds the centre: one of its pieces stands on it and no enemy piece stands next to it.
 pub(crate) fn holds_centre(rules: &Ruleset, s: &State, side: Side) -> bool {
     let board = rules.board();
@@ -62,7 +71,6 @@ pub(crate) fn adjudicate(s: &State) -> Option<Side> {
 
 #[cfg(test)]
 mod tests {
-    use super::holds_centre;
     use crate::assignment::Assignment;
     use crate::ruleset::{Params, Ruleset};
     use crate::state::{Side, State};
@@ -172,7 +180,7 @@ mod tests {
                 );
             }
             let s: State = r.parse(&format!("A M 11 0-0 {}", pieces.join(" "))).unwrap();
-            holds_centre(&r, &s, Side::Athens)
+            r.holds_centre(&s, Side::Athens)
         };
         assert!(holds(&["e5"], &["i9"]));
         for t in ["d4", "e4", "d5", "f5", "e6", "f6"] {
