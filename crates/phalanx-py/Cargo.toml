@@ -1,0 +1,36 @@
+[package]
+name = "phalanx-py"
+version = "0.1.0"
+description = "The engine as a Python module for Achilles' trainer: the network's inputs, self-play and the Diogenes ladder with batches handed to Python, and the sample store."
+edition = "2024"
+rust-version = "1.98"
+publish = false
+
+# Its own workspace: the module links against Python, which the main workspace's tests and WebAssembly
+# build must not (design-achilles-v0.1 3). maturin builds it, and sets PYO3_BUILD_EXTENSION_MODULE.
+[workspace]
+
+[lib]
+name = "_engine"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+phalanx-core = { path = "../phalanx-core" }
+phalanx-search = { path = "../phalanx-search" }
+phalanx-ai = { path = "../phalanx-ai" }
+phalanx-learn = { path = "../phalanx-learn" }
+pyo3 = "0.29"
+numpy = "0.29"
+
+# The workspace's lints, except that PyO3's macros write unsafe code.
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+must_use_candidate = "allow"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

@@ -1,0 +1,45 @@
+[build-system]
+requires = ["maturin>=1.15,<2"]
+build-backend = "maturin"
+
+[project]
+name = "phalanx-train"
+version = "0.1.0"
+description = "Achilles' training: self-play through the Rust engine, the transformer, checkpoints, the model registry and the Diogenes ladder."
+requires-python = ">=3.12"
+dependencies = ["numpy>=2", "torch>=2.4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "hypothesis>=6", "mypy>=1.10", "ruff>=0.9"]
+
+[project.scripts]
+phalanx-train = "phalanx_train.cli:main"
+
+[tool.maturin]
+manifest-path = "../crates/phalanx-py/Cargo.toml"
+module-name = "phalanx_train._engine"
+python-source = "src"
+profile = "release"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "C4", "PT", "RET", "ARG"]
+# The docs write products as the spec does.
+allowed-confusables = ["×"]
+
+[tool.ruff.lint.per-file-ignores]
+# The fake engine keeps the engine's signatures, arguments it has no use for included.
+"tests/fakes.py" = ["ARG001", "ARG002"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+mypy_path = "src"
+packages = ["phalanx_train"]

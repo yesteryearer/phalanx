@@ -282,6 +282,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "phalanx-learn"
+version = "0.1.0"
+dependencies = [
+ "phalanx-ai",
+ "phalanx-core",
+ "phalanx-search",
+ "proptest",
+]
+
+[[package]]
 name = "phalanx-search"
 version = "0.1.0"
 

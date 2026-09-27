@@ -9,6 +9,13 @@ pkg/
 .venv/
 __pycache__/
 *.pyc
+# The engine module maturin builds into the Python package, and the Python tools' caches
+*.so
+*.pyd
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
 
 # Drafted slices waiting to be compiled (local only)
 .pending/

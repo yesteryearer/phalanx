@@ -1,0 +1,19 @@
+[package]
+name = "phalanx-learn"
+version = "0.1.0"
+description = "Training support for Achilles' network: the network's view of a position, batched evaluation for many searches at once, self-play, game records, the sample store and the Diogenes ladder."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+phalanx-core = { path = "../phalanx-core" }
+phalanx-search = { path = "../phalanx-search" }
+phalanx-ai = { path = "../phalanx-ai" }
+
+[dev-dependencies]
+# No fork or timeout features: property tests run in-process, within the two-thread limit.
+proptest = { version = "1.11", default-features = false, features = ["std"] }

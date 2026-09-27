@@ -45,13 +45,35 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cargo-llvm-cov
       - name: Line coverage of phalanx-core, at least 95% (spec 11.3)
-        run: cargo llvm-cov -p phalanx-core --fail-under-lines 95
+        run: cargo llvm-cov -p phalanx-core --fail-under-lines 95 --show-missing-lines
       - name: Line coverage of phalanx-session, at least 95% (spec 11.3)
-        run: cargo llvm-cov -p phalanx-session --fail-under-lines 95
+        run: cargo llvm-cov -p phalanx-session --fail-under-lines 95 --show-missing-lines
       - name: Line coverage of phalanx-search, at least 95% (spec 11.3)
-        run: cargo llvm-cov -p phalanx-search --fail-under-lines 95
+        run: cargo llvm-cov -p phalanx-search --fail-under-lines 95 --show-missing-lines
       - name: Line coverage of phalanx-ai, at least 95% (spec 11.3)
-        run: cargo llvm-cov -p phalanx-ai --fail-under-lines 95
+        run: cargo llvm-cov -p phalanx-ai --fail-under-lines 95 --show-missing-lines
+      - name: Line coverage of phalanx-learn, at least 95% (spec 11.3)
+        run: cargo llvm-cov -p phalanx-learn --fail-under-lines 95 --show-missing-lines
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/phalanx-py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The virtual environment, with PyTorch for the CPU
+        run: |
+          python -m venv python/.venv
+          python/.venv/bin/pip install --index-url https://download.pytorch.org/whl/cpu torch
+          python/.venv/bin/pip install numpy maturin pytest hypothesis mypy ruff
+      - name: The Python module and package (rustfmt, clippy, the build, ruff, mypy and pytest)
+        run: tools/check-python.sh
 
   wasm:
     runs-on: ubuntu-latest
