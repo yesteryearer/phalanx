@@ -10,7 +10,7 @@ use std::hint::black_box;
 
 use phalanx_ai::{Heuristic, OneMove, Phalanx, Player, stand_in};
 use phalanx_core::{Action, Ruleset, Side, State};
-use phalanx_search::{Game, Node, SplitMix64, playout};
+use phalanx_search::{Game, Node, Search, Settings, SplitMix64, playout};
 
 thread_local! {
     static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
@@ -92,4 +92,30 @@ fn the_plumbing_never_allocates() {
         }
     });
     assert_eq!(used, 0);
+}
+
+/// A search keeps its buffers (design-diogenes 1.1): once a run has grown them, a second from the same
+/// position and seed, which builds the same tree, allocates nothing. At the worked example the root is a
+/// move, which lists its actions. After g5-g6:NW both sides choose, so that root lays out its tallies on
+/// the first simulation.
+#[test]
+fn a_second_search_allocates_nothing() {
+    let game = Phalanx::default();
+    let q39: State = game
+        .rules()
+        .parse("A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3")
+        .expect("the worked example");
+    let step: Action = game.rules().parse("g5-g6:NW").expect("an action");
+    let joint = game.play(&q39, step).expect("a move of the worked example");
+    assert_eq!(game.node(&joint), Node::Joint([2, 2]), "both sides choose");
+    for (name, root) in [("the worked example", q39), ("its joint pick", joint)] {
+        let mut search = Search::new(Settings { simulations: 500, ..Settings::default() });
+        let mut heuristic = Heuristic::default();
+        search.run(&game, &root, &mut heuristic, &mut SplitMix64::new(1)).expect("a clean search");
+        let used = allocations_during(|| {
+            let _ = black_box(search.run(&game, &root, &mut heuristic, &mut SplitMix64::new(1)));
+        });
+        assert_eq!(used, 0, "{name}");
+        assert_eq!(search.simulations(), 500, "{name}");
+    }
 }
