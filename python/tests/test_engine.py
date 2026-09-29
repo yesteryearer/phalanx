@@ -92,16 +92,25 @@ def test_the_standard_layout() -> None:
     assert (small["tiles"], small["slots"], small["displacements"]) == (19, 2166, 62)
 
 
-def test_the_engine_defaults_to_rules_v3() -> None:
-    # e4, facing NW behind e5, supports it under rules v2, but not under v3's same-facing rule.
+def test_the_engine_defaults_to_rules_v4() -> None:
+    # e4, facing NW behind e5, supports it under rules v2, but not under v3's same-facing rule,
+    # which v4 keeps.
     turned_in = "A M 5 0-0 AHe4NW4 AHe5N4 SHi9S4"
-    default, v3, v2 = (
-        engine.encode_position(turned_in, *rules)
-        for rules in ((), ("phalanx-v3",), ("phalanx-v2",))
-    )
-    assert np.array_equal(default[0], v3[0])
+    default, v2 = (engine.encode_position(turned_in, *r) for r in ((), ("phalanx-v2",)))
     assert not np.array_equal(default[0], v2[0])
-    assert b"phalanx-v3" in engine.games_header()
+    # Game 5's turn 32 of Diogenes v0.2 under v3: e5, its front walled, is struck twice on the
+    # front and once on a side. Its damage range is 3 under v3's weakest direction, and 1 under
+    # v4's per direction.
+    flanked = (
+        "S M 32 0-0 AHb1N4* AHc1N4* AHd1N4* AHc2NE4 AHd2N4* AHe2NW4 AHd3SE4 AHe4N2 AHe5N1 AHf5NW4 "
+        "SHd5SE4 SHe6S3 SHf6S3 SHe7NE4 SHe8SE4* SHg8SW4 SHf9S4* SHg9S4* SHh9S4*"
+    )
+    default, v4, v3 = (
+        engine.encode_position(flanked, *r) for r in ((), ("phalanx-v4",), ("phalanx-v3",))
+    )
+    assert np.array_equal(default[0], v4[0])
+    assert not np.array_equal(default[0], v3[0])
+    assert b"phalanx-v4" in engine.games_header()
 
 
 def test_the_tables_match_the_rust_tests() -> None:

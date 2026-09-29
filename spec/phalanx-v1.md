@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved for implementation (v3.0). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7); v2.4 the first search player, Diogenes v0.1 (6.8); v2.5 the scaffold of the first neural approach, Achilles v0.0 (6.9); v2.6 the first trained network, Achilles v0.1, and the training support it needs (6.10, 10); v3.0 rules v3, in which depth comes only from supporters that face the same way, and Diogenes v0.2 (3.3, 4, 6.8). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
+| **Status** | Approved for implementation (v4.0). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7); v2.4 the first search player, Diogenes v0.1 (6.8); v2.5 the scaffold of the first neural approach, Achilles v0.0 (6.9); v2.6 the first trained network, Achilles v0.1, and the training support it needs (6.10, 10); v3.0 rules v3, in which depth comes only from supporters that face the same way, and Diogenes v0.2 (3.3, 4, 6.8); v4.0 rules v4, in which each direction's armor meets the strikes from that direction (3.3, 4). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
@@ -80,7 +80,7 @@ These are explicitly not v1, and the architecture must not preclude them:
 | **Wall** | Two adjacent friendly pieces form a wall when each has the other on the flank facing it (3.3). |
 | **Breadth** | Front armor from walls: +1 for each flank that holds a wall partner (3.3). |
 | **Support**, **depth** | A friend in one of a piece's rear tiles that faces the same way supports it. Depth is the attack a piece gains from its supporters and from theirs (3.3). |
-| **Hit** | All the strikes on one piece in one combat, tallied together into its damage (3.3). |
+| **Hit** | All the strikes on one piece in one combat, tallied into its damage direction by direction (3.3). |
 | **Action** | What a side does on its turn: a **step**, a **two-tile step** or a **turn in place**. |
 | **Two-tile step** | Two steps taken without stopping, as one action. Only a hoplite that has not yet **stepped**, that is, made a step or a two-tile step, may take one (3.6). |
 | **Turn** | One side's action followed by one combat. Turns are numbered 1 to 120 and alternate sides; Athens plays the odd turns. |
@@ -159,12 +159,14 @@ So a piece's front tiles are in directions `f+4` and `f+5`, its side tiles in `f
   - **Rules v2** (`phalanx-v2`) let a friend support whenever the piece stood in one of its front tiles, so it could also be turned one corner in toward the piece: the rear-right supporter one corner anticlockwise, the rear-left one corner clockwise. Depth was then at most 3: 2 supporters, then 4 behind them.
 - **The centre.** A piece standing on the centre tile gains **+1 attack**, the ruleset's centre bonus, whether or not its side holds the centre (3.8).
 - **A strike's attack** is the striker's attack plus its depth, plus the centre bonus if it stands on the centre.
-- **Damage is tallied per defender.** In each combat, all the strikes that land on one defender count together:
-  - the **attack** is the sum of their attacks;
-  - the **armor** is D's armor in the weakest direction struck: D's armor + 1 + breadth against the front, D's armor against a side, D's armor − 1 against the rear. These are always ordered front > side > rear, so the weakest direction is simply the most exposed one struck;
-  - the **damage** is attack minus armor, rounded down, never below 0.
-- **In integers.** The engine counts attack in **half-points**, so it needs no fractions: damage = `max(0, attack − 2 × armor) / 2`, rounded down, with attack in half-points and armor and damage in whole points.
-- **The damage table.** With the default numbers, no supporters and no striker on the centre, the rule gives this table. It is what the interface teaches; the engine uses the rule. Where strikes land in different directions, the weakest direction's armor applies to all of them.
+- **Damage is tallied per defender, direction by direction.** In each combat, the strikes that land on one defender D count together by the direction they land from: its front, a side or its rear.
+  - For each direction struck, the **attack** is the sum of the attacks of the strikes landing there, and the **armor** is D's armor in that direction: D's armor + 1 + breadth against the front, D's armor against a side, D's armor − 1 against the rear.
+  - What gets through in that direction is its attack less its armor, never below 0.
+  - The **damage** is the sum of what gets through in every direction, rounded down.
+  - In the owner's words: "if two are striking from the front, you only block a total of 1."
+  - **Rules v3 and v2** (`phalanx-v3`, `phalanx-v2`) tallied all the strikes on a defender against its armor in the weakest direction struck. So one strike on a side or the rear let the others through at that armor too.
+- **In integers.** The engine counts attack in **half-points**, so it needs no fractions: damage = `Σ max(0, attack_d − 2 × armor_d) / 2`, rounded down, over the directions d struck, with attack in half-points and armor and damage in whole points. The half-points left over in every direction are added before the one rounding.
+- **The damage table.** With the default numbers, no supporters and no striker on the centre, the rule gives this table. It is what the interface teaches; the engine uses the rule. Where strikes land in different directions, each direction's armor meets its own strikes: a front strike and a side strike on a lone hoplite do 0 + 1 = 1.
 
 | Where the strikes land | Armor | One strike | Two strikes |
 |---|---|---|---|
@@ -285,7 +287,7 @@ These use the prototype position from `spec/explorations/q28-move-input.html`, w
 A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3
 ```
 
-The turn number and points are illustrative. Every supporter in this position faces its piece's way, so its numbers hold under rules v3 as they did under v2. Every line below was computed with the rules code of `spec/explorations/v2-breadth-depth.html`, independently of the engine; `spec/explorations/v2-check/worked-example.js` adds the centre bonus, which the page predates.
+The turn number and points are illustrative. Every supporter in this position faces its piece's way, so its numbers hold under rules v3 as they did under v2. Every defender below is struck from one direction only, so they hold under rules v4 too. Every line below was computed with the rules code of `spec/explorations/v2-breadth-depth.html`, independently of the engine; `spec/explorations/v2-check/worked-example.js` adds the centre bonus, which the page predates.
 
 | Case | Expected |
 |---|---|
@@ -335,13 +337,14 @@ Every number above lives in one immutable, validated `Ruleset`. The game ships t
 | Breadth: front armor for each flank with a wall partner | 1 | 0..=3 |
 | Depth: attack for each supporter, in half-points | 1 (that is, ½) | 0..=4 |
 | Support: which friends behind a piece support it (3.3) | the same facing | the same facing (rules v3), or rules v2's: having the piece in a front tile |
+| Tally: which armor a defender's strikes meet (3.3) | each direction's own | each direction's own (rules v4), or rules v2's and v3's: the weakest direction struck, for all of them |
 | Centre bonus: attack for a piece on the centre tile, in half-points | 2 (that is, 1) | 0..=4 |
 | Points to win | 5 | 1..=20 |
 | Round limit | 60 | 1..=200 |
 | Tiebreak order at the round limit | points, then pieces, then draw | fixed |
 
 - An invalid parameter set is rejected with a typed error; it never panics.
-- A ruleset has a stable **identifier**: `phalanx-v3` for the default, `phalanx-v2` for rules v2 (the default's numbers with v2's support rule), otherwise a canonical parameter string, which ends in `,support=same` when it has v3's rule. Every game record carries it. `phalanx-v2` stays recognised, so every game recorded before rules v3 still replays. `phalanx-v1`, the first rules, is no longer recognised.
+- A ruleset has a stable **identifier**: `phalanx-v4` for the default, `phalanx-v3` for rules v3 (the default's numbers with the weakest direction's tally), `phalanx-v2` for rules v2 (v3's with v2's support rule), otherwise a canonical parameter string. That string ends in `,support=same` when it has v3's support rule, and then `,tally=direction` when it has v4's tally. Every game record carries it. `phalanx-v3` and `phalanx-v2` stay recognised, so every game recorded before rules v4 still replays. `phalanx-v1`, the first rules, is no longer recognised.
 - Sixteen pieces a side is the most the engine's fixed-size state holds.
 
 ---
@@ -496,7 +499,7 @@ The names are indicative; the behaviour is binding. Operations are methods on `R
   Each side's assignment must name a target for exactly that side's two-option strikers, no more and no fewer. Each target must be one of that striker's two options.
 
   `resolve_combat` covers the whole of steps 3–6 of section 3.5: the reveal, the damage, the annihilation and round-limit checks, and the next turn's scoring moment. Scoring can end the game.
-- **CombatReport** lists every strike (attacker, defender, group, attack), every **hit** (the defender, its tallied attack, the armor that applied, and its damage), the pieces removed, any points scored, and the result.
+- **CombatReport** lists every strike (attacker, defender, group, attack), every **hit** (the defender, its tallied attack, its armor in the weakest direction struck, and its damage), the pieces removed, any points scored, and the result.
 - **Preview.** `preview(&State, Action) -> Result<Preview, ActionError>` is `pending` of the position after the action. A preview gives:
   - the certain strikes (single-option strikers);
   - the possible strikes (two-option strikers, with both options);
@@ -1334,6 +1337,12 @@ The owner decided the items above. I made the calls in the design document's tab
    - At turn 119 of the standoff, Athens' e5 struck e6 for nothing, when e5 and f5 together on f6 would have done 1. v0.2 plays e5>f6 there at every seed.
    - v0.1 is unchanged, and pinned bit for bit.
 
+**v4.0 (2026-09-29): rules v4.** Reading game 5 of Diogenes v0.2 against himself under rules v3, the owner saw Athens' e5, with its front walled, struck twice on the front and once on a side, and take 3. Under v3 the side strike let the front strikes through at the side's armor. The owner settled the item rules v2 had left open, whether the weakest direction struck should apply. The design is in `spec/working/design-v4.md`.
+
+1. **Each direction's armor meets its own strikes** (3.3). The strikes on a defender's front are tallied against its front armor, once. Those on its sides meet its side armor, and those on its rear its rear armor. The damages add up. In the owner's words: "It must still block 1 against the front's total. 2 - 1 = 1". At that turn, e5 takes 1 instead of 3.
+2. **The ruleset** is `phalanx-v4`, with the tally as a parameter (4). `phalanx-v3` and `phalanx-v2` stay, so every game recorded under them still replays.
+3. **Reference data** (11.2): the rules demo stays as v2's page. The engine's digest of 1,000 random games is pinned under all three rulesets, v2's and v3's with their old values. The browser games are played again under v4; three of the four are unchanged.
+
 ---
 
 ## Appendix A: decision provenance
@@ -1365,6 +1374,7 @@ The owner decided the items above. I made the calls in the design document's tab
 | The centre tile gives +1 attack, chosen over +1 damage through armor | owner, while v2 was being built (2026-09-26) |
 | The two-tile first step: seven tiles two away, facing as after the second step, clear paths only; tile names on the board | owner (2026-09-26); `explorations/first-step.html` |
 | Rules v3: depth only from supporters that face the same way, a new ruleset `phalanx-v3`, with `phalanx-v2` kept | owner, after Diogenes' standoff at 2,000,000 simulations (2026-09-29); `working/design-v3-diogenes-v0.2.md` |
+| Rules v4: each direction's armor meets the strikes from that direction, a new ruleset `phalanx-v4`, with `phalanx-v3` and `phalanx-v2` kept | owner, reading Diogenes v0.2's games under v3 (2026-09-29); `working/design-v4.md` |
 | Search plumbing: section 7's pieces first; a generic game interface in its own crate; the assignment step as a joint decision over both sides' picks; the core profiled and optimised | owner (2026-09-26); `working/design-search.md` |
 | Diogenes v0.1: PUCT with c growing by AlphaZero's schedule; regret matching+ in the table version at joint picks, passing up the table's value; holding the centre in the leaf value; quicker wins count a little more; Claude writes it all | owner (2026-09-27); `working/design-diogenes.md` |
 | Diogenes v0.2: at every pick his search settles, the only assignment that deals damage, when exactly one does; no effect on moves; never on Achilles | owner, after the standoff (2026-09-29); `working/design-v3-diogenes-v0.2.md` |

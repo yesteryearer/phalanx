@@ -5,7 +5,7 @@ use crate::assignment::Assignment;
 use crate::board::{Board, Tile};
 use crate::hex::Group;
 use crate::list::List;
-use crate::ruleset::Ruleset;
+use crate::ruleset::{Ruleset, TallyRule};
 use crate::state::{MAX_PIECES, Occupancy, Outcome, Phase, Side, State};
 use crate::symmetry::{Sym, Symmetric};
 
@@ -16,35 +16,56 @@ pub struct Hit {
     pub defender: Tile,
     /// The strikes' attacks summed, in half-points.
     pub attack: u16,
-    /// The defender's armor in the weakest direction struck, in points.
+    /// The defender's armor in the weakest direction struck, in points. Under rules v4 each direction's
+    /// strikes meet that direction's own armor, so the damage is not simply the attack less this
+    /// (design-v4 M5).
     pub armor: i8,
     /// The damage: attack less twice the armor, halved and rounded down, never below 0.
     pub damage: u8,
 }
 
 /// Tallies the strikes on `defender`, each a group struck and an attack in half-points (spec 3.3):
-/// `armor` is the defender's own and `breadth` its front armor from walls. `None` without strikes.
+/// `armor` is the defender's own and `breadth` its front armor from walls. Under the weakest direction
+/// all the strikes meet the armor of the most exposed direction struck. Per direction (rules v4), each
+/// direction's strikes meet that direction's own armor, and what gets through is added up and halved
+/// once (design-v4 A1, M2, M3). `None` without strikes.
 fn tally(
     defender: Tile,
     strikes: impl IntoIterator<Item = (Group, u8)>,
     armor: u8,
     breadth: u8,
+    rule: TallyRule,
 ) -> Option<Hit> {
-    let (mut weakest, mut attack) = (None, 0u16);
+    // Each direction's attack, and whether it was struck: front, side and rear.
+    let (mut attacks, mut struck, mut weakest) = ([0u16; 3], [false; 3], None);
     for (group, halves) in strikes {
         // Front armor is at least one more than a side's, which is one more than the rear's, so the
         // weakest direction struck is the most exposed: Group orders Front < Side < Rear.
         weakest = weakest.max(Some(group));
-        attack += u16::from(halves);
+        attacks[group as usize] += u16::from(halves);
+        struck[group as usize] = true;
     }
-    let armor = i8::try_from(armor).unwrap_or(i8::MAX)
-        + match weakest? {
+    let weakest = weakest?;
+    let own = i8::try_from(armor).unwrap_or(i8::MAX);
+    let armor_of = |group| {
+        own + match group {
             Group::Front => 1 + i8::try_from(breadth).unwrap_or(i8::MAX),
             Group::Side => 0,
             Group::Rear => -1,
-        };
-    let damage = (i32::from(attack) - 2 * i32::from(armor)).max(0) / 2;
-    Some(Hit { defender, attack, armor, damage: u8::try_from(damage).unwrap_or(u8::MAX) })
+        }
+    };
+    let through = |attack: u16, armor: i8| (i32::from(attack) - 2 * i32::from(armor)).max(0);
+    let attack = attacks.iter().sum();
+    let halves = match rule {
+        TallyRule::Weakest => through(attack, armor_of(weakest)),
+        TallyRule::Direction => [Group::Front, Group::Side, Group::Rear]
+            .into_iter()
+            .filter(|&group| struck[group as usize])
+            .map(|group| through(attacks[group as usize], armor_of(group)))
+            .sum(),
+    };
+    let damage = u8::try_from(halves / 2).unwrap_or(u8::MAX);
+    Some(Hit { defender, attack, armor: armor_of(weakest), damage })
 }
 
 /// A striker's targets: the one enemy in its front tiles, or both (front-left, then front-right).
@@ -238,7 +259,8 @@ impl Ruleset {
         let (side, d) = occ.piece_at(defender)?;
         let p = self.params();
         let breadth = self.partnered_flanks(occ, side, d) * p.breadth;
-        tally(defender, strikes.into_iter().map(|x| (x.group, x.attack)), p.hoplite.armor, breadth)
+        let strikes = strikes.into_iter().map(|x| (x.group, x.attack));
+        tally(defender, strikes, p.hoplite.armor, breadth, p.tally)
     }
 }
 
@@ -644,10 +666,19 @@ mod resolve_tests {
         athens: &str,
         sparta: &str,
     ) -> Result<(String, String, String, String), AssignmentError> {
-        let rules = Ruleset::default();
+        resolve_in(&Ruleset::default(), ppn, athens, sparta)
+    }
+
+    /// The same under `rules`.
+    fn resolve_in(
+        rules: &Ruleset,
+        ppn: &str,
+        athens: &str,
+        sparta: &str,
+    ) -> Result<(String, String, String, String), AssignmentError> {
         let s: State = rules.parse(ppn).expect("position");
         let (next, report) =
-            rules.resolve_combat(&s, &assignment(&rules, athens), &assignment(&rules, sparta))?;
+            rules.resolve_combat(&s, &assignment(rules, athens), &assignment(rules, sparta))?;
         let b = rules.board();
         let group = |g| match g {
             Group::Front => 'F',
@@ -699,6 +730,26 @@ mod resolve_tests {
         assert_eq!(hits, "e5:1 e6:2");
         assert_eq!(removed, "e5 e6");
         assert_eq!(next, "S M 8 0-0 AHd4N4 AHe4N4 SHe7S4 SHf7S4");
+    }
+
+    /// Game 5's turn 32 of Diogenes v0.2 against himself under rules v3 (design-v4): e6 and f6 strike
+    /// e5's front, which its wall with f5 gives armor 2, and d5 strikes its side. Under the weakest
+    /// direction the side's armor meets all three, 3. Under v4 the front blocks its 2, and the side lets
+    /// 1 through: e5, with 1 health, falls either way. f6 takes 1 on its front both ways.
+    #[test]
+    fn under_v4_each_direction_meets_its_own_armor() {
+        let turn_32 = "S C 32 0-0 AHb1N4* AHc1N4* AHd1N4* AHc2NE4 AHd2N4* AHe2NW4 AHd3SE4 AHe4N2 AHe5N1 AHf5NW4 SHd5SE4 SHe6S3 SHf6S3 SHe7NE4 SHe8SE4* SHg8SW4 SHf9S4* SHg9S4* SHh9S4*";
+        for (tally, hits) in
+            [(TallyRule::Weakest, "e5:3 f6:1"), (TallyRule::Direction, "e5:1 f6:1")]
+        {
+            let rules =
+                Ruleset::new(crate::ruleset::Params { tally, ..Default::default() }).unwrap();
+            let (_, strikes, got, removed) =
+                resolve_in(&rules, turn_32, "A: e5>f6", "S: f6>e5").unwrap();
+            assert_eq!(strikes, "d5>e5:S2 e5>f6:F5 f5>f6:F2 e6>e5:F2 f6>e5:F2", "{tally:?}");
+            assert_eq!(got, hits, "{tally:?}");
+            assert_eq!(removed, "e5", "{tally:?}");
+        }
     }
 
     #[test]
@@ -829,16 +880,31 @@ mod tally_tests {
         Ruleset::default().board().parse_tile("e5").unwrap()
     }
 
-    /// The tally as (attack, armor, damage).
+    /// The tally as (attack, armor, damage), under the weakest direction.
     fn of(strikes: &[(Group, u8)], armor: u8, breadth: u8) -> Option<(u16, i8, u8)> {
-        tally(t(), strikes.iter().copied(), armor, breadth).map(|h| (h.attack, h.armor, h.damage))
+        under(TallyRule::Weakest, strikes, armor, breadth)
+    }
+
+    /// The tally as (attack, armor, damage), each direction against its own armor (design-v4 A1).
+    fn per_direction(strikes: &[(Group, u8)], armor: u8, breadth: u8) -> Option<(u16, i8, u8)> {
+        under(TallyRule::Direction, strikes, armor, breadth)
+    }
+
+    fn under(
+        rule: TallyRule,
+        strikes: &[(Group, u8)],
+        armor: u8,
+        breadth: u8,
+    ) -> Option<(u16, i8, u8)> {
+        tally(t(), strikes.iter().copied(), armor, breadth, rule)
+            .map(|h| (h.attack, h.armor, h.damage))
     }
 
     #[test]
     fn a_lone_strike() {
         // Attack 1 is 2 half-points: 0 to the front (armor 1), 1 to a side (0), 2 to the rear (−1).
         assert_eq!(
-            tally(t(), [(Front, 2)], 0, 0),
+            tally(t(), [(Front, 2)], 0, 0, TallyRule::Weakest),
             Some(Hit { defender: t(), attack: 2, armor: 1, damage: 0 })
         );
         assert_eq!(of(&[(Side, 2)], 0, 0), Some((2, 0, 1)));
@@ -858,6 +924,32 @@ mod tally_tests {
         );
         assert_eq!(of(&[(Side, 2)], 0, 2), Some((2, 0, 1)), "breadth guards only the front");
         assert_eq!(of(&[(Side, 2)], 2, 0), Some((2, 2, 0)), "the defender's own armor counts");
+    }
+
+    #[test]
+    fn by_direction_each_direction_meets_its_own_armor() {
+        // Strikes that all land one way meet one armor, as under the weakest direction.
+        assert_eq!(per_direction(&[(Front, 2), (Front, 2)], 0, 0), Some((4, 1, 1)));
+        // Front and side: the front's 2 half-points against armor 1 leave 0, the side's 2 against 0
+        // leave 2, so 1. The weakest direction gives 2.
+        assert_eq!(per_direction(&[(Front, 2), (Side, 2)], 0, 0), Some((4, 0, 1)));
+        // Front and rear: 0 from the front, and the rear's 2 against −1 leave 4, so 2. The weakest gives 3.
+        assert_eq!(per_direction(&[(Front, 2), (Rear, 2)], 0, 0), Some((4, -1, 2)));
+        // Turn 32: two on a front of armor 2, a wall on one flank, leave 0, and one on the side 2, so 1.
+        assert_eq!(per_direction(&[(Front, 2), (Front, 2), (Side, 2)], 0, 1), Some((6, 0, 1)));
+        // The owner's reading of it, with no wall: the front blocks 1 of its 2, and the side none.
+        assert_eq!(per_direction(&[(Front, 2), (Front, 2), (Side, 2)], 0, 0), Some((6, 0, 2)));
+        // Breadth guards only the front, and the defender's own armor counts in every direction: 2 on a
+        // side against 1 leave 0, and 2 on the rear against 0 leave 2. The hit's armor is the rear's.
+        assert_eq!(per_direction(&[(Side, 2), (Rear, 2)], 1, 3), Some((4, 0, 1)));
+    }
+
+    #[test]
+    fn by_direction_the_leftovers_are_added_before_rounding() {
+        // 1½ on the front against 1 leaves ½, and 1½ on a side against 0 leaves 1½: 2 in all, where
+        // rounding each direction apart would give 0 + 1.
+        assert_eq!(per_direction(&[(Front, 3), (Side, 3)], 0, 0), Some((6, 0, 2)));
+        assert_eq!(per_direction(&[(Front, 3)], 0, 0), Some((3, 1, 0)), "½ alone rounds down");
     }
 
     #[test]
@@ -884,7 +976,8 @@ mod tally_tests {
     }
 
     proptest! {
-        /// Another strike never lowers the damage, and the order of the strikes never matters.
+        /// Another strike never lowers the damage, and the order of the strikes never matters, under
+        /// either tally.
         #[test]
         fn more_strikes_never_do_less(
             strikes in proptest::collection::vec(arb_strike(), 0..6),
@@ -892,13 +985,35 @@ mod tally_tests {
             armor in 0u8..=8,
             breadth in 0u8..=6,
         ) {
-            let before = of(&strikes, armor, breadth).map_or(0, |(_, _, d)| d);
-            let mut more = strikes.clone();
-            more.push(extra);
-            let after = of(&more, armor, breadth).unwrap();
-            prop_assert!(after.2 >= before);
-            more.reverse();
-            prop_assert_eq!(of(&more, armor, breadth), Some(after));
+            for rule in [TallyRule::Weakest, TallyRule::Direction] {
+                let before = under(rule, &strikes, armor, breadth).map_or(0, |(_, _, d)| d);
+                let mut more = strikes.clone();
+                more.push(extra);
+                let after = under(rule, &more, armor, breadth).unwrap();
+                prop_assert!(after.2 >= before);
+                more.reverse();
+                prop_assert_eq!(under(rule, &more, armor, breadth), Some(after));
+            }
+        }
+
+        /// Each direction against its own armor never does more than the weakest direction against all,
+        /// and does the same when every strike lands one way; the attack and the armor reported agree
+        /// (design-v4 M5).
+        #[test]
+        fn by_direction_never_does_more_than_the_weakest_direction(
+            strikes in proptest::collection::vec(arb_strike(), 0..8),
+            armor in 0u8..=8,
+            breadth in 0u8..=6,
+        ) {
+            let weakest = of(&strikes, armor, breadth);
+            let direction = per_direction(&strikes, armor, breadth);
+            prop_assert_eq!(weakest.map(|h| (h.0, h.1)), direction.map(|h| (h.0, h.1)));
+            if let (Some(w), Some(d)) = (weakest, direction) {
+                prop_assert!(d.2 <= w.2, "{:?}: {} against {}", strikes, d.2, w.2);
+                if strikes.windows(2).all(|pair| pair[0].0 == pair[1].0) {
+                    prop_assert_eq!(d.2, w.2);
+                }
+            }
         }
     }
 }

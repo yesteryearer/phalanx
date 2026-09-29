@@ -444,7 +444,7 @@ mod tests {
         assert_eq!(names, ["game-0001.txt", "game-0002.txt"]);
         let first = std::fs::read_to_string(dir.join("game-0001.txt")).unwrap();
         let header =
-            "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v3\"]\n[Date \"\"]\n[Athens \"uniform seed ";
+            "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"uniform seed ";
         assert!(first.starts_with(header), "{first}");
         std::fs::remove_dir_all(&dir).unwrap();
     }

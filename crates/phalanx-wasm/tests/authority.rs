@@ -186,7 +186,7 @@ fn a_new_game_sends_its_view_and_opens_its_record() {
     let first = view(1, "A", "[0,0]", &start(), &rest);
     assert_eq!(a.new_game(DATE.into(), None), ok("null", vec![first]));
     let record = concat!(
-        r#""[Game \"Phalanx\"]\n[Ruleset \"phalanx-v3\"]\n[Date \"2026-09-26\"]\n"#,
+        r#""[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"2026-09-26\"]\n"#,
         r#"[Athens \"Human\"]\n[Sparta \"Human\"]\n[Clock \"off\"]\n[Result \"*\"]\n""#
     );
     assert_eq!(a.export_record(), ok(record, Vec::new()));

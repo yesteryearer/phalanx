@@ -15,8 +15,11 @@ use crate::support::rng::{SplitMix64, random_game};
 /// optimisation.
 const DIGEST_V2: u64 = 0xc287_143e_df75_a40e;
 
-/// The same under rules v3, the default since (design-v3-diogenes-v0.2), read when v3 came in.
+/// The same under rules v3 (design-v3-diogenes-v0.2), read when v3 came in.
 const DIGEST_V3: u64 = 0xd109_cdd6_eeec_c3a6;
+
+/// The same under rules v4, the default since (design-v4), read when v4 came in.
+const DIGEST_V4: u64 = 0xab96_19bf_db80_05f9;
 
 /// FNV-1a over `text`, continuing from `hash`.
 fn fnv1a(hash: u64, text: &str) -> u64 {
@@ -25,10 +28,11 @@ fn fnv1a(hash: u64, text: &str) -> u64 {
 
 #[test]
 fn a_thousand_random_games_are_unchanged() {
-    let v2: Ruleset = "phalanx-v2".parse().expect("rules v2's id");
-    let [under_v2, under_v3] = [v2, Ruleset::default()].map(|rules| digest(&rules));
+    let [v2, v3]: [Ruleset; 2] = ["phalanx-v2", "phalanx-v3"].map(|id| id.parse().expect("an id"));
+    let [under_v2, under_v3, under_v4] = [v2, v3, Ruleset::default()].map(|rules| digest(&rules));
     assert_eq!(under_v2, DIGEST_V2, "under v2 the digest is {under_v2:#018x}");
     assert_eq!(under_v3, DIGEST_V3, "under v3 the digest is {under_v3:#018x}");
+    assert_eq!(under_v4, DIGEST_V4, "under v4 the digest is {under_v4:#018x}");
 }
 
 /// The digest of every ply of seeds 1 to 1,000 under `rules`.

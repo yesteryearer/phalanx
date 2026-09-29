@@ -1,9 +1,10 @@
 //! Proptest strategies for the integration tests.
 
-use phalanx_core::{KindStats, Params, SupportRule};
+use phalanx_core::{KindStats, Params, SupportRule, TallyRule};
 use proptest::prelude::*;
 
-/// Any valid ruleset parameters, across every range spec 4 allows, under either support rule.
+/// Any valid ruleset parameters, across every range spec 4 allows, under either support rule and either
+/// tally.
 pub fn arb_params() -> impl Strategy<Value = Params> {
     (2u8..=8)
         .prop_flat_map(|radius| (Just(radius), 1..=radius))
@@ -12,6 +13,7 @@ pub fn arb_params() -> impl Strategy<Value = Params> {
             let stats = (1u8..=9, 0u8..=8, 1u8..=20, 1u8..=2);
             let bonuses = (0u8..=3, 0u8..=4, 0u8..=4);
             let support = prop_oneof![Just(SupportRule::Front), Just(SupportRule::Same)];
+            let tally = prop_oneof![Just(TallyRule::Weakest), Just(TallyRule::Direction)];
             (
                 Just((radius, start_row)),
                 1..=rows.min(16),
@@ -19,7 +21,7 @@ pub fn arb_params() -> impl Strategy<Value = Params> {
                 bonuses,
                 1u8..=20,
                 1u8..=200,
-                support,
+                (support, tally),
             )
         })
         .prop_map(
@@ -30,7 +32,7 @@ pub fn arb_params() -> impl Strategy<Value = Params> {
                 (breadth, depth, centre),
                 points,
                 rounds,
-                support,
+                (support, tally),
             )| {
                 Params {
                     radius,
@@ -43,6 +45,7 @@ pub fn arb_params() -> impl Strategy<Value = Params> {
                     points_to_win: points,
                     round_limit: rounds,
                     support,
+                    tally,
                 }
             },
         )

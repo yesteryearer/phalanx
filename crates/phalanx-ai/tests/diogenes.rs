@@ -176,7 +176,7 @@ const TOGETHER: &str = "A C 5 0-0 AHb2N4 AHc2N4 AHd2N4 AHc3N4 AHd3N4 SHc4S4 SHd4
 
 #[test]
 fn v0_2_takes_the_free_damage_left_at_turn_119() {
-    for id in ["phalanx-v2", "phalanx-v3"] {
+    for id in ["phalanx-v2", "phalanx-v3", "phalanx-v4"] {
         let rules: Ruleset = id.parse().unwrap();
         let s: State = rules.parse(T119).unwrap();
         for seed in 1..=6 {

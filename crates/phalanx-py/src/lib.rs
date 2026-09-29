@@ -34,7 +34,7 @@ use phalanx_learn::selfplay::{Games, Resign, SelfPlayConfig};
 use phalanx_learn::store::{SampleStore, TrainingBatch, Window};
 use phalanx_search::{Alpha, FirstPlay, RootNoise, Settings};
 
-/// The ruleset with the id `id`, such as `phalanx-v3`.
+/// The ruleset with the id `id`, such as `phalanx-v4`.
 fn rules_of(id: &str) -> PyResult<Ruleset> {
     id.parse::<Ruleset>()
         .map_err(|e| PyValueError::new_err(format!("{id:?} is not a ruleset id: {e:?}")))
@@ -54,7 +54,7 @@ type Finished<'py> = (Bound<'py, PyBytes>, Vec<(usize, String)>);
 /// The sizes of the network's inputs and outputs under `rules` (design-achilles-v0.1 1): tiles, slots,
 /// displacement ids, features, whole-board numbers, and the rules' counts the side questions classify.
 #[pyfunction]
-#[pyo3(signature = (rules = "phalanx-v3"))]
+#[pyo3(signature = (rules = "phalanx-v4"))]
 fn layout<'py>(py: Python<'py>, rules: &str) -> PyResult<Bound<'py, PyDict>> {
     let rules = rules_of(rules)?;
     let layout = Layout::of(rules.board());
@@ -78,7 +78,7 @@ fn layout<'py>(py: Python<'py>, rules: &str) -> PyResult<Bound<'py, PyDict>> {
 /// Each move slot's start token, end token and facing, one row a slot (design-achilles-v0.1 1.4): the
 /// end is −1 for a move off the board.
 #[pyfunction]
-#[pyo3(signature = (rules = "phalanx-v3"))]
+#[pyo3(signature = (rules = "phalanx-v4"))]
 fn move_geometry<'py>(py: Python<'py>, rules: &str) -> PyResult<Bound<'py, PyArray2<i64>>> {
     let rules = rules_of(rules)?;
     let table = encode::geometry(rules.board());
@@ -91,7 +91,7 @@ fn move_geometry<'py>(py: Python<'py>, rules: &str) -> PyResult<Bound<'py, PyArr
 /// The displacement id of every pair of tokens, the tiles and then the whole-board token
 /// (design-achilles-v0.1 1.4).
 #[pyfunction]
-#[pyo3(signature = (rules = "phalanx-v3"))]
+#[pyo3(signature = (rules = "phalanx-v4"))]
 fn displacements<'py>(py: Python<'py>, rules: &str) -> PyResult<Bound<'py, PyArray2<i64>>> {
     let rules = rules_of(rules)?;
     let tokens = usize::from(rules.board().tile_count()) + 1;
@@ -102,7 +102,7 @@ fn displacements<'py>(py: Python<'py>, rules: &str) -> PyResult<Bound<'py, PyArr
 /// The position `ppn` as the network sees it through the symmetry `sym` after its side's view: its tiles'
 /// features, one row a tile, and its whole-board numbers.
 #[pyfunction]
-#[pyo3(signature = (ppn, rules = "phalanx-v3", sym = 0, extras = true))]
+#[pyo3(signature = (ppn, rules = "phalanx-v4", sym = 0, extras = true))]
 fn encode_position<'py>(
     py: Python<'py>,
     ppn: &str,
@@ -123,7 +123,7 @@ fn encode_position<'py>(
 
 /// A games file's header for `rules`: the bytes a file starts with, before its games.
 #[pyfunction]
-#[pyo3(signature = (rules = "phalanx-v3"))]
+#[pyo3(signature = (rules = "phalanx-v4"))]
 fn games_header<'py>(py: Python<'py>, rules: &str) -> PyResult<Bound<'py, PyBytes>> {
     let rules = rules_of(rules)?;
     let mut out = Vec::new();
@@ -142,7 +142,7 @@ const fn side_name(side: Side) -> &'static str {
 /// What each game in `data`, games one after another, came to: its seed, winner, reason and length,
 /// its decisions and lessons, and where it would have been resigned.
 #[pyfunction]
-#[pyo3(signature = (data, rules = "phalanx-v3"))]
+#[pyo3(signature = (data, rules = "phalanx-v4"))]
 fn summaries<'py>(py: Python<'py>, data: &[u8], rules: &str) -> PyResult<Vec<Bound<'py, PyDict>>> {
     let rules = rules_of(rules)?;
     let (games, error) = record::read_games(&rules, data);
@@ -275,7 +275,7 @@ impl SelfPlay {
         games,
         threads,
         seed,
-        rules = "phalanx-v3",
+        rules = "phalanx-v4",
         extras = true,
         full = 800,
         quick = 100,
@@ -475,7 +475,7 @@ impl Store {
     /// An empty store under `rules`, whose window grows as KataGo's does from `start` positions, at most
     /// `most`, drawing batches from `seed`.
     #[new]
-    #[pyo3(signature = (*, seed, rules = "phalanx-v3", start = 50_000, alpha = 0.75, beta = 0.4, most = 2_000_000))]
+    #[pyo3(signature = (*, seed, rules = "phalanx-v4", start = 50_000, alpha = 0.75, beta = 0.4, most = 2_000_000))]
     fn new(
         seed: u64,
         rules: &str,
@@ -606,7 +606,7 @@ impl Ladder {
     /// Starts the ladder: at each of `rungs`, Diogenes' simulations, `pairs` pairs from `seed`, `threads`
     /// games at once, Achilles searching `simulations` with `c_init`.
     #[new]
-    #[pyo3(signature = (*, rungs, pairs, seed, threads, rules = "phalanx-v3", simulations = 800, c_init = 1.25, extras = true))]
+    #[pyo3(signature = (*, rungs, pairs, seed, threads, rules = "phalanx-v4", simulations = 800, c_init = 1.25, extras = true))]
     fn new(
         rungs: Vec<u32>,
         pairs: u32,
