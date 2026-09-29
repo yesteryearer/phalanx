@@ -24,6 +24,16 @@ fn his_settings_are_alphazero_s() {
     );
 }
 
+/// He searches the plain game: the free-damage filter on picks is Diogenes v0.2's, never his
+/// (design-v3-diogenes-v0.2 D5).
+#[test]
+fn his_picks_are_never_filtered() {
+    let rules = Ruleset::default();
+    assert_eq!(achilles(1, 1).game(), &Phalanx::new(rules.clone()));
+    let guided = Achilles::guided_by(rules.clone(), 1, Achilles::settings(), PretendNet::default());
+    assert_eq!(guided.game(), &Phalanx::new(rules));
+}
+
 #[test]
 fn a_won_game_is_finished() {
     // Three moves kill e5 through its rear for the win at once (design-search A6).

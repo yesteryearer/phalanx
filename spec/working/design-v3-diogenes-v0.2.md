@@ -29,7 +29,7 @@ The spec (`spec/phalanx-v1.md`) remains the source of truth. This document holds
 | M2 | **The rule is a ruleset parameter, `support`: `front` (v2) or `same` (v3).** The ids are `phalanx-v3` for the default and `phalanx-v2` for v2's default. A custom id with v3's rule ends in `,support=same`; one without the key has v2's rule. | Every custom id written so far, such as the 300-turn test's `…,rounds=150`, keeps its meaning. v2 stays one parameter away for experiments. |
 | M3 | **"Toothless" means the assignment deals no damage to any enemy.** A kill implies damage. The filter acts only when exactly one assignment is not toothless, and the one chosen is toothless; the replacement is then that single damaging assignment. With two or more damaging assignments it stays out, even when the one chosen is toothless. | The owner's correction to my first version, which ranked several damaging assignments. Assignments are judged whole, since strikes on one defender add up (T119: e5 and f5 together on f6 do 1; split, both do 0). With one damaging assignment, no ordering or tie-break is needed, and the filter is symmetric between the sides by construction. A side's damage to the enemy depends only on its own picks, so each side is filtered on its own, even at a blind pick. |
 | M4 | **The seam is a `Game` method whose default changes nothing,** `filter_pick(state, player, option) -> option`. (Named so because the search already has a `settle`, for a network's priors.) phalanx-ai's `Phalanx` implements it only when built with the filter. | The search calls it at the two points where it settles a pick inside the tree: a one-sided pick after PUCT's choice, and a blind pick after the regret-matching draw, for each side. Each option's first try is its own, unfiltered. Diogenes v0.2 also calls it at his own pick, after `best()` or after the purified draw. A move never calls it, and neither does a network's choice where one side picks. Achilles' game is built without the filter, so D5 holds by construction, not by a flag he could inherit. |
-| M5 | **Whether a pick vertex remembers the filter's answers is decided by measurement:** v0.2's search time against v0.1's at the same budget, on positions with a combat pending. | The filter resolves up to every option's combat, and inside the tree the search asks it on every visit after the first tries. A cache changes no result, only the speed. |
+| M5 | **A pick vertex remembers the filter's answers,** one per option of each side that chooses there, asked the first time the search's rule chooses that option. Decided by measurement, below. | The filter resolves up to every option's combat, and inside the tree the search asks it on every visit after the first tries. A vertex's position never changes, so neither does the answer. A cache changes no result, only the speed. |
 | M6 | **Arena names:** `diogenes` stays v0.1; v0.2 is `diogenes:v=0.2`, combining with `sims=` and `c=`. Records carry the name. | v0.1's name, games and results stay his (D4). |
 | M7 | **Python:** new runs default to `phalanx-v3`. Night-1 keeps `phalanx-v2`, from its own config. | Achilles v0.1 was trained under v2. Where he plays next, and night-2's rules, are separate calls. |
 | M8 | **Fixtures:** | |
@@ -41,7 +41,8 @@ The spec (`spec/phalanx-v1.md`) remains the source of truth. This document holds
 **Known limits of v0.2,** named so that nobody mistakes them for choices:
 - The filter replaces a toothless pick only when exactly one assignment deals damage. Where two or more deal damage, v0.2 plays as v0.1 did, and the search decides, even if it chose a toothless one.
 - Inside the tree, a pick where both sides choose still passes up its table's value under regret matching's average mixes, and those may weigh a toothless option's single try. Only the walk is filtered (D2). A pick where one side chooses passes up the mean of its visits, almost all of which go through the filtered option.
-- Moves ignore free damage, by D3. Result-indifference in moves stays: once every line gives the same result, as near the round limit, any move looks as good as another.
+- An assignment is judged whole (M3). So where a strike deals damage whatever the side picks, every assignment deals damage, and the filter stays out.
+- Moves ignore free damage, by D3. The filter never replaces a move, but v0.2's moves can still differ from v0.1's, because the values his search passes up from the picks below reflect it (D2). Result-indifference in moves stays: once every line gives the same result, as near the round limit, any move looks as good as another.
 - Diogenes' moves are still deterministic, so v0.2 games from one start differ only where both sides pick blind.
 
 ## 1. Rules v3: phalanx-core
@@ -63,7 +64,7 @@ The spec (`spec/phalanx-v1.md`) remains the source of truth. This document holds
 - **phalanx-search:**
   - `Game::filter_pick` with its default (M4).
   - In `step`, a one-sided pick maps PUCT's chosen option through `filter_pick` and goes into that option's child, which exists once every option has been tried. A blind pick maps each side's drawn pick, then finds or creates the child.
-  - `Move` never calls it. Whether a vertex remembers the answers waits for slice 4's measurement (M5).
+  - `Move` never calls it. A vertex remembers the answers (M5, slice 5).
 - **Toy tests:**
   - A new toy where option 1 dominates option 0, with a `filter_pick` mapping 0 to 1: the child for 0 gets exactly its one first visit, and every later visit goes to 1.
   - The same toy without the filter searches exactly as before.
@@ -91,9 +92,24 @@ Each slice is test-first and ends with the gate (`tools/check.sh`). The finished
 2. v3's support rule and the default switched to `phalanx-v3`, with the fixtures pinned or regenerated (M8), spec revision 3.0, and the browser's end-to-end tests.
 3. The search's `filter_pick` seam, with the toys.
 4. Diogenes v0.2, the filter and the arena name.
-5. Python: `phalanx-v3` as the default for new runs, and the binding's defaults.
+5. The search remembers the filter's answers (M5), after slice 4's measurement.
+6. Python: `phalanx-v3` as the default for new runs, and the binding's defaults.
 
-## 4. Acceptance
+## 4. The filter's cost (M5)
+
+v0.1's search against v0.2's at 200,000 simulations, the same seed, under rules v3, each timed in both orders. The positions are 16 from game 3 of the 2M self-play: the start, the standoff, and the contact of its last turns. A wrapper counted the filter's calls.
+
+| Positions | v0.1 | v0.2 | Filter calls a search | Time inside the filter |
+|---|---|---|---|---|
+| The start and turn 10: no contact within the search's reach | 0.98 s, 0.61 s | 0.97 s, 0.58 s | 1,217 and 3,707 | 0.001–0.002 s |
+| The standoff, turns 30–115: contact at the edge of the tree | 0.54–0.76 s | 0.48–0.68 s (turn 60: 1.53 s) | 8,053–70,109 (turn 60: 854,629) | 0.005–0.04 s (turn 60: 0.39 s) |
+| Contact, turns 116–120, the moves | 0.06–0.43 s | 0.26–0.70 s, 1.4× to 4.3× | 372,060–727,554 | 0.21–0.44 s |
+| Contact, the picks at turns 119 and 120 | 0.092 s, 0.017 s | 0.55 s, 0.24 s, 6× and 14× | 774,446 and 399,992 | 0.48 s and 0.23 s |
+| All 16 | 7.84 s | 10.41 s, +33% | | |
+
+Where contact is in reach, the search asks the filter about four times a simulation, and the time inside it dominates. Its answer at a vertex never changes, so the search remembers it (M5).
+
+## 5. Acceptance
 
 - The gates pass. The v2 fixtures (`demo.tsv` and the reference games' geometry checks) and v0.1's pins pass unchanged.
 - T119: v0.2 takes the damage.

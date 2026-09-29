@@ -6,6 +6,8 @@ use phalanx_core::{
 };
 use phalanx_search::{Game, Node, Player as Seat, SplitMix64};
 
+use crate::stand_in::all_left;
+
 /// Phalanx as the search sees it (spec 6.7), with Athens as the first player.
 ///
 /// - A position awaiting an action is a [`Node::Move`], whose actions are the legal actions in index
@@ -20,15 +22,27 @@ use phalanx_search::{Game, Node, Player as Seat, SplitMix64};
 /// - A finished game is a [`Node::Over`] worth `1 − turn / 10,000` when Athens wins, the negation when
 ///   Sparta wins, and 0 for a draw: quicker wins count a little more (design-diogenes D7).
 /// - An illegal action, a pick past a side's options, or a call in the wrong phase gives `None`.
+/// - Built with [`Phalanx::with_free_damage`], it is Diogenes v0.2's game: its [`Game::filter_pick`]
+///   plays a side's only damaging option at a joint pick, whatever the search chose. The plain game,
+///   [`Phalanx::new`]'s and the default, filters nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Phalanx {
     rules: Ruleset,
+    /// Whether picks pass through Diogenes v0.2's free-damage filter.
+    free_damage: bool,
 }
 
 impl Phalanx {
     /// Phalanx under `rules`.
     pub fn new(rules: Ruleset) -> Phalanx {
-        Phalanx { rules }
+        Phalanx { rules, free_damage: false }
+    }
+
+    /// Phalanx under `rules`, with Diogenes v0.2's filter on picks (design-v3-diogenes-v0.2 D1, M3): where
+    /// exactly one of a side's options at a joint pick deals damage to an enemy piece, the side plays it,
+    /// whatever the search chose. Everything else is as in [`Phalanx::new`]'s game.
+    pub fn with_free_damage(rules: Ruleset) -> Phalanx {
+        Phalanx { rules, free_damage: true }
     }
 
     /// The rules.
@@ -44,6 +58,39 @@ impl Phalanx {
             return None;
         }
         picks(&self.rules.strikers(s), side, option)
+    }
+
+    /// Diogenes v0.2's filter (design-v3-diogenes-v0.2 M3): `side`'s option at the joint pick `s`, where
+    /// the search chose `chosen`. Where exactly one of the side's options deals damage to an enemy piece,
+    /// that option; otherwise `chosen`. Each option is judged whole, since strikes on one defender add
+    /// up, and with the other side's strikers all sent front-left, since only a side's own strikes hit
+    /// its enemies. A choice that deals damage stands, as does one past the side's options.
+    fn free_damage_pick(&self, s: &State, side: Side, chosen: u32) -> u32 {
+        let strikers = self.rules.strikers(s);
+        let others = all_left(&strikers, side.other());
+        let hurts = |option: u32| {
+            let mine = picks(&strikers, side, option)?;
+            let (athens, sparta) =
+                if side == Side::Athens { (&mine, &others) } else { (&others, &mine) };
+            let (_, report) = self.rules.resolve_combat(s, athens, sparta).ok()?;
+            Some(report.hits().iter().any(|h| {
+                h.damage > 0 && s.piece_at(h.defender).is_some_and(|(owner, _)| owner != side)
+            }))
+        };
+        if hurts(chosen) != Some(false) {
+            return chosen;
+        }
+        let mut only = None;
+        for option in (0..1u32 << strikers.choosers(side).count()).filter(|&o| o != chosen) {
+            if hurts(option) == Some(true) {
+                if only.is_some() {
+                    // Two deal damage: the search's choice stands.
+                    return chosen;
+                }
+                only = Some(option);
+            }
+        }
+        only.unwrap_or(chosen)
     }
 
     /// A uniform playout from `s` to the end of the game (spec 6.7), as Athens' payoff: what
@@ -81,6 +128,14 @@ const fn seat(side: Side) -> Seat {
     match side {
         Side::Athens => Seat::First,
         Side::Sparta => Seat::Second,
+    }
+}
+
+/// The side a search's player plays.
+const fn side(seat: Seat) -> Side {
+    match seat {
+        Seat::First => Side::Athens,
+        Seat::Second => Side::Sparta,
     }
 }
 
@@ -160,12 +215,22 @@ impl Game for Phalanx {
         let sparta = picks(&strikers, Side::Sparta, sparta)?;
         self.rules.resolve_combat(s, &athens, &sparta).ok().map(|(next, _)| next)
     }
+
+    /// In the game built with it, Diogenes v0.2's filter (design-v3-diogenes-v0.2 D1, M3): where exactly
+    /// one of the player's options at the joint pick `s` deals damage to an enemy piece, that option,
+    /// whatever the search chose. Otherwise, and in the plain game, `option`.
+    fn filter_pick(&self, s: &State, player: Seat, option: u32) -> u32 {
+        if !self.free_damage || s.phase() != Phase::Combat {
+            return option;
+        }
+        self.free_damage_pick(s, side(player), option)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::Phalanx;
-    use phalanx_core::{Action, Side, State};
+    use phalanx_core::{Action, Ruleset, Side, State};
     use phalanx_search::{Game, Node, Player, SplitMix64};
 
     const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
@@ -370,5 +435,161 @@ mod tests {
         let over = at(&game, "S E 8 0-0 SHe6S4 = S annihilation");
         assert_eq!(game.playout(&over, &mut rng), Some(-0.999_2));
         assert_eq!(rng.state(), advanced(1, 0));
+    }
+
+    /// The seat of `side`: Athens is the first player.
+    fn seat(side: Side) -> Player {
+        if side == Side::Athens { Player::First } else { Player::Second }
+    }
+
+    /// `side`'s number of options at the joint pick `s`.
+    fn options(game: &Phalanx, s: &State, side: Side) -> u32 {
+        let Node::Joint(counts) = game.node(s) else { panic!("{}: no joint pick", show(game, s)) };
+        counts[seat(side).index()]
+    }
+
+    /// The damage `side`'s strikes deal to enemy pieces at the joint pick `ppn`, for each of its options,
+    /// with the other side's strikers all sent front-left.
+    fn damage(game: &Phalanx, ppn: &str, side: Side) -> Vec<u32> {
+        let s = at(game, ppn);
+        let others = game.assignment(&s, side.other(), 0).expect("the other side's first option");
+        (0..options(game, &s, side))
+            .map(|option| {
+                let mine = game.assignment(&s, side, option).expect("an option of the side");
+                let (athens, sparta) =
+                    if side == Side::Athens { (&mine, &others) } else { (&others, &mine) };
+                let (_, report) = game.rules().resolve_combat(&s, athens, sparta).expect("picks");
+                report
+                    .hits()
+                    .iter()
+                    .filter(|h| s.piece_at(h.defender).is_some_and(|(owner, _)| owner != side))
+                    .map(|h| u32::from(h.damage))
+                    .sum()
+            })
+            .collect()
+    }
+
+    /// What `side` plays at the joint pick `ppn` for each of its options, after `game`'s filter.
+    fn played(game: &Phalanx, ppn: &str, side: Side) -> Vec<String> {
+        let s = at(game, ppn);
+        (0..options(game, &s, side))
+            .map(|option| {
+                let picked = game.filter_pick(&s, seat(side), option);
+                let picks = game.assignment(&s, side, picked).expect("an option of the side");
+                game.rules().show(&(side, picks)).to_string()
+            })
+            .collect()
+    }
+
+    /// Diogenes v0.2's game under `rules` (design-v3-diogenes-v0.2 D1).
+    fn filtered(rules: Ruleset) -> Phalanx {
+        Phalanx::with_free_damage(rules)
+    }
+
+    /// Athens' e4 strikes e5's front for 0 or f5's side for 1: attack 2 half-points against front armor 1
+    /// or side armor 0 (spec 3.3). Sparta's e5 strikes e4's front for 0 and has no choice.
+    const ONE_HURTS: &str = "A C 5 0-0 AHe4N4 SHe5S4 SHf5SE4";
+
+    /// The same, with f5 at 1 health: the strike on its side kills it.
+    const ONE_KILLS: &str = "A C 5 0-0 AHe4N4 SHe5S4 SHf5SE1";
+
+    /// e4 strikes e5's rear for 2 or f5's side for 1: both options deal damage.
+    const BOTH_HURT: &str = "A C 5 0-0 AHe4N4 SHe5N4 SHf5SE4";
+
+    /// Athens' c3 strikes c4's front for 0 or d4's side for 1, and g3 the front of g4 or h4, walled
+    /// together with front armor 2, for 0 either way: two of the four assignments deal damage.
+    const TWO_HURT: &str = "A C 5 0-0 AHc3N4 AHg3N4 SHc4S4 SHd4SE4 SHg4S4 SHh4S4";
+
+    /// Athens' c3 and d3, each with two supporters facing its way, strike at 4 half-points. Sparta's c4,
+    /// d4 and e4 face south in walls: front armor 2 at the ends and 3 at d4, walled on both flanks. One
+    /// strike on any front does 0; c3 and d3 together on d4 do 1, 8 half-points against 6. Sparta's d4
+    /// picks d3 or c3, walled with front armor 2, and with c4 or e4 beside it does 0 either way.
+    const TOGETHER: &str = "A C 5 0-0 AHb2N4 AHc2N4 AHd2N4 AHc3N4 AHd3N4 SHc4S4 SHd4S4 SHe4S4";
+
+    /// Both sides pick blind (design-diogenes' kills where both choose): Athens' e3 strikes e4's front for
+    /// 0 or kills f4 through its rear, and Sparta's e7 strikes e6's front for 0 or kills d6 the same way.
+    /// Each side's other striker hits a front for 0.
+    const BLIND: &str = "A C 5 0-0 AHe3N4 AHd6S1 AHe6N4 SHe4S4 SHf4N1 SHe7S4";
+
+    /// Game 3's position at turn 119 of Diogenes v0.1 against himself at 2,000,000 simulations, under
+    /// rules v2 (design-v3-diogenes-v0.2): Athens' e5, on the centre, strikes at 4 half-points, e6's front
+    /// (armor 3, walled on both flanks) or f6's (armor 2), and f5 strikes f6's at 2 either way. Only both
+    /// on f6 deal damage, 1; he played e5>e6. Sparta's f6 does 0 at f5 or e5, and so does e6 beside it.
+    const T119: &str = "A C 119 0-0 AHb1N4* AHc1N4* AHd1NW4* AHc2NE4 AHd2N4* AHe2NW4 AHd3SE4 AHe3SW4 AHc4N4 AHe5N4 AHf5NW4 SHd6S4 SHe6S4 SHf6S4 SHe7NE4 SHf7NW4 SHg7SE4 SHe8SE4* SHf8S4* SHg8SW4 SHf9SE4* SHg9S4*";
+
+    #[test]
+    fn the_fixtures_deal_the_damage_worked_out_by_hand() {
+        let game = Phalanx::default();
+        let athens = |ppn| damage(&game, ppn, Side::Athens);
+        assert_eq!(athens(ONE_HURTS), [0, 1]);
+        assert_eq!(athens(ONE_KILLS), [0, 1]);
+        assert_eq!(athens(BOTH_HURT), [2, 1]);
+        assert_eq!(athens(TWO_HURT), [0, 1, 0, 1]);
+        assert_eq!(athens(TOGETHER), [0, 1, 0, 0]);
+        assert_eq!(damage(&game, TOGETHER, Side::Sparta), [0, 0]);
+        assert_eq!(athens(BLIND), [0, 2]);
+        assert_eq!(damage(&game, BLIND, Side::Sparta), [0, 2]);
+        for id in ["phalanx-v2", "phalanx-v3"] {
+            let game = Phalanx::new(id.parse().expect("a ruleset id"));
+            assert_eq!(damage(&game, T119, Side::Athens), [0, 1], "{id}");
+            assert_eq!(damage(&game, T119, Side::Sparta), [0, 0], "{id}");
+        }
+    }
+
+    #[test]
+    fn the_filter_plays_the_only_assignment_that_deals_damage() {
+        let game = filtered(Ruleset::default());
+        assert_eq!(played(&game, ONE_HURTS, Side::Athens), ["A: e4>f5", "A: e4>f5"]);
+        assert_eq!(played(&game, ONE_KILLS, Side::Athens), ["A: e4>f5", "A: e4>f5"], "a kill");
+        // Without the filter, each option plays itself.
+        let plain = Phalanx::default();
+        assert_eq!(played(&plain, ONE_HURTS, Side::Athens), ["A: e4>e5", "A: e4>f5"]);
+        // Sparta has one option, and nothing to change.
+        assert_eq!(game.filter_pick(&at(&game, ONE_HURTS), Player::Second, 0), 0);
+    }
+
+    #[test]
+    fn strikes_on_one_defender_add_up() {
+        // No single strike deals damage, so the assignment is judged whole: c3 and d3 on d4.
+        let game = filtered(Ruleset::default());
+        assert_eq!(played(&game, TOGETHER, Side::Athens), ["A: c3>d4 d3>d4"; 4]);
+        assert_eq!(played(&game, TOGETHER, Side::Sparta), ["S: d4>d3", "S: d4>c3"]);
+        for id in ["phalanx-v2", "phalanx-v3"] {
+            let game = filtered(id.parse().expect("a ruleset id"));
+            assert_eq!(played(&game, T119, Side::Athens), ["A: e5>f6", "A: e5>f6"], "{id}");
+            assert_eq!(played(&game, T119, Side::Sparta), ["S: f6>f5", "S: f6>e5"], "{id}");
+        }
+    }
+
+    #[test]
+    fn each_side_is_filtered_on_its_own() {
+        let game = filtered(Ruleset::default());
+        assert_eq!(played(&game, BLIND, Side::Athens), ["A: e3>f4", "A: e3>f4"]);
+        assert_eq!(played(&game, BLIND, Side::Sparta), ["S: e7>d6", "S: e7>d6"]);
+    }
+
+    #[test]
+    fn where_more_than_one_assignment_deals_damage_the_filter_stays_out() {
+        // Even where the one chosen deals less than another, or none.
+        let game = filtered(Ruleset::default());
+        assert_eq!(played(&game, BOTH_HURT, Side::Athens), ["A: e4>e5", "A: e4>f5"]);
+        assert_eq!(
+            played(&game, TWO_HURT, Side::Athens),
+            ["A: c3>c4 g3>g4", "A: c3>d4 g3>g4", "A: c3>c4 g3>h4", "A: c3>d4 g3>h4"]
+        );
+    }
+
+    #[test]
+    fn nothing_is_filtered_outside_a_combat_past_the_options_or_without_the_filter() {
+        let rules = Ruleset::default();
+        let game = filtered(rules.clone());
+        let q39 = at(&game, Q39);
+        assert_eq!(
+            [game.filter_pick(&q39, Player::First, 0), game.filter_pick(&q39, Player::Second, 3)],
+            [0, 3]
+        );
+        assert_eq!(game.filter_pick(&at(&game, ONE_HURTS), Player::First, 2), 2, "past e4's two");
+        assert_eq!(Phalanx::default(), Phalanx::new(rules.clone()), "the plain game by default");
+        assert_ne!(Phalanx::new(rules.clone()), filtered(rules));
     }
 }

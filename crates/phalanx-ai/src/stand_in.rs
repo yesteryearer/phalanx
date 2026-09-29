@@ -69,7 +69,7 @@ pub fn stand_in(rules: &Ruleset, s: &State, side: Side) -> Assignment {
 }
 
 /// `side`'s strikers with two options all sent front-left.
-fn all_left(strikers: &Strikers, side: Side) -> Assignment {
+pub(crate) fn all_left(strikers: &Strikers, side: Side) -> Assignment {
     let mut picks = Assignment::new();
     for st in strikers.choosers(side) {
         if let Options::Two { left, .. } = st.options {

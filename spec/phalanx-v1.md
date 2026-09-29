@@ -593,7 +593,7 @@ This section specifies everything around the search, which was built first; the 
 - **Leaf values:** a uniformly random playout for any game; for Phalanx, a faster one that draws each action with the core's `random_action` (6.3) instead of listing them all; and section 7's evaluation turned into a value between −1 and 1, with a term for holding the centre (6.8).
 - **Speed.** The calls the search makes are benchmarked and recorded (11.5). The core is profiled and optimised where the profile points, with its behaviour unchanged, and each change is benchmarked before and after.
 
-### 6.8 The search: Diogenes v0.1
+### 6.8 The search: Diogenes v0.1 and v0.2
 
 Diogenes v0.1 is the first search player: Monte Carlo tree search with no network and no priors, in `phalanx-search`, played through `phalanx-ai`. Claude writes it, test-first (the owner's call, 2026-09-27). The design, its fixtures and its slices are in `spec/working/design-diogenes.md`.
 
@@ -613,6 +613,16 @@ Diogenes v0.1 is the first search player: Monte Carlo tree search with no networ
 - **Determinism:** the same seed gives the same search on the same machine. Across platforms, the logarithm may differ in its last bit (the owner's call).
 - **Bounded** (11.4): no call panics, and a game that breaks its contract stops the search with an error. A tree holds at most one node per simulation, plus the root.
 - **In the arena** it plays as `diogenes`, at 3,000 simulations and c_init 1.25 by default (the acceptance sweep's choice, BENCHMARKS.md), or as `diogenes:sims=<n>:c=<c_init>`.
+
+**Diogenes v0.2** (the owner's call, 2026-09-29) is v0.1 with one addition: he never leaves free damage on the table at a pick. The design is in `spec/working/design-v3-diogenes-v0.2.md`.
+
+- **The rule.** At a joint pick, if exactly one of a side's assignments deals damage to an enemy piece, the side plays it, whatever the search chose. With none, or with two or more, nothing changes. An assignment is judged whole, since strikes on one defender add up, and a kill is damage. In the owner's words: "it is a final filter, changing nothing under the other conditions."
+- **Where it applies:** at every pick the search settles, as the last step.
+  - Where one side chooses, it follows PUCT's choice; where both choose, it follows each side's draw; and it applies to his own pick.
+  - Each option is still tried once, and PUCT's scores, the priors and regret matching's arithmetic are unchanged.
+  - It never applies to a move. His moves can still differ from v0.1's, because the values the search passes up from the picks below reflect it.
+- **Only Diogenes.** Achilles' game has no filter: "I don't want to be prescriptive about the neural net."
+- **In the arena** he plays as `diogenes:v=0.2`, with v0.1's settings and options; `diogenes` stays v0.1.
 
 ### 6.9 The first neural approach: Achilles v0.0
 
@@ -1312,11 +1322,17 @@ The owner decided the items above. I made the calls in the design document's tab
 - the registry's layout and versions;
 - a virtual environment that shares PyTorch.
 
-**v3.0 (2026-09-29): rules v3.** After five games of Diogenes against himself at 2,000,000 simulations, all drawn at the round limit after a 92-turn standoff, the owner changed depth. The design is in `spec/working/design-v3-diogenes-v0.2.md`.
+**v3.0 (2026-09-29): rules v3 and Diogenes v0.2.** After five games of Diogenes against himself at 2,000,000 simulations, all drawn at the round limit after a 92-turn standoff, the owner changed depth and gave Diogenes a new version. The design is in `spec/working/design-v3-diogenes-v0.2.md`.
 
 1. **Depth needs the same facing** (3.3). A friend behind supports only if it faces exactly the same way, and the rank behind follows the same rule, so a whole file faces one way. In the owner's words: "Only those that go NORTH get bonuses from NORTH behind them." Depth is now at most 2½.
 2. **The ruleset** is `phalanx-v3`, with the support rule as a parameter (4). `phalanx-v2` stays, so every game recorded under it still replays: night-1's self-play, the matches, and the reference data.
 3. **Reference data** (11.2): the rules demo, `v2-breadth-depth.html`, stays as v2's page, and its parity runs under `phalanx-v2`. The browser games are played again under v3; three of the four are unchanged. The engine's digest of 1,000 random games is pinned under both rulesets, v2's with its old value.
+4. **Diogenes v0.2** (6.8): where exactly one of a side's assignments at a pick deals damage, he plays it, whatever his search chose.
+   - The filter is the last step at every pick his search settles, and it never touches a move.
+   - It is his alone: Achilles' game has none.
+   - In the arena he is `diogenes:v=0.2`.
+   - At turn 119 of the standoff, Athens' e5 struck e6 for nothing, when e5 and f5 together on f6 would have done 1. v0.2 plays e5>f6 there at every seed.
+   - v0.1 is unchanged, and pinned bit for bit.
 
 ---
 
@@ -1351,5 +1367,6 @@ The owner decided the items above. I made the calls in the design document's tab
 | Rules v3: depth only from supporters that face the same way, a new ruleset `phalanx-v3`, with `phalanx-v2` kept | owner, after Diogenes' standoff at 2,000,000 simulations (2026-09-29); `working/design-v3-diogenes-v0.2.md` |
 | Search plumbing: section 7's pieces first; a generic game interface in its own crate; the assignment step as a joint decision over both sides' picks; the core profiled and optimised | owner (2026-09-26); `working/design-search.md` |
 | Diogenes v0.1: PUCT with c growing by AlphaZero's schedule; regret matching+ in the table version at joint picks, passing up the table's value; holding the centre in the leaf value; quicker wins count a little more; Claude writes it all | owner (2026-09-27); `working/design-diogenes.md` |
+| Diogenes v0.2: at every pick his search settles, the only assignment that deals damage, when exactly one does; no effect on moves; never on Achilles | owner, after the standoff (2026-09-29); `working/design-v3-diogenes-v0.2.md` |
 | Achilles v0.0, the first neural approach's scaffold: network-guided search on Diogenes' engine, a pretend network only for testing, AlphaZero's settings; a new model and version for every dramatic shift in approach | owner (2026-09-27); `working/design-achilles.md` |
 | Achilles v0.1, the first trained network: self-play alone, the acting side's view with a side flag, win-draw-loss values, a transformer with position vectors per displacement, every setting a knob, the Diogenes ladder, a local registry | owner (2026-09-27); `working/design-achilles-v0.1.md` |

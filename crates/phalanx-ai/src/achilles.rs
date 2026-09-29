@@ -75,6 +75,12 @@ impl<E: Evaluator<Phalanx>> Achilles<E> {
         &self.net
     }
 
+    /// The game he searches: always the plain one, since the free-damage filter on picks is Diogenes
+    /// v0.2's, never his (design-v3-diogenes-v0.2 D5).
+    pub const fn game(&self) -> &Phalanx {
+        &self.game
+    }
+
     /// `side`'s option at the joint pick `s`: `None` when the side has no choice there, or when the
     /// search stopped.
     fn option(&mut self, s: &State, side: Side) -> Option<u32> {

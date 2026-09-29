@@ -1,6 +1,7 @@
 //! Laws the players, the adapter and the leaf value obey on random positions (design-search A2, A4, B3,
 //! B4, 4): picks always fit, both sides are treated alike, the adapter's joint picks cover every
-//! combination of both sides' picks, and the evaluation matches its plain computation.
+//! combination of both sides' picks, and the evaluation matches its plain computation. Diogenes v0.2's
+//! filter matches its plain definition and treats both sides alike (design-v3-diogenes-v0.2 M3).
 #![allow(clippy::float_cmp, reason = "negation is exact, so the values must be equal exactly")]
 
 use std::fmt::Write as _;
@@ -10,7 +11,7 @@ use phalanx_core::{
     Assignment, Board, Dir, Facing, Options, Phase, Pick, Piece, Ruleset, Side, State, Sym,
     Symmetric, Tile,
 };
-use phalanx_search::{Game, Node, SplitMix64};
+use phalanx_search::{Game, Node, Player as Seat, SplitMix64};
 use proptest::prelude::*;
 
 /// A position under the default rules, written as PPN: `tiles` in canonical order are split between the
@@ -191,6 +192,22 @@ fn every_combination_where_both_sides_choose_in_the_reference_games() {
     assert_eq!(both, 18);
 }
 
+/// The seat of `side`: Athens is the first player.
+fn seat(side: Side) -> Seat {
+    if side == Side::Athens { Seat::First } else { Seat::Second }
+}
+
+/// Whether `mine`, `side`'s picks, deal damage to an enemy piece in the combat pending in `s`, against
+/// `theirs`, the other side's.
+fn hurts(rules: &Ruleset, s: &State, side: Side, mine: &Assignment, theirs: &Assignment) -> bool {
+    let (athens, sparta) = if side == Side::Athens { (mine, theirs) } else { (theirs, mine) };
+    let (_, report) = rules.resolve_combat(s, athens, sparta).expect("picks that fit");
+    report
+        .hits()
+        .iter()
+        .any(|h| h.damage > 0 && s.piece_at(h.defender).is_some_and(|(owner, _)| owner != side))
+}
+
 /// Which side's piece stands on each tile, by tile index.
 type Owners = [Option<Side>; 256];
 
@@ -361,6 +378,59 @@ proptest! {
         s in any::<bool>().prop_flat_map(arb_position)
     ) {
         prop_assert_eq!(matches_plain_computation(&Ruleset::default(), &s), Ok(()));
+    }
+
+    /// Diogenes v0.2's filter as the design states it, computed plainly from every pair of assignments:
+    /// where exactly one of a side's assignments deals damage to an enemy, every option plays it, and
+    /// otherwise every option plays itself. Whether an assignment deals damage never depends on the other
+    /// side's picks, which is why the filter judges each side on its own.
+    #[test]
+    fn the_free_damage_filter_matches_its_plain_definition(s in arb_position(true)) {
+        let rules = Ruleset::default();
+        let game = Phalanx::with_free_damage(rules.clone());
+        for side in Side::BOTH {
+            let [mine, theirs] = [side, side.other()].map(|who| every_assignment(&rules, &s, who));
+            prop_assume!(mine.len() * theirs.len() <= 256, "too many pairs to try");
+            for a in &mine {
+                let first = hurts(&rules, &s, side, a, &theirs[0]);
+                prop_assert!(theirs.iter().all(|b| hurts(&rules, &s, side, a, b) == first));
+            }
+            let damaging: Vec<&Assignment> =
+                mine.iter().filter(|a| hurts(&rules, &s, side, a, &theirs[0])).collect();
+            for option in 0..u32::try_from(mine.len()).expect("a count of options") {
+                let own = game.assignment(&s, side, option).expect("an option of the side");
+                let picked = game.filter_pick(&s, seat(side), option);
+                let played = game.assignment(&s, side, picked).expect("an option of the side");
+                let expected = if let [only] = damaging[..] { *only } else { own };
+                prop_assert_eq!(played, expected);
+            }
+        }
+    }
+
+    /// Diogenes v0.2's filter picks the same from either side's seat: in the flipped position, each
+    /// option's flipped counterpart plays the flipped assignment.
+    #[test]
+    fn the_free_damage_filter_treats_both_sides_alike(s in arb_position(true)) {
+        let rules = Ruleset::default();
+        let board = rules.board();
+        let game = Phalanx::with_free_damage(rules.clone());
+        let flipped = flip(&rules, &s);
+        for side in Side::BOTH {
+            let count = u32::try_from(every_assignment(&rules, &s, side).len()).expect("a count");
+            prop_assume!(count <= 16, "too many options to match up");
+            let at = |position: &State, who: Side, option: u32| {
+                game.assignment(position, who, option).expect("an option of the side")
+            };
+            for option in 0..count {
+                let played = at(&s, side, game.filter_pick(&s, seat(side), option));
+                let mirrored = at(&s, side, option).map(Sym::ROT180, board);
+                let there = (0..count)
+                    .find(|&o| at(&flipped, side.other(), o) == mirrored)
+                    .expect("the flipped position offers the flipped assignment");
+                let picked = game.filter_pick(&flipped, seat(side.other()), there);
+                prop_assert_eq!(at(&flipped, side.other(), picked), played.map(Sym::ROT180, board));
+            }
+        }
     }
 
     #[test]

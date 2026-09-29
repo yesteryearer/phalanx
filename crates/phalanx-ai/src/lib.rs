@@ -1,8 +1,8 @@
 //! The Phalanx computer players and the search's plumbing (spec 6.6–6.9, 7): the player interface,
 //! section 7's one-move and uniform players, Phalanx as a game for the search, in which the assignment step
-//! is a joint pick of both sides, a leaf value, Diogenes v0.1, the first search player, Achilles v0.0, the
-//! scaffold of the first neural approach, with the pretend network that stands in for his until one is
-//! trained, and the arena where players meet.
+//! is a joint pick of both sides, a leaf value, Diogenes v0.1, the first search player, and v0.2, who takes
+//! free damage at picks, Achilles v0.0, the scaffold of the first neural approach, with the pretend
+//! network that stands in for his until one is trained, and the arena where players meet.
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 #![deny(

@@ -1,5 +1,8 @@
 //! Diogenes v0.1 (design-diogenes 3.4): a won game finished, kills where both sides choose, legal
-//! choices, the same choices from the same seed, and, in release builds, games against random play.
+//! choices, the same choices from the same seed, and, in release builds, games against random play. And
+//! Diogenes v0.2 (design-v3-diogenes-v0.2 2): free damage taken at his own picks.
+
+use std::collections::BTreeSet;
 
 use phalanx_ai::{Arena, Diogenes, Phalanx, Player, Uniform};
 use phalanx_core::{Action, Phase, Ruleset, Side, State};
@@ -10,6 +13,10 @@ const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 S
 
 fn diogenes(simulations: u32, seed: u64) -> Diogenes {
     Diogenes::new(Ruleset::default(), seed, Settings { simulations, ..Settings::default() })
+}
+
+fn v0_2(rules: &Ruleset, simulations: u32, seed: u64) -> Diogenes {
+    Diogenes::v0_2(rules.clone(), seed, Settings { simulations, ..Settings::default() })
 }
 
 #[test]
@@ -156,4 +163,71 @@ fn diogenes_beats_random_play() {
     let arena = Arena { pairs: 5, seed: 1, ..Arena::default() };
     let tally = arena.run(&diogenes, &uniform).expect("a clean match").tally();
     assert!(tally.results[0] >= 9, "{}", tally.describe("diogenes"));
+}
+
+/// Game 3's position at turn 119 of Diogenes v0.1 against himself at 2,000,000 simulations, under rules
+/// v2 (design-v3-diogenes-v0.2): Athens' e5 picks e6 or f6, and f5 strikes f6 either way. Only e5 and f5
+/// together on f6 deal damage, 1; he played e5>e6. Sparta's f6 picks too.
+const T119: &str = "A C 119 0-0 AHb1N4* AHc1N4* AHd1NW4* AHc2NE4 AHd2N4* AHe2NW4 AHd3SE4 AHe3SW4 AHc4N4 AHe5N4 AHf5NW4 SHd6S4 SHe6S4 SHf6S4 SHe7NE4 SHf7NW4 SHg7SE4 SHe8SE4* SHf8S4* SHg8SW4 SHf9SE4* SHg9S4*";
+
+/// Athens' c3 and d3 deal damage only both on d4, 1 (the game's unit tests work it out); Sparta's d4
+/// picks d3 or c3 and deals none.
+const TOGETHER: &str = "A C 5 0-0 AHb2N4 AHc2N4 AHd2N4 AHc3N4 AHd3N4 SHc4S4 SHd4S4 SHe4S4";
+
+#[test]
+fn v0_2_takes_the_free_damage_left_at_turn_119() {
+    for id in ["phalanx-v2", "phalanx-v3"] {
+        let rules: Ruleset = id.parse().unwrap();
+        let s: State = rules.parse(T119).unwrap();
+        for seed in 1..=6 {
+            let mut d = v0_2(&rules, 300, seed);
+            let picks = d.choose_assignment(&s, Side::Athens);
+            assert_eq!(d.search().root(), Some(Root::Pair([2, 2])), "both sides pick");
+            assert_eq!(
+                rules.show(&(Side::Athens, picks)).to_string(),
+                "A: e5>f6",
+                "{id}, seed {seed}"
+            );
+        }
+    }
+}
+
+#[test]
+fn v0_2_plays_the_only_damaging_assignment_whatever_his_search_found() {
+    // After one simulation his average mix is even, so v0.1 draws any of Athens' four assignments. v0.2
+    // plays the one that deals damage at every seed.
+    let rules = Ruleset::default();
+    let s: State = rules.parse(TOGETHER).unwrap();
+    let shown = |picks| rules.show(&(Side::Athens, picks)).to_string();
+    let mut drawn = BTreeSet::new();
+    for seed in 1..=8 {
+        assert_eq!(
+            shown(v0_2(&rules, 1, seed).choose_assignment(&s, Side::Athens)),
+            "A: c3>d4 d3>d4",
+            "seed {seed}"
+        );
+        drawn.insert(shown(diogenes(1, seed).choose_assignment(&s, Side::Athens)));
+    }
+    assert!(drawn.len() > 1, "v0.1 drew only {drawn:?}");
+}
+
+#[test]
+fn v0_1_searches_the_plain_game_and_v0_2_the_filtered_one() {
+    let rules = Ruleset::default();
+    assert_eq!(diogenes(1, 1).game(), &Phalanx::new(rules.clone()));
+    assert_eq!(v0_2(&rules, 1, 1).game(), &Phalanx::with_free_damage(rules));
+}
+
+#[test]
+fn every_choice_of_v0_2_is_legal() {
+    let rules = Ruleset::default();
+    let mut d = v0_2(&rules, 64, 3);
+    for s in positions(3, 8).iter().filter(|s| s.phase() == Phase::Combat) {
+        for side in Side::BOTH {
+            if rules.strikers(s).choosers(side).next().is_some() {
+                let picks = d.choose_assignment(s, side);
+                assert_eq!(rules.validate_assignment(s, side, &picks), Ok(()), "{}", rules.show(s));
+            }
+        }
+    }
 }
