@@ -125,3 +125,19 @@ Where contact is in reach, the search asks the filter about four times a simulat
 - T119: v0.2 takes the damage.
 - **v0.2 against v0.1, under v3:** 20 pairs at 3,000 simulations, from seed 1. v0.2 should score at least even, since the filter can't make a pick worse.
 - **Then, the owner's call:** the standoff test again, Diogenes v0.2 against himself at 2,000,000 simulations under v3, at 120 or 300 turns.
+
+**Results (2026-09-29):**
+- **The gates:**
+  - Every slice's gate passed: `tools/check.sh` exited 0, with 494 tests at the end.
+  - The Python gate passed with 102 tests, and the browser's end-to-end tests passed too.
+  - v2's fixtures and v0.1's pins are unchanged.
+- **T119:** v0.2 plays e5>f6 at seeds 1–6, under rules v2 and v3.
+- **v0.2 against v0.1, as designed:** 20 wins and 20 losses, a score of 0.500.
+  - Sparta won all 40 games, 39 of them on the centre.
+  - There are only 4 distinct games, because Diogenes' moves are deterministic. 38 of the 40 are two 47-turn games, move for move, whichever version played which side.
+  - So the test is met, but it says little.
+- **Added, to break the replay:** from 100 openings of 6 random plies, one pair each, 200 games.
+  - v0.2 won 108 and lost 92: a score of 0.540, ± 0.069 at 95%. As Athens he went 48–52, as Sparta 60–40.
+  - In 90 openings the side decided both games. In the 10 where one version won both, it was v0.2 nine times: a sign test gives p ≈ 0.02, two-sided.
+  - v0.2 is at least as strong as v0.1, and more likely a little stronger.
+- **Side balance under v3,** flagged for the owner's call: from the real start at 3,000 simulations Sparta won all 40 games. Under v2 in September, Diogenes' self-play from the start gave Sparta 86 of 100. From the random openings, Athens won 88 of 200.
