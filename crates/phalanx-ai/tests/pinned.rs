@@ -1,12 +1,18 @@
 //! Diogenes v0.1, pinned before Achilles changes the search (design-achilles 1.1): his searches at his
-//! own settings from positions of every kind, and the choices he makes there, read from commit 2b95966.
-//! Achilles' options must leave every one of them unchanged.
+//! own settings from positions of every kind, and the choices he makes there, read from commit 2b95966
+//! under rules v2. Achilles' options must leave every one of them unchanged, and so must rules v3 and
+//! Diogenes v0.2's filter, which v0.1 does not have (design-v3-diogenes-v0.2 D4).
 
 use std::fmt::Write as _;
 
 use phalanx_ai::{Diogenes, Heuristic, Phalanx, Player, Uniform};
 use phalanx_core::{Phase, Ruleset, Side, State};
 use phalanx_search::{Game, Node, Player as Seat, Root, Search, Settings, SplitMix64};
+
+/// Rules v2, the rules the pins were read under.
+fn v2() -> Ruleset {
+    "phalanx-v2".parse().expect("rules v2's id")
+}
 
 /// The digest of every search and choice below, read from Diogenes at commit 2b95966.
 const DIGEST: u64 = 0x9d3b_3f3b_35b6_3b1d;
@@ -119,7 +125,7 @@ fn pinned(game: &Phalanx, i: u64, s: &State) -> String {
 
 #[test]
 fn diogenes_searches_and_chooses_as_before() {
-    let game = Phalanx::new(Ruleset::default());
+    let game = Phalanx::new(v2());
     let found = positions(&game);
     assert!(found.len() > 20, "only {} positions", found.len());
     let lines: Vec<String> = found.iter().zip(0u64..).map(|(s, i)| pinned(&game, i, s)).collect();
@@ -133,7 +139,7 @@ fn some_of_his_choices_in_plain_words() {
     // centre's holder, rather than kill f5. In the own-order combat Athens' d6 hits e7, and both of
     // Sparta's strikers focus on d6. After g5-g6:NW, Sparta's e5 hits e4. Each of these is purified to a
     // single option, so the draw does not decide it.
-    let game = Phalanx::new(Ruleset::default());
+    let game = Phalanx::new(v2());
     let rules = game.rules();
     let found = positions(&game);
     let diogenes = |i: u64| Diogenes::new(rules.clone(), 7 + i, Settings::default());

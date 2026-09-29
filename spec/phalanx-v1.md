@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved for implementation (v2.6). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7); v2.4 the first search player, Diogenes v0.1 (6.8); v2.5 the scaffold of the first neural approach, Achilles v0.0 (6.9); v2.6 the first trained network, Achilles v0.1, and the training support it needs (6.10, 10). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
+| **Status** | Approved for implementation (v3.0). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7); v2.4 the first search player, Diogenes v0.1 (6.8); v2.5 the scaffold of the first neural approach, Achilles v0.0 (6.9); v2.6 the first trained network, Achilles v0.1, and the training support it needs (6.10, 10); v3.0 rules v3, in which depth comes only from supporters that face the same way, and Diogenes v0.2 (3.3, 4, 6.8). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
@@ -79,7 +79,7 @@ These are explicitly not v1, and the architecture must not preclude them:
 | **Flank** | A piece's right flank is its right side tile and its front-right tile; its left flank is its left side tile and its front-left tile. |
 | **Wall** | Two adjacent friendly pieces form a wall when each has the other on the flank facing it (3.3). |
 | **Breadth** | Front armor from walls: +1 for each flank that holds a wall partner (3.3). |
-| **Support**, **depth** | A friend in one of a piece's rear tiles that faces it supports it. Depth is the attack a piece gains from its supporters and from theirs (3.3). |
+| **Support**, **depth** | A friend in one of a piece's rear tiles that faces the same way supports it. Depth is the attack a piece gains from its supporters and from theirs (3.3). |
 | **Hit** | All the strikes on one piece in one combat, tallied together into its damage (3.3). |
 | **Action** | What a side does on its turn: a **step**, a **two-tile step** or a **turn in place**. |
 | **Two-tile step** | Two steps taken without stopping, as one action. Only a hoplite that has not yet **stepped**, that is, made a step or a two-tile step, may take one (3.6). |
@@ -153,9 +153,10 @@ So a piece's front tiles are in directions `f+4` and `f+5`, its side tiles in `f
   - Of the 216 ways two neighbours can stand (6 directions, 6 × 6 facings), 48 are walls, 8 in each direction.
   - The relation is symmetric, and its two cases never hold together, so every wall has one **left member**: the one with the other on its right flank.
 - **Breadth.** A piece gains **+1 front armor**, the ruleset's breadth, for each of its flanks that holds at least one wall partner: 0, 1 or 2. Breadth counts only against strikes on its front.
-- **Depth.** A friend in one of a piece's two rear tiles **supports** it when the piece stands in one of that friend's front tiles.
-  - A piece's **depth** is **+½ attack**, the ruleset's depth, for each of its supporters, plus +½ for each distinct friend that supports one of those supporters, one rank further back.
-  - Neither the piece itself nor its other supporter can support one of its supporters: a supporter's own supporters stand in its rear, while those two stand in its front or on its side. The only tile the two supporters' supporters can share is the one directly behind the piece, two back. So depth is at most 3: 2 supporters, then 4 behind them.
+- **Depth.** A friend in one of a piece's two rear tiles **supports** it when it faces exactly the same way: only hoplites facing north support a hoplite facing north. Such a friend always has the piece in one of its front tiles.
+  - A piece's **depth** is **+½ attack**, the ruleset's depth, for each of its supporters, plus +½ for each distinct friend that supports one of those supporters, one rank further back. So a whole file faces one way.
+  - Neither the piece itself nor its other supporter can support one of its supporters: a supporter's own supporters stand in its rear, while those two stand in its front or on its side. Facing as the piece does, the two supporters share the tile directly behind it, two back. So depth is at most 2½: 2 supporters, then 3 behind them.
+  - **Rules v2** (`phalanx-v2`) let a friend support whenever the piece stood in one of its front tiles, so it could also be turned one corner in toward the piece: the rear-right supporter one corner anticlockwise, the rear-left one corner clockwise. Depth was then at most 3: 2 supporters, then 4 behind them.
 - **The centre.** A piece standing on the centre tile gains **+1 attack**, the ruleset's centre bonus, whether or not its side holds the centre (3.8).
 - **A strike's attack** is the striker's attack plus its depth, plus the centre bonus if it stands on the centre.
 - **Damage is tallied per defender.** In each combat, all the strikes that land on one defender count together:
@@ -284,7 +285,7 @@ These use the prototype position from `spec/explorations/q28-move-input.html`, w
 A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3
 ```
 
-The turn number and points are illustrative. Every line below was computed with the rules code of `spec/explorations/v2-breadth-depth.html`, independently of the engine; `spec/explorations/v2-check/worked-example.js` adds the centre bonus, which the page predates.
+The turn number and points are illustrative. Every supporter in this position faces its piece's way, so its numbers hold under rules v3 as they did under v2. Every line below was computed with the rules code of `spec/explorations/v2-breadth-depth.html`, independently of the engine; `spec/explorations/v2-check/worked-example.js` adds the centre bonus, which the page predates.
 
 | Case | Expected |
 |---|---|
@@ -333,13 +334,14 @@ Every number above lives in one immutable, validated `Ruleset`. The game ships t
 | Hoplite first step: the most tiles it may cover (3.6) | 2 | 1..=2 (1 means no two-tile step) |
 | Breadth: front armor for each flank with a wall partner | 1 | 0..=3 |
 | Depth: attack for each supporter, in half-points | 1 (that is, ½) | 0..=4 |
+| Support: which friends behind a piece support it (3.3) | the same facing | the same facing (rules v3), or rules v2's: having the piece in a front tile |
 | Centre bonus: attack for a piece on the centre tile, in half-points | 2 (that is, 1) | 0..=4 |
 | Points to win | 5 | 1..=20 |
 | Round limit | 60 | 1..=200 |
 | Tiebreak order at the round limit | points, then pieces, then draw | fixed |
 
 - An invalid parameter set is rejected with a typed error; it never panics.
-- A ruleset has a stable **identifier**: `phalanx-v2` for the default, otherwise a canonical parameter string. Every game record carries it. `phalanx-v1`, the first rules, is no longer recognised.
+- A ruleset has a stable **identifier**: `phalanx-v3` for the default, `phalanx-v2` for rules v2 (the default's numbers with v2's support rule), otherwise a canonical parameter string, which ends in `,support=same` when it has v3's rule. Every game record carries it. `phalanx-v2` stays recognised, so every game recorded before rules v3 still replays. `phalanx-v1`, the first rules, is no longer recognised.
 - Sixteen pieces a side is the most the engine's fixed-size state holds.
 
 ---
@@ -988,7 +990,7 @@ This follows the owner's global instructions. The owner's standing rule is that 
 | Core rules | One exact-output test per rule clause in section 3. This includes every slot and group, both step directions, every legal facing, the two-tile step from every facing (every bearing, a blocked tile between, the facings each clear path allows, and a step using it up where a turn does not), walls in all 216 cases, breadth, depth up to its maximum of 3, the centre bonus, the tally in every group with and without breadth, and simultaneous removal. It also covers the scoring moment, the contest, the 5-point win, annihilation, the double annihilation, round-limit adjudication with no scoring after turn 120, and the worked examples in 3.9. |
 | Core properties (`proptest`) | Symmetry equivariance for all 12 transforms: legal actions, `apply_action`, `resolve_combat`, the preview, and the formation queries (walls, supports and bonuses). Invariants: no two pieces share a tile, every piece is on the board, 0 < health ≤ maximum, points never decrease, every game ends by turn 120. Random-play fuzzing: no panic on any sequence of calls. |
 | Reference data | See the note below this table. |
-| Demo parity | Every board of `spec/explorations/v2-breadth-depth.html`, exactly as the page's rules code computes it: its strikes, damage ranges, bonuses and supports, and each defender's least and most tally. The page predates the centre bonus, so this suite sets it to 0. |
+| Demo parity | Every board of `spec/explorations/v2-breadth-depth.html`, exactly as the page's rules code computes it: its strikes, damage ranges, bonuses and supports, and each defender's least and most tally. The page predates the centre bonus, so this suite sets it to 0, and it computes rules v2's support rule, so this suite runs under `phalanx-v2`. |
 | Notation | Round-trip properties; strict parsing with typed errors; parser fuzzing that must not panic; golden strings for the starting position and 3.9. |
 | Session | With a fake clock and exact milliseconds: window opening and closing, both clocks running in an assignment, timeouts in every mode, simultaneous timeout, pausing between windows. Also secrecy (the other side's view never contains a pending assignment), resignation, undo snapshots, and record contents. |
 | AI | Always returns a legal action or assignment. Identical choices for the same seed, natively and under WebAssembly. Evaluation terms on hand-built positions with exact values. Wins ≥ **195 of 200** against a uniformly random mover (measured baseline: 200 of 200, under v1.3's rules). |
@@ -1310,6 +1312,12 @@ The owner decided the items above. I made the calls in the design document's tab
 - the registry's layout and versions;
 - a virtual environment that shares PyTorch.
 
+**v3.0 (2026-09-29): rules v3.** After five games of Diogenes against himself at 2,000,000 simulations, all drawn at the round limit after a 92-turn standoff, the owner changed depth. The design is in `spec/working/design-v3-diogenes-v0.2.md`.
+
+1. **Depth needs the same facing** (3.3). A friend behind supports only if it faces exactly the same way, and the rank behind follows the same rule, so a whole file faces one way. In the owner's words: "Only those that go NORTH get bonuses from NORTH behind them." Depth is now at most 2½.
+2. **The ruleset** is `phalanx-v3`, with the support rule as a parameter (4). `phalanx-v2` stays, so every game recorded under it still replays: night-1's self-play, the matches, and the reference data.
+3. **Reference data** (11.2): the rules demo, `v2-breadth-depth.html`, stays as v2's page, and its parity runs under `phalanx-v2`. The browser games are played again under v3; three of the four are unchanged. The engine's digest of 1,000 random games is pinned under both rulesets, v2's with its old value.
+
 ---
 
 ## Appendix A: decision provenance
@@ -1340,6 +1348,7 @@ The owner decided the items above. I made the calls in the design document's tab
 | Chips in fixed places, the same for both sides; health at each piece's back | owner (2026-09-26) |
 | The centre tile gives +1 attack, chosen over +1 damage through armor | owner, while v2 was being built (2026-09-26) |
 | The two-tile first step: seven tiles two away, facing as after the second step, clear paths only; tile names on the board | owner (2026-09-26); `explorations/first-step.html` |
+| Rules v3: depth only from supporters that face the same way, a new ruleset `phalanx-v3`, with `phalanx-v2` kept | owner, after Diogenes' standoff at 2,000,000 simulations (2026-09-29); `working/design-v3-diogenes-v0.2.md` |
 | Search plumbing: section 7's pieces first; a generic game interface in its own crate; the assignment step as a joint decision over both sides' picks; the core profiled and optimised | owner (2026-09-26); `working/design-search.md` |
 | Diogenes v0.1: PUCT with c growing by AlphaZero's schedule; regret matching+ in the table version at joint picks, passing up the table's value; holding the centre in the leaf value; quicker wins count a little more; Claude writes it all | owner (2026-09-27); `working/design-diogenes.md` |
 | Achilles v0.0, the first neural approach's scaffold: network-guided search on Diogenes' engine, a pretend network only for testing, AlphaZero's settings; a new model and version for every dramatic shift in approach | owner (2026-09-27); `working/design-achilles.md` |

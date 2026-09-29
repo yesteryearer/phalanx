@@ -55,7 +55,7 @@ pub struct Turn {
 ///
 /// let text = "\
 /// [Game \"Phalanx\"]
-/// [Ruleset \"phalanx-v2\"]
+/// [Ruleset \"phalanx-v3\"]
 /// [Date \"2026-09-25\"]
 /// [Athens \"Human\"]
 /// [Sparta \"Human\"]
@@ -435,7 +435,7 @@ mod tests {
     /// The worked example (spec 3.9), Athens to move.
     const Q39: &str = "A M 23 1-2 AHb3N4 AHf3N4 AHc4N4 AHd4N3 AHe4N4 AHg5N4 SHe5S2 SHc6S4 SHd6S4 SHf6S4 SHg7S4 SHe8S3";
 
-    const HEADER: &str = "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v2\"]\n[Date \"2026-09-26\"]\n[Athens \"Human\"]\n[Sparta \"Computer: one-move, seed 12345\"]\n[Clock \"turn 30/15\"]\n";
+    const HEADER: &str = "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v3\"]\n[Date \"2026-09-26\"]\n[Athens \"Human\"]\n[Sparta \"Computer: one-move, seed 12345\"]\n[Clock \"turn 30/15\"]\n";
 
     fn labels() -> Labels {
         Labels {
@@ -489,6 +489,17 @@ mod tests {
     /// No picks for either side.
     fn no_picks() -> [Assignment; 2] {
         [Assignment::new(); 2]
+    }
+
+    #[test]
+    fn a_record_from_before_rules_v3_replays_under_v2() {
+        // Every record so far says phalanx-v2 (design-v3-diogenes-v0.2 V2): it still parses, under v2's
+        // support rule, and prints back byte for byte.
+        let text = opening().replace("phalanx-v3", "phalanx-v2");
+        assert_ne!(text, opening());
+        let record = Record::parse(&text).expect("a v2 record");
+        assert_eq!(record.rules().params().support, crate::ruleset::SupportRule::Front);
+        assert_eq!(record.to_string(), text);
     }
 
     #[test]
@@ -639,7 +650,7 @@ mod tests {
         // Values the tags do not allow.
         fails(opening().replace("[Game \"Phalanx\"]", "[Game \"Chess\"]"), 1, K::Value("Game"));
         fails(
-            opening().replace("phalanx-v2", "phalanx-v1"),
+            opening().replace("phalanx-v3", "phalanx-v1"),
             2,
             K::Ruleset(RulesetError::Malformed),
         );

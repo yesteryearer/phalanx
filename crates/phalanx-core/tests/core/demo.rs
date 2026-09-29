@@ -7,11 +7,11 @@ use phalanx_core::{
 
 const DEMO: &str = include_str!("../../../../tests/reference/demo.tsv");
 
-/// The default rules without the centre's bonus, which came after the demo, and with room for the
-/// demo's largest army: "Three ranks against two" has 15 Athenians.
+/// Rules v2 without the centre's bonus, which came after the demo, and with room for the demo's
+/// largest army: "Three ranks against two" has 15 Athenians. The demo computes v2's support rule, so its
+/// parity is v2's (design-v3-diogenes-v0.2 M8).
 fn rules() -> Ruleset {
-    Ruleset::new(Params { pieces_per_side: 16, start_row: 2, centre: 0, ..Params::default() })
-        .unwrap()
+    Ruleset::new(Params { pieces_per_side: 16, start_row: 2, centre: 0, ..Params::v2() }).unwrap()
 }
 
 fn strike_text(rules: &Ruleset, s: Strike, possible: bool) -> String {
