@@ -67,7 +67,7 @@ fn a_view_forgets_the_fallen_and_keeps_ids_through_undo() {
     let v = s.view(Viewer::Side(Side::Sparta));
     assert_eq!((v.ids.of(t("g6")), v.ids.of(t("e5"))), (Some(5), None), "e5 fell");
     assert_eq!(v.last, Some((Side::Athens, act("g5-g6:NW"))));
-    assert_eq!(v.moves, ["23. g5-g6:NW [A: g6>f6] [S: e5>e4]"]);
+    assert_eq!(v.moves, ["23. g5-g6:NW [A: g6>f6] [S: e5>e4] xe5"], "its line marks the fall");
     s.undo().unwrap();
     assert_eq!(s.view(Viewer::Both).ids.of(t("e5")), Some(6), "undo brings e5 back with its id");
 }

@@ -233,7 +233,9 @@ describe('the game controller (W12)', () => {
   it('looks back at any position of the game, and comes back to it (spec 9.3)', async () => {
     const h = await afterTurn23();
     const tip = {
-      rows: [{ node: 1, line: '23. g5-g6:NW [A: g6>f6] [S: e5>e4]', depth: 0, main: true }],
+      rows: [
+        { node: 1, line: '23. g5-g6:NW [A: g6>f6] [S: e5>e4]', fell: [], depth: 0, main: true },
+      ],
       current: 1,
       pending: null,
     };
@@ -341,7 +343,7 @@ describe('the game controller (W12)', () => {
     await h.send(viewed(q39Assign));
     h.game.tap({ kind: 'piece', piece: 9 });
     await variationFromStart(h);
-    const variation = { parent: 0, line: '23. g5-g6:NW [A: g6>g7] [S: e5>d4]' };
+    const variation = { parent: 0, line: '23. g5-g6:NW [A: g6>g7] [S: e5>d4]', fell: [] };
     const tree = { ...q39Assign.tree, nodes: [...q39Assign.tree.nodes, variation] };
     await h.send(viewed({ ...q39Assign, tree }));
     h.game.back();

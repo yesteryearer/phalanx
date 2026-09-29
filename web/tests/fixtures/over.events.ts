@@ -105,17 +105,21 @@ export default [
         "to": "e6"
       },
       "moves": [
-        "7. e6:S"
+        "7. e6:S xe5"
       ],
       "tree": {
         "nodes": [
           {
             "parent": null,
-            "line": null
+            "line": null,
+            "fell": []
           },
           {
             "parent": 0,
-            "line": "7. e6:S"
+            "line": "7. e6:S xe5",
+            "fell": [
+              "S"
+            ]
           }
         ],
         "main": [

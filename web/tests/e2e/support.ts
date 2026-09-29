@@ -4,11 +4,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Locator, type Page, expect, test } from '@playwright/test';
 
-/** A turn of a game: the action, then each side's picks, if it had any to make. */
+/** A turn of a game: the action, then each side's picks, if it had any to make, and the turn's marks
+ * (spec 5.4), if it left any. */
 export interface Turn {
   readonly action: string;
   readonly athens: string;
   readonly sparta: string;
+  readonly marks: string;
 }
 
 /** The rows of the seeded games the engine played for these tests (tests/reference/browser-games.tsv,
@@ -30,7 +32,12 @@ export function games(): string[] {
 export function reference(game: string): Turn[] {
   return rows()
     .filter(([name]) => name === game)
-    .map(([, , action = '', athens = '', sparta = '']) => ({ action, athens, sparta }));
+    .map(([, , action = '', athens = '', sparta = '', marks = '']) => ({
+      action,
+      athens,
+      sparta,
+      marks,
+    }));
 }
 
 /** Opens `path` with the animation speed set, Off unless said otherwise, through the settings the app

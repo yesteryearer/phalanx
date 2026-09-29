@@ -314,7 +314,8 @@ export default [
         "nodes": [
           {
             "parent": null,
-            "line": null
+            "line": null,
+            "fell": []
           }
         ],
         "main": [

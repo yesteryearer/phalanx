@@ -1,12 +1,14 @@
 // The move tree (spec 9.3), laid out for the move list as a chess analysis board lays out its moves, and
 // stepped through with the arrow keys.
 
-import type { Tree } from '../protocol/types';
+import type { Side, Tree } from '../protocol/types';
 
 /** A move in the list. */
 export interface Row {
   readonly node: number;
   readonly line: string | null;
+  /** The side of each hoplite that fell in the turn, in the order its line's marks name them. */
+  readonly fell: readonly Side[];
   /** How deep in variations it sits: 0 on the game's line. */
   readonly depth: number;
   readonly main: boolean;
@@ -32,10 +34,10 @@ export function rows(tree: Tree): Row[] {
     while (at !== undefined) {
       const kids: number[] = children[at] ?? [];
       const next: number | undefined = main ? mainNext.get(at) : kids[0];
-      if (next !== undefined) out.push({ node: next, line: line(tree, next), depth, main });
+      if (next !== undefined) out.push(row(tree, next, depth, main));
       for (const alt of kids) {
         if (alt === next) continue;
-        out.push({ node: alt, line: line(tree, alt), depth: depth + 1, main: false });
+        out.push(row(tree, alt, depth + 1, false));
         walk(alt, depth + 1, false);
       }
       at = next;
@@ -45,7 +47,13 @@ export function rows(tree: Tree): Row[] {
   return out;
 }
 
-const line = (tree: Tree, node: number): string | null => tree.nodes[node]?.line ?? null;
+const row = (tree: Tree, node: number, depth: number, main: boolean): Row => ({
+  node,
+  line: tree.nodes[node]?.line ?? null,
+  fell: tree.nodes[node]?.fell ?? [],
+  depth,
+  main,
+});
 
 /** The position one move back from `at`, or one on along the line it is in: the game's own line, or a
  * variation's first continuation. */

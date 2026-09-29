@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved for implementation (v4.1). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7); v2.4 the first search player, Diogenes v0.1 (6.8); v2.5 the scaffold of the first neural approach, Achilles v0.0 (6.9); v2.6 the first trained network, Achilles v0.1, and the training support it needs (6.10, 10); v3.0 rules v3, in which depth comes only from supporters that face the same way, and Diogenes v0.2 (3.3, 4, 6.8); v4.0 rules v4, in which each direction's armor meets the strikes from that direction (3.3, 4); v4.1 Diogenes v0.2 as the browser's opponent, with a fourth strength of 100,000 simulations (7, 9.2). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
+| **Status** | Approved for implementation (v4.2). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7); v2.4 the first search player, Diogenes v0.1 (6.8); v2.5 the scaffold of the first neural approach, Achilles v0.0 (6.9); v2.6 the first trained network, Achilles v0.1, and the training support it needs (6.10, 10); v3.0 rules v3, in which depth comes only from supporters that face the same way, and Diogenes v0.2 (3.3, 4, 6.8); v4.0 rules v4, in which each direction's armor meets the strikes from that direction (3.3, 4); v4.1 Diogenes v0.2 as the browser's opponent, with a fourth strength of 100,000 simulations (7, 9.2); v4.2 marks in the notation for the hoplites that fall and the points scored (5.4, 5.6, 9.3). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
@@ -375,10 +375,15 @@ The codes are `N NE SE S SW NW`, for f = 0..5.
 - **Two-tile step:** written the same way, to the tile two away, for example `e3-f5:N`. The tile between is not written: whichever clear path the piece took, it ends in the same place facing the same way.
 - **Turn in place:** `<tile>:<facing>`, for example `g5:NE`.
 
-### 5.4 Combat choices
+### 5.4 Combat choices and marks
 
 - One side's assignment is written `<side letter>: <striker>><target> ...`, listing only strikers that had two options, in canonical tile order. For example: `A: g6>f6`.
 - An empty assignment is omitted.
+- **Marks** say what a turn's combat did:
+  - `x<tile>` for each hoplite that fell, named by the tile it fell on, in canonical tile order;
+  - then `+A` or `+S` if the next turn's scoring moment gave that side a point (3.5).
+  - Marks are separated by single spaces, for example `xf5 xf6` or `xc4 +A`. A turn in which nothing fell and nobody scored has none.
+  - The point goes with the turn it follows, which is where the board shows it, so a game won on the centre ends with its fifth point on the last line.
 
 ### 5.5 Positions (PPN, Phalanx Position Notation)
 
@@ -419,7 +424,11 @@ A game record is a text file in a PGN-like format. Tags come first, one per line
 ```
 
 - v1 records carry no clock readings.
-- A game that ends by time or resignation while assignments are pending ends its record with the bare action of that turn.
+- **Each turn line** is the turn's number, its action, each side's assignment if it has one, then its marks (5.4). For example, `28. b4-b3:NE [S: b3>c4] xc4 +A`: Athens' c4 fell, and Athens scored at turn 29's scoring moment.
+  - The marks are always printed.
+  - A record may leave them out, as every record written before v4.2 does; it still replays.
+  - Marks a line has must be exactly what the turn's combat did, or the record is refused.
+- A game that ends by time or resignation while assignments are pending ends its record with the bare action of that turn, which has no marks.
 - A position tag `[Position "<PPN>"]` may replace the standard start for test games.
 - **Round-trip laws:**
   - printing the parse of any record or position returns it in canonical form;
@@ -819,6 +828,7 @@ A clock mode is chosen for each game in the New game screen. It applies to games
   - Resign, which asks for confirmation inside the page;
   - Undo, in local test games only.
 - **Move history:** the moves in notation, as a tree.
+  - Each turn's marks (5.4) take the colour of the side they belong to: a fallen hoplite's side, or the scorer's. Athens is blue and Sparta red.
   - In any game you can step back and forth through the moves (click a move, or use ← and →) to see each position. While a game is live this is view-only, and one control returns to the live position.
   - In local test games, and in any game once it has ended, playing a different move from an earlier position starts a **variation**: a branch shown indented in the tree, like a chess analysis board. The main line stays the game as played. In a variation you enter both sides' target choices openly, and the board moves to the result at once, without the combat presentation.
   - A move taken back with Undo stays in the tree as a variation.
@@ -1351,6 +1361,12 @@ The owner decided the items above. I made the calls in the design document's tab
 2. **A fourth strength,** 100,000 simulations (9.2). 10,000 stays the default.
 3. **His times in WebAssembly were measured again** (BENCHMARKS.md), and the New game screen's notes follow them. At 30,000 a move now takes about a tenth of a second, where the first measurement found a quarter.
 
+**v4.2 (2026-09-30): marks in the notation.** After beating Diogenes v0.2 at 100,000 simulations, the owner asked: "we should probably add to the notation when a hoplite dies and when a point is scored, what do you think? like it is displayed". Offered three styles, the owner chose "x and +".
+
+1. **Marks** (5.4): each turn line ends with `x<tile>` for each hoplite that fell, in tile order, then `+A` or `+S` for a point. For example, `28. b4-b3:NE [S: b3>c4] xc4 +A`.
+2. **Records** (5.6) always print them. A record without them, like every record written before, still replays, and marks that are not what the combat did are refused.
+3. **The move list** (9.3) colours each mark by its side.
+
 ---
 
 ## Appendix A: decision provenance
@@ -1387,5 +1403,6 @@ The owner decided the items above. I made the calls in the design document's tab
 | Diogenes v0.1: PUCT with c growing by AlphaZero's schedule; regret matching+ in the table version at joint picks, passing up the table's value; holding the centre in the leaf value; quicker wins count a little more; Claude writes it all | owner (2026-09-27); `working/design-diogenes.md` |
 | Diogenes v0.2: at every pick his search settles, the only assignment that deals damage, when exactly one does; no effect on moves; never on Achilles | owner, after the standoff (2026-09-29); `working/design-v3-diogenes-v0.2.md` |
 | The browser's opponent: Diogenes v0.2, at 3,000, 10,000, 30,000 or 100,000 simulations a move | owner, asking to play him at 100,000 (2026-09-29) |
+| Marks in the notation: `x<tile>` for each hoplite that fell and `+A` or `+S` for a point, at the end of each turn line; old records still replay | owner, choosing "x and +" (2026-09-29) |
 | Achilles v0.0, the first neural approach's scaffold: network-guided search on Diogenes' engine, a pretend network only for testing, AlphaZero's settings; a new model and version for every dramatic shift in approach | owner (2026-09-27); `working/design-achilles.md` |
 | Achilles v0.1, the first trained network: self-play alone, the acting side's view with a side flag, win-draw-loss values, a transformer with position vectors per displacement, every setting a knob, the Diogenes ladder, a local registry | owner (2026-09-27); `working/design-achilles-v0.1.md` |

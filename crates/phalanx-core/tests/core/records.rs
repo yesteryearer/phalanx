@@ -1,12 +1,29 @@
 //! Game records on random play (spec 5.6): every game, under any ruleset, prints and parses back
 //! unchanged, including games cut short by time or resignation, and records copied while a combat's
-//! picks are still secret.
+//! picks are still secret; and without its marks (spec 5.4), as records written before them, it replays
+//! the same.
 
 use phalanx_core::{Assignment, Labels, Outcome, Reason, Record, Ruleset, Side};
 use proptest::prelude::*;
 
 use crate::support::rng::{SplitMix64, random_game};
 use crate::support::strategies::arb_params;
+
+/// The text with each turn line's marks taken off, as records written before the marks have it.
+fn without_marks(text: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let mut words: Vec<&str> = line.split(' ').collect();
+            while !line.starts_with('[')
+                && words.len() > 2
+                && words.last().is_some_and(|w| w.starts_with('x') || w.starts_with('+'))
+            {
+                words.pop();
+            }
+            words.join(" ") + "\n"
+        })
+        .collect()
+}
 
 /// Where a record stops following its game.
 #[derive(Clone, Copy, Debug)]
@@ -65,6 +82,7 @@ proptest! {
             record.finish(Outcome { winner, reason }).unwrap();
         }
         let text = record.to_string();
-        prop_assert_eq!(Record::parse(&text), Ok(record), "{}", text);
+        prop_assert_eq!(Record::parse(&text), Ok(record.clone()), "{}", text);
+        prop_assert_eq!(Record::parse(&without_marks(&text)), Ok(record), "{}", text);
     }
 }

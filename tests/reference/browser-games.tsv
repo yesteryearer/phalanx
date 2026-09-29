@@ -1,376 +1,377 @@
 # Games for the browser tests, played by the engine: uniformly random, from the standard start.
 # Written by crates/phalanx-core/tests/core/games.rs, which checks the file on every run and
-# rewrites it under PHALANX_BLESS=1. Columns: game (its seed), turn, action, Athens' picks, Sparta's.
-s176	1	d2:SW		
-s176	2	g8:SW		
-s176	3	c2-b3:NW		
-s176	4	g8-f6:NW		
-s176	5	d2-c3:N		
-s176	6	e8:N		
-s176	7	c1-d3:NE		
-s176	8	h8-h7:SW		
-s176	9	c3-c4:NE		
-s176	10	g9-g7:SW		
-s176	11	e1:S		
-s176	12	f6:SE		
-s176	13	b3-b4:N		
-s176	14	f8:SE		
-s176	15	a2:SW		
-s176	16	d8-d7:SE		
-s176	17	d1-e3:NE		
-s176	18	f6:NW		
-s176	19	f2-g4:SW		
-s176	20	h7-g6:SE		
-s176	21	e3:SE		
-s176	22	i8-h8:N		
-s176	23	g4:NE		
-s176	24	f8-d6:S		
-s176	25	b1-d2:S		
-s176	26	h9-g8:S		
-s176	27	d3-d4:NE		
-s176	28	g8-f7:SW		
-s176	29	e2-f2:NE		
-s176	30	i9-h9:S		
-s176	31	e1:NW		
-s176	32	e9-c7:SW		
-s176	33	g4-g5:NW		
-s176	34	g6:N		
-s176	35	g5:N		
-s176	36	h9-g8:NW		
-s176	37	f2:SW		
-s176	38	g8-g9:SW		
-s176	39	d2-e2:NE		
-s176	40	g9:NW		
-s176	41	b4-a4:N		
-s176	42	d6-d5:S		S: d5>d4
-s176	43	a1-c2:SE		S: d5>d4
-s176	44	f9-e7:S		S: d5>d4
-s176	45	b2-a3:N		S: d5>d4
-s176	46	e8:SW		
-s176	47	e2:SE		
-s176	48	f6-e5:S		
-s176	49	a3:SE		
-s176	50	g7-g8:NE		
-s176	51	c2-c1:SW		
-s176	52	e7-e6:S		
-s176	53	c4-c5:N		
-s176	54	g9-f8:SE		
-s176	55	e3-f3:N		
-s176	56	c7:N		
-s176	57	g5-f5:SW		
-s176	58	g8-g9:NW		
-s176	59	c1-c2:N		
-s176	60	e8-d8:S		
-s176	61	f5-e4:NW		
-s176	62	d5-d4:SE		
-s176	63	c5-d5:S		
-s176	64	e6-e5:NE	A: e4>e5	
-s176	65	e2:S		
-s176	66	d8:NE		
-s176	67	c2:SE		
-s176	68	d7-c6:SW		
-s176	69	a4-b5:SE		
-s176	70	h8:NE		
-s176	71	e1-c1:NW		
-s176	72	f7-e7:S		
-s176	73	d5-e5:S		
-s176	74	d8:SW		
-s176	75	a3-b3:SE		
-s176	76	h8-h7:SE		
-s176	77	f2-e1:SE		
-s176	78	e7:SE		
-s176	79	b3-b2:SE		
-s176	80	e7-f7:SE		
-s176	81	a2:NW		
-s176	82	f7:S		
-s195	1	f2:NE		
-s195	2	g8-g6:SW		
-s195	3	c2:S		
-s195	4	f8-e7:SE		
-s195	5	b2-c3:N		
-s195	6	g9-g7:NE		
-s195	7	a2:SW		
-s195	8	g6-f6:SW		
-s195	9	c3-d3:SE		
-s195	10	h9:N		
-s195	11	d2-e3:NW		
-s195	12	h8-i7:SE		
-s195	13	a1-b3:NE		
-s195	14	e8-c6:SW		
-s195	15	f2-g4:NE		
-s195	16	i8-h7:SW		
-s195	17	b3-c4:NE		
-s195	18	g7:SE		
-s195	19	b1-a1:S		
-s195	20	h7:NW		
-s195	21	c4-c5:N		
-s195	22	i9-g8:N		
-s195	23	d3-e4:NW		
-s195	24	d8-e8:NE		
-s195	25	a1-b1:SE		
-s195	26	e8:SE		
-s195	27	d1-d2:N		
-s195	28	e7-f8:N		
-s195	29	e1-f2:SE		
-s195	30	h9-i9:NE		
-s195	31	g4:NW		
-s195	32	e9:NW		
-s195	33	c1-d1:SE		
-s195	34	g8:S		
-s195	35	d1:S		
-s195	36	h7-h8:NW		
-s195	37	c5-d6:N		
-s195	38	g7-h7:N		
-s195	39	d6-c6:S		
-s195	40	f6-e6:N		
-s195	41	d2:SW		
-s195	42	e6:S		
-s195	43	e2:SE		
-s195	44	f9-g9:S		
-s195	45	g4-h5:NW		
-s195	46	e6:NE		
-s195	47	e4:NE		
-s195	48	e6:SE		
-s195	49	h5-g5:SW		
-s195	50	g8-g7:SE		
-s195	51	c2-c1:SW		
-s195	52	h7:NW		
-s195	53	c6-d6:S		
-s195	54	g7-g6:S		
-s195	55	e3-f4:N		
-s195	56	g9:SW		
-s195	57	d2-d3:NW		
-s195	58	i9-i8:S		
-s195	59	f2-e1:S		
-s195	60	e8:SW		
-s195	61	d6-c6:NW		
-s195	62	e8-d7:NW		
-s195	63	e4-f5:SE		
-s195	64	i8:NE		
-s195	65	f4-g5:N		S: g6>f5
-s195	66	h8-g7:SW		S: g6>f5
-s195	67	d1:NE		
-s195	68	g9:N		
-s195	69	c1:S		
-s195	70	e6:S		
-s195	71	d1-d2:N		
-s195	72	e6-f6:NE		
-s195	73	e2-f3:N		
-s195	74	f8-f9:NE		
-s195	75	c6-b5:S		
-s195	76	d7:S		
-s195	77	b1:SW		
-s195	78	e9-c7:SE		
-s195	79	b5:SE		
-s195	80	g9:SE		
-s195	81	c1:SE		
-s195	82	i7-h6:SE	A: g5>g6	
-s195	83	d2-e3:N	A: g5>g6	
-s195	84	g9-h9:SE	A: g5>g6	
-s195	85	c1-d1:N	A: g5>g6	
-s195	86	i8-i9:SW	A: g5>g6	
-s195	87	f3-f4:N	A: g5>h6	
-s195	88	g7:SE	A: g5>g6	
-s195	89	d1:S	A: g5>h6	
-s195	90	f6-f5:SE		S: f5>g5
-s195	91	g5:NE		S: f5>f4
-s195	92	g7:S		S: f5>g5
-s195	93	a2:N		
-s195	94	g7-f7:N		
-s195	95	a2-c3:NW		
-s195	96	h7-g7:NW		
-s195	97	e3:NW		
-s195	98	f9-f8:S		
-s195	99	c3-b2:S		
-s195	100	g7-f6:S		
-s195	101	e3-d2:SE		
-s195	102	f6-e5:SW		
-s195	103	f4-g5:SE		
-s195	104	f8-e7:S		
-s195	105	d3-c3:SW		
-s195	106	i9:NE		
-s195	107	b2-c2:SE		
-s195	108	i9:N		
-s195	109	c2-c1:SE		
-s195	110	d7-c6:S		
-s195	111	b5:SW		
-s210	1	e2-d3:S		
-s210	2	f8-g7:N		
-s210	3	d2:SE		
-s210	4	e8:NE		
-s210	5	f2-e3:SW		
-s210	6	g8-e6:NW		
-s210	7	d1-f3:NE		
-s210	8	h8-f8:SW		
-s210	9	a2-b4:N		
-s210	10	e8:N		
-s210	11	b4-c4:NE		
-s210	12	h9:NE		
-s210	13	d2-d1:S		
-s210	14	d8-c6:NW		
-s210	15	e1-g3:NW		
-s210	16	i9-g8:N		
-s210	17	g3-g4:N		
-s210	18	f8-f7:SE		
-s210	19	e3-d2:S		
-s210	20	g9:SE		
-s210	21	g4-g5:NW		
-s210	22	e8-f8:N		
-s210	23	c4-c5:NE		
-s210	24	i8-i6:SE		
-s210	25	d1:SW		
-s210	26	e6:SE		
-s210	27	b2-d4:N		
-s210	28	e6-f6:N		
-s210	29	g5-g6:NW	A: g6>f6	
-s210	30	f6:SE	A: g6>g7	
-s210	31	f3:SW	A: g6>g7	
-s210	32	e9-d7:SW		
-s210	33	a1-b2:N		
-s210	34	f8:NE		
-s210	35	b2-b3:NE		
-s210	36	d7:SE		
-s210	37	c5-d6:NW	A: d6>c6	
-s210	38	c6-b6:S		
-s210	39	d4-d5:N		
-s210	40	b6-c6:SE	A: d6>d7	
-s210	41	d3-c3:SW	A: d6>c6	
-s210	42	d7-e7:SE		
-s210	43	c3:SE		
-s210	44	e7:SW		
-s210	45	g6-g7:N		
-s210	46	f9-e8:SE		
-s210	47	c3:NW		
-s210	48	g9-g7:SE		
-s210	49	c3-b2:S		
-s210	50	h9-h8:S		
-s210	51	c2-c4:NW		
-s210	52	h8:SW		
-s210	53	b3-b4:NW		
-s210	54	e7-d6:S		
-s210	55	c4-c5:NE		S: d6>d5
-s210	56	c6-d7:N		S: d6>d5
-s210	57	f3-e2:SE		S: d6>d5
-s210	58	f6-f5:SW		S: d6>c5
-s210	59	e2-f3:NW		S: d6>d5
-s210	60	h8-g8:S		
-s210	61	f3-f4:SW		
-s210	62	f7:S		
-s210	63	b2-a1:S		
-s210	64	f7-f6:NE		
-s210	65	f4-e3:NW		
-s210	66	f5-f4:NE		
-s210	67	b4:N		
-s210	68	e8-e7:SE		
-s210	69	c5-c4:SE		
-s210	70	d7-c7:S		
-s210	71	d5-e5:N		
-s210	72	f6-f7:SW		
-s210	73	a1:N		
-s210	74	c7:NW		
-s210	75	b4-b5:N		
-s210	76	g7-f6:NW		
-s210	77	c4-b3:SE		
-s210	78	f4-g4:NE		
-s210	79	b3:NE		
-s210	80	c7-d8:NW		
-s210	81	a1-a2:SW		
-s210	82	i6-h5:NW		
-s259	1	d2-e3:NE		
-s259	2	f8-g7:NE		
-s259	3	c2-d3:NW		
-s259	4	h8-i7:NE		
-s259	5	f2-h4:SE		
-s259	6	e8:NW		
-s259	7	b1:NE		
-s259	8	g7-g6:S		
-s259	9	e2-f2:N		
-s259	10	g6-f5:NW		
-s259	11	e3-f4:SE		
-s259	12	h9-g7:SW		
-s259	13	h4:S		
-s259	14	i9-h7:SE		
-s259	15	f4-e3:NW		
-s259	16	h7:S		
-s259	17	b2-b3:NW		
-s259	18	g7-f6:NW		
-s259	19	a2-a4:SW		
-s259	20	e8-c6:SW		
-s259	21	c1:NE		
-s259	22	e9-e7:NE		
-s259	23	c1-c2:N		
-s259	24	d8-c7:S		
-s259	25	d1-d2:N		
-s259	26	e7-e6:NE		
-s259	27	b3-b4:SW		
-s259	28	c7-d7:NE		
-s259	29	d2:NE		
-s259	30	i8-g7:S		
-s259	31	e1-e2:SW		
-s259	32	g9-e7:NW		
-s259	33	c2-c3:NW		
-s259	34	f5-e5:N		
-s259	35	b1:N		
-s259	36	g7:NW		
-s259	37	f2-g3:NE		
-s259	38	c6-b5:S		S: b5>a4
-s259	39	a4-a3:SW		
-s259	40	e7-e8:NW		
-s259	41	e3-e4:SW		
-s259	42	d7-d6:SE		
-s259	43	c3-b3:S		
-s259	44	e8-e9:NW		
-s259	45	b3-b2:NE		
-s259	46	d6-e7:NE		
-s259	47	b2:S		
-s259	48	f9-g9:N		
-s259	49	a3-a4:N		
-s259	50	g7-f7:N		
-s259	51	e2-e3:N		
-s259	52	f7:NE		
-s259	53	a4-a5:NW		
-s259	54	h7:SE		
-s259	55	a1-a3:SW		
-s259	56	h7:NE		
-s259	57	h4-g4:S		
-s259	58	g8-h8:SE		
-s259	59	g4-h4:NE		
-s259	60	h7-i8:NE		
-s259	61	a3-a4:N		
-s259	62	e9:SE		
-s259	63	b2:N		
-s259	64	f7:NW		
-s259	65	a5-b6:NE		
-s259	66	b5-b4:SW		
-s259	67	b1-c2:NE		
-s259	68	i7-i6:S		
-s259	69	b2:S		
-s259	70	e9:S		
-s259	71	e3:NE		
-s259	72	i6-h5:S		
-s259	73	e4-d4:N		
-s259	74	e9-e8:NE		
-s259	75	d3-e4:SE		
-s259	76	i8-i9:NE		
-s259	77	e4-f5:NE		
-s259	78	h8:NE		
-s259	79	b2-a2:S		
-s259	80	f7-g8:NW		
-s259	81	e3-f4:NW		
-s259	82	e7-f7:SE		
-s259	83	f5-g6:SE		
-s259	84	e8-e9:SW		
-s259	85	f4:S		
-s259	86	h8-i8:SE		
-s259	87	d4-e5:N	A: e5>f6	
-s259	88	b4-a4:N	A: e5>f6	
-s259	89	b6-c7:NE		
-s259	90	h5-g4:SE		
-s259	91	c2:SW		
-s259	92	a4:S		
-s259	93	c7-c6:S		
-s259	94	g4:NE		
-s259	95	f4-e3:S		
-s259	96	a4-b4:S		
-s259	97	e3-f3:S		
-s259	98	g4-g5:NW		
+# rewrites it under PHALANX_BLESS=1. Columns: game (its seed), turn, action, Athens' picks, Sparta's,
+# and the turn's marks.
+s176	1	d2:SW			
+s176	2	g8:SW			
+s176	3	c2-b3:NW			
+s176	4	g8-f6:NW			
+s176	5	d2-c3:N			
+s176	6	e8:N			
+s176	7	c1-d3:NE			
+s176	8	h8-h7:SW			
+s176	9	c3-c4:NE			
+s176	10	g9-g7:SW			
+s176	11	e1:S			
+s176	12	f6:SE			
+s176	13	b3-b4:N			
+s176	14	f8:SE			
+s176	15	a2:SW			
+s176	16	d8-d7:SE			
+s176	17	d1-e3:NE			
+s176	18	f6:NW			
+s176	19	f2-g4:SW			
+s176	20	h7-g6:SE			
+s176	21	e3:SE			
+s176	22	i8-h8:N			
+s176	23	g4:NE			
+s176	24	f8-d6:S			
+s176	25	b1-d2:S			
+s176	26	h9-g8:S			
+s176	27	d3-d4:NE			
+s176	28	g8-f7:SW			
+s176	29	e2-f2:NE			
+s176	30	i9-h9:S			
+s176	31	e1:NW			
+s176	32	e9-c7:SW			
+s176	33	g4-g5:NW			
+s176	34	g6:N			
+s176	35	g5:N			xg6
+s176	36	h9-g8:NW			
+s176	37	f2:SW			
+s176	38	g8-g9:SW			
+s176	39	d2-e2:NE			
+s176	40	g9:NW			
+s176	41	b4-a4:N			
+s176	42	d6-d5:S		S: d5>d4	
+s176	43	a1-c2:SE		S: d5>d4	
+s176	44	f9-e7:S		S: d5>d4	
+s176	45	b2-a3:N		S: d5>d4	xd4
+s176	46	e8:SW			
+s176	47	e2:SE			
+s176	48	f6-e5:S			
+s176	49	a3:SE			+S
+s176	50	g7-g8:NE			
+s176	51	c2-c1:SW			+S
+s176	52	e7-e6:S			
+s176	53	c4-c5:N			+S
+s176	54	g9-f8:SE			
+s176	55	e3-f3:N			+S
+s176	56	c7:N			
+s176	57	g5-f5:SW			
+s176	58	g8-g9:NW			
+s176	59	c1-c2:N			
+s176	60	e8-d8:S			xe5
+s176	61	f5-e4:NW			
+s176	62	d5-d4:SE			
+s176	63	c5-d5:S			
+s176	64	e6-e5:NE	A: e4>e5		xd4
+s176	65	e2:S			
+s176	66	d8:NE			
+s176	67	c2:SE			xe5
+s176	68	d7-c6:SW			
+s176	69	a4-b5:SE			
+s176	70	h8:NE			
+s176	71	e1-c1:NW			
+s176	72	f7-e7:S			xb5
+s176	73	d5-e5:S			
+s176	74	d8:SW			+A
+s176	75	a3-b3:SE			
+s176	76	h8-h7:SE			+A
+s176	77	f2-e1:SE			
+s176	78	e7:SE			+A
+s176	79	b3-b2:SE			
+s176	80	e7-f7:SE			+A
+s176	81	a2:NW			
+s176	82	f7:S			+A
+s195	1	f2:NE			
+s195	2	g8-g6:SW			
+s195	3	c2:S			
+s195	4	f8-e7:SE			
+s195	5	b2-c3:N			
+s195	6	g9-g7:NE			
+s195	7	a2:SW			
+s195	8	g6-f6:SW			
+s195	9	c3-d3:SE			
+s195	10	h9:N			
+s195	11	d2-e3:NW			
+s195	12	h8-i7:SE			
+s195	13	a1-b3:NE			
+s195	14	e8-c6:SW			
+s195	15	f2-g4:NE			
+s195	16	i8-h7:SW			
+s195	17	b3-c4:NE			
+s195	18	g7:SE			
+s195	19	b1-a1:S			
+s195	20	h7:NW			
+s195	21	c4-c5:N			
+s195	22	i9-g8:N			
+s195	23	d3-e4:NW			
+s195	24	d8-e8:NE			xc6
+s195	25	a1-b1:SE			
+s195	26	e8:SE			
+s195	27	d1-d2:N			
+s195	28	e7-f8:N			
+s195	29	e1-f2:SE			
+s195	30	h9-i9:NE			
+s195	31	g4:NW			
+s195	32	e9:NW			
+s195	33	c1-d1:SE			
+s195	34	g8:S			
+s195	35	d1:S			
+s195	36	h7-h8:NW			
+s195	37	c5-d6:N			
+s195	38	g7-h7:N			
+s195	39	d6-c6:S			
+s195	40	f6-e6:N			
+s195	41	d2:SW			
+s195	42	e6:S			
+s195	43	e2:SE			
+s195	44	f9-g9:S			
+s195	45	g4-h5:NW			
+s195	46	e6:NE			
+s195	47	e4:NE			
+s195	48	e6:SE			
+s195	49	h5-g5:SW			
+s195	50	g8-g7:SE			
+s195	51	c2-c1:SW			
+s195	52	h7:NW			
+s195	53	c6-d6:S			
+s195	54	g7-g6:S			
+s195	55	e3-f4:N			
+s195	56	g9:SW			
+s195	57	d2-d3:NW			xg5
+s195	58	i9-i8:S			
+s195	59	f2-e1:S			
+s195	60	e8:SW			
+s195	61	d6-c6:NW			
+s195	62	e8-d7:NW			
+s195	63	e4-f5:SE			
+s195	64	i8:NE			
+s195	65	f4-g5:N		S: g6>f5	
+s195	66	h8-g7:SW		S: g6>f5	xf5
+s195	67	d1:NE			
+s195	68	g9:N			
+s195	69	c1:S			
+s195	70	e6:S			
+s195	71	d1-d2:N			
+s195	72	e6-f6:NE			
+s195	73	e2-f3:N			
+s195	74	f8-f9:NE			
+s195	75	c6-b5:S			
+s195	76	d7:S			
+s195	77	b1:SW			
+s195	78	e9-c7:SE			
+s195	79	b5:SE			
+s195	80	g9:SE			
+s195	81	c1:SE			
+s195	82	i7-h6:SE	A: g5>g6		
+s195	83	d2-e3:N	A: g5>g6		
+s195	84	g9-h9:SE	A: g5>g6		
+s195	85	c1-d1:N	A: g5>g6		
+s195	86	i8-i9:SW	A: g5>g6		
+s195	87	f3-f4:N	A: g5>h6		
+s195	88	g7:SE	A: g5>g6		
+s195	89	d1:S	A: g5>h6		xh6
+s195	90	f6-f5:SE		S: f5>g5	
+s195	91	g5:NE		S: f5>f4	
+s195	92	g7:S		S: f5>g5	xg5
+s195	93	a2:N			
+s195	94	g7-f7:N			
+s195	95	a2-c3:NW			
+s195	96	h7-g7:NW			
+s195	97	e3:NW			
+s195	98	f9-f8:S			
+s195	99	c3-b2:S			
+s195	100	g7-f6:S			
+s195	101	e3-d2:SE			
+s195	102	f6-e5:SW			
+s195	103	f4-g5:SE			+S
+s195	104	f8-e7:S			xg5
+s195	105	d3-c3:SW			+S
+s195	106	i9:NE			
+s195	107	b2-c2:SE			+S
+s195	108	i9:N			
+s195	109	c2-c1:SE			+S
+s195	110	d7-c6:S			
+s195	111	b5:SW			+S
+s210	1	e2-d3:S			
+s210	2	f8-g7:N			
+s210	3	d2:SE			
+s210	4	e8:NE			
+s210	5	f2-e3:SW			
+s210	6	g8-e6:NW			
+s210	7	d1-f3:NE			
+s210	8	h8-f8:SW			
+s210	9	a2-b4:N			
+s210	10	e8:N			
+s210	11	b4-c4:NE			
+s210	12	h9:NE			
+s210	13	d2-d1:S			
+s210	14	d8-c6:NW			
+s210	15	e1-g3:NW			
+s210	16	i9-g8:N			
+s210	17	g3-g4:N			
+s210	18	f8-f7:SE			
+s210	19	e3-d2:S			
+s210	20	g9:SE			
+s210	21	g4-g5:NW			
+s210	22	e8-f8:N			
+s210	23	c4-c5:NE			
+s210	24	i8-i6:SE			
+s210	25	d1:SW			
+s210	26	e6:SE			
+s210	27	b2-d4:N			
+s210	28	e6-f6:N			
+s210	29	g5-g6:NW	A: g6>f6		
+s210	30	f6:SE	A: g6>g7		
+s210	31	f3:SW	A: g6>g7		xg7
+s210	32	e9-d7:SW			
+s210	33	a1-b2:N			
+s210	34	f8:NE			
+s210	35	b2-b3:NE			
+s210	36	d7:SE			
+s210	37	c5-d6:NW	A: d6>c6		
+s210	38	c6-b6:S			
+s210	39	d4-d5:N			
+s210	40	b6-c6:SE	A: d6>d7		
+s210	41	d3-c3:SW	A: d6>c6		
+s210	42	d7-e7:SE			
+s210	43	c3:SE			
+s210	44	e7:SW			
+s210	45	g6-g7:N			xd6
+s210	46	f9-e8:SE			xg7 xg8
+s210	47	c3:NW			
+s210	48	g9-g7:SE			
+s210	49	c3-b2:S			
+s210	50	h9-h8:S			
+s210	51	c2-c4:NW			
+s210	52	h8:SW			
+s210	53	b3-b4:NW			
+s210	54	e7-d6:S			
+s210	55	c4-c5:NE		S: d6>d5	
+s210	56	c6-d7:N		S: d6>d5	
+s210	57	f3-e2:SE		S: d6>d5	
+s210	58	f6-f5:SW		S: d6>c5	
+s210	59	e2-f3:NW		S: d6>d5	xd6
+s210	60	h8-g8:S			
+s210	61	f3-f4:SW			
+s210	62	f7:S			
+s210	63	b2-a1:S			
+s210	64	f7-f6:NE			
+s210	65	f4-e3:NW			
+s210	66	f5-f4:NE			
+s210	67	b4:N			
+s210	68	e8-e7:SE			
+s210	69	c5-c4:SE			
+s210	70	d7-c7:S			
+s210	71	d5-e5:N			
+s210	72	f6-f7:SW			+A
+s210	73	a1:N			
+s210	74	c7:NW			+A
+s210	75	b4-b5:N			
+s210	76	g7-f6:NW			
+s210	77	c4-b3:SE			xf6
+s210	78	f4-g4:NE			+A
+s210	79	b3:NE			
+s210	80	c7-d8:NW			+A
+s210	81	a1-a2:SW			
+s210	82	i6-h5:NW			+A
+s259	1	d2-e3:NE			
+s259	2	f8-g7:NE			
+s259	3	c2-d3:NW			
+s259	4	h8-i7:NE			
+s259	5	f2-h4:SE			
+s259	6	e8:NW			
+s259	7	b1:NE			
+s259	8	g7-g6:S			
+s259	9	e2-f2:N			
+s259	10	g6-f5:NW			
+s259	11	e3-f4:SE			
+s259	12	h9-g7:SW			
+s259	13	h4:S			
+s259	14	i9-h7:SE			
+s259	15	f4-e3:NW			
+s259	16	h7:S			
+s259	17	b2-b3:NW			
+s259	18	g7-f6:NW			
+s259	19	a2-a4:SW			
+s259	20	e8-c6:SW			
+s259	21	c1:NE			
+s259	22	e9-e7:NE			
+s259	23	c1-c2:N			
+s259	24	d8-c7:S			
+s259	25	d1-d2:N			
+s259	26	e7-e6:NE			
+s259	27	b3-b4:SW			
+s259	28	c7-d7:NE			
+s259	29	d2:NE			
+s259	30	i8-g7:S			
+s259	31	e1-e2:SW			
+s259	32	g9-e7:NW			
+s259	33	c2-c3:NW			
+s259	34	f5-e5:N			
+s259	35	b1:N			+S
+s259	36	g7:NW			
+s259	37	f2-g3:NE			+S
+s259	38	c6-b5:S		S: b5>a4	
+s259	39	a4-a3:SW			+S
+s259	40	e7-e8:NW			
+s259	41	e3-e4:SW			
+s259	42	d7-d6:SE			xb4
+s259	43	c3-b3:S			
+s259	44	e8-e9:NW			
+s259	45	b3-b2:NE			
+s259	46	d6-e7:NE			
+s259	47	b2:S			
+s259	48	f9-g9:N			
+s259	49	a3-a4:N			
+s259	50	g7-f7:N			
+s259	51	e2-e3:N			
+s259	52	f7:NE			
+s259	53	a4-a5:NW			
+s259	54	h7:SE			
+s259	55	a1-a3:SW			
+s259	56	h7:NE			
+s259	57	h4-g4:S			
+s259	58	g8-h8:SE			
+s259	59	g4-h4:NE			
+s259	60	h7-i8:NE			
+s259	61	a3-a4:N			
+s259	62	e9:SE			
+s259	63	b2:N			
+s259	64	f7:NW			
+s259	65	a5-b6:NE			
+s259	66	b5-b4:SW			
+s259	67	b1-c2:NE			
+s259	68	i7-i6:S			
+s259	69	b2:S			xa4
+s259	70	e9:S			
+s259	71	e3:NE			
+s259	72	i6-h5:S			
+s259	73	e4-d4:N			
+s259	74	e9-e8:NE			xe5
+s259	75	d3-e4:SE			xh4
+s259	76	i8-i9:NE			
+s259	77	e4-f5:NE			
+s259	78	h8:NE			
+s259	79	b2-a2:S			
+s259	80	f7-g8:NW			
+s259	81	e3-f4:NW			
+s259	82	e7-f7:SE			
+s259	83	f5-g6:SE			
+s259	84	e8-e9:SW			
+s259	85	f4:S			
+s259	86	h8-i8:SE			
+s259	87	d4-e5:N	A: e5>f6		
+s259	88	b4-a4:N	A: e5>f6		xf6
+s259	89	b6-c7:NE			
+s259	90	h5-g4:SE			xe6 +A
+s259	91	c2:SW			
+s259	92	a4:S			+A
+s259	93	c7-c6:S			xg3
+s259	94	g4:NE			+A
+s259	95	f4-e3:S			
+s259	96	a4-b4:S			+A
+s259	97	e3-f3:S			
+s259	98	g4-g5:NW			+A
