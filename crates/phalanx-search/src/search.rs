@@ -143,6 +143,8 @@ pub enum SearchError {
     /// The root noise was not noise: a weight outside 0 to 1, or a concentration that is not finite and
     /// above 0 (spec 6.10).
     Noise,
+    /// The game's pick filter gave an option past the player's count (design-v3-diogenes-v0.2 D2).
+    Filter,
 }
 
 /// What decides at a vertex of the search's tree: at its root ([`Search::root`]), or anywhere in it
@@ -560,9 +562,10 @@ impl<G: Game> Search<G> {
     }
 
     /// Where one player chooses at the vertex `at`: each option as the search weighs it now, in option
-    /// order, written into `out` after clearing it; and the option the next simulation through `at` takes
-    /// (design-achilles 1.5). `None`, with `out` empty, at a vertex where one player does not choose, or
-    /// whose options are not yet set up, or past the end.
+    /// order, written into `out` after clearing it; and the option the search's rule takes next through
+    /// `at` (design-achilles 1.5), which at a pick the game's filter may still replace
+    /// (design-v3-diogenes-v0.2 D2). `None`, with `out` empty, at a vertex where one player does not
+    /// choose, or whose options are not yet set up, or past the end.
     pub fn weigh(&self, at: usize, out: &mut Vec<Weighed>) -> Option<u32> {
         out.clear();
         let vertex = self.tree.get(at)?;
@@ -747,11 +750,28 @@ impl<G: Game> Search<G> {
             (vertex.kind, vertex.created, vertex.options)
         };
         match kind {
-            Kind::Move(player) | Kind::Pick(player, _) => {
+            Kind::Move(player) => {
                 if created < options {
                     return self.create(game, eval, at, [created, 0]);
                 }
                 Ok(Step::Into(self.puct(at, player)))
+            }
+            Kind::Pick(player, _) => {
+                if created < options {
+                    return self.create(game, eval, at, [created, 0]);
+                }
+                // The game's filter has the last word on PUCT's choice (design-v3-diogenes-v0.2 D2).
+                // Every option has a child by now; one past the count has none, and stops the search.
+                let chosen = self.puct(at, player);
+                let option = self.tree[chosen].option[0];
+                let picked = game.filter_pick(&self.tree[at].state, player, option);
+                if picked == option {
+                    return Ok(Step::Into(chosen));
+                }
+                self.children(at)
+                    .find(|&child| self.tree[child].option == [picked, 0])
+                    .map(Step::Into)
+                    .ok_or(SearchError::Filter)
             }
             Kind::Pair([n0, n1]) => {
                 let combinations = u64::from(n0) * u64::from(n1);
@@ -761,7 +781,16 @@ impl<G: Game> Search<G> {
                     let next = [created / n1, created % n1];
                     return self.create(game, eval, at, next);
                 }
-                let picks = self.draw_picks(at, [n0, n1], rng);
+                let drawn = self.draw_picks(at, [n0, n1], rng);
+                // The game's filter has the last word on each player's draw (design-v3-diogenes-v0.2 D2).
+                let state = &self.tree[at].state;
+                let picks = [
+                    game.filter_pick(state, Player::First, drawn[0]),
+                    game.filter_pick(state, Player::Second, drawn[1]),
+                ];
+                if picks[0] >= n0 || picks[1] >= n1 {
+                    return Err(SearchError::Filter);
+                }
                 let found = self.children(at).find(|&child| self.tree[child].option == picks);
                 match found {
                     Some(child) => Ok(Step::Into(child)),

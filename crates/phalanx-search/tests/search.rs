@@ -426,3 +426,121 @@ fn draw_takes_the_first_option_whose_running_sum_passes() {
     assert_eq!(draw(&[0.5, 0.5, 0.0], 1.0), 1, "past the end: the last with any weight");
     assert_eq!(draw(&[], 0.5), 0);
 }
+
+/// A toy whose picks pass through a last-line filter (design-v3-diogenes-v0.2 D2): a player's option
+/// `from` is played as `to`, and every call is counted.
+struct Filtered {
+    game: Explicit,
+    filters: [Option<(u32, u32)>; 2],
+    calls: core::cell::Cell<u32>,
+}
+
+impl Filtered {
+    fn new(game: Explicit, filters: [Option<(u32, u32)>; 2]) -> Filtered {
+        Filtered { game, filters, calls: core::cell::Cell::new(0) }
+    }
+}
+
+impl Game for Filtered {
+    type State = u16;
+    type Action = u16;
+
+    fn node(&self, s: &u16) -> Node {
+        self.game.node(s)
+    }
+
+    fn actions(&self, s: &u16, out: &mut Vec<u16>) {
+        self.game.actions(s, out);
+    }
+
+    fn play(&self, s: &u16, a: u16) -> Option<u16> {
+        self.game.play(s, a)
+    }
+
+    fn play_joint(&self, s: &u16, picks: [u32; 2]) -> Option<u16> {
+        self.game.play_joint(s, picks)
+    }
+
+    fn filter_pick(&self, _: &u16, player: Player, option: u32) -> u32 {
+        self.calls.set(self.calls.get() + 1);
+        match self.filters[player.index()] {
+            Some((from, to)) if from == option => to,
+            _ => option,
+        }
+    }
+}
+
+/// Only the first player picks: option 0 loses 1, and option 1 wins 1.
+const ONE_PICK: Explicit =
+    Explicit(&[Spot::Joint([2, 1], &[1, 2]), Spot::Over(-1.0), Spot::Over(1.0)]);
+
+/// Each root option's visits and the root's value, as bits.
+fn root<G: Game>(s: &Search<G>, options: u32) -> (Vec<u32>, u32) {
+    ((0..options).map(|o| s.visits(o)).collect(), s.value().to_bits())
+}
+
+#[test]
+fn the_filter_has_the_last_word_where_one_player_picks() {
+    // Unfiltered, PUCT tries the losing option again now and then.
+    let mut plain = Search::new(with(200));
+    plain.run(&ONE_PICK, &0, &mut Zero, &mut SplitMix64::new(1)).unwrap();
+    assert!(plain.visits(0) > 1, "{}", plain.visits(0));
+    // Filtered, option 0 keeps its first visit only: every later choice of it is played as option 1.
+    let game = Filtered::new(ONE_PICK, [Some((0, 1)), None]);
+    let mut s = Search::new(with(200));
+    s.run(&game, &0, &mut Zero, &mut SplitMix64::new(1)).unwrap();
+    assert_eq!((s.visits(0), s.visits(1)), (1, 199));
+    assert_eq!(game.calls.get(), 198, "once for each simulation after both options' first");
+    assert_eq!(s.best(), Some(1));
+}
+
+#[test]
+fn the_filter_has_the_last_word_for_each_player_where_both_pick() {
+    // Matching pennies, with the first player's 0 played as 1 and the second's 1 as 0. Every combination
+    // is tried once; after that each draw is played as (1, 0), and the rest are not refined.
+    let game = Filtered::new(PENNIES, [Some((0, 1)), Some((1, 0))]);
+    let mut s = Search::new(with(200));
+    s.run(&game, &0, &mut Zero, &mut SplitMix64::new(1)).unwrap();
+    // The root's combinations row by row: (0, 0), (0, 1), (1, 0), (1, 1).
+    assert_eq!(root(&s, 4).0, [1, 1, 197, 1]);
+    assert_eq!(
+        game.calls.get(),
+        2 * 196,
+        "each player's pick, for each draw after the table's four"
+    );
+}
+
+#[test]
+fn moves_never_pass_through_the_filter() {
+    let game = Filtered::new(MINIMAX, [Some((0, 1)), Some((0, 1))]);
+    let mut s = Search::new(with(300));
+    s.run(&game, &0, &mut Zero, &mut SplitMix64::new(1)).unwrap();
+    assert_eq!(game.calls.get(), 0);
+    let mut plain = Search::new(with(300));
+    plain.run(&MINIMAX, &0, &mut Zero, &mut SplitMix64::new(1)).unwrap();
+    assert_eq!(root(&s, 3), root(&plain, 3), "and the search is the unfiltered one");
+}
+
+#[test]
+fn a_filter_that_changes_nothing_leaves_the_search_as_it_was() {
+    for (game, options) in [(ONE_PICK, 2), (PENNIES, 4), (BIASED_RPS, 9), (MOVE_THEN_JOINT, 3)] {
+        let filtered = Filtered::new(game, [None, None]);
+        let mut a = Search::new(with(500));
+        a.run(&filtered, &0, &mut Zero, &mut SplitMix64::new(7)).unwrap();
+        let mut b = Search::new(with(500));
+        b.run(&game, &0, &mut Zero, &mut SplitMix64::new(7)).unwrap();
+        assert_eq!(root(&a, options), root(&b, options), "{game:?}");
+        assert_eq!(a.nodes(), b.nodes(), "{game:?}");
+    }
+}
+
+#[test]
+fn a_filter_past_the_options_stops_the_search() {
+    // The first player's 0 played as 2, where it has two options; and the second's 0, at pennies.
+    let one = Filtered::new(ONE_PICK, [Some((0, 2)), None]);
+    let mut s = Search::new(with(200));
+    assert_eq!(s.run(&one, &0, &mut Zero, &mut SplitMix64::new(1)), Err(SearchError::Filter));
+    let both = Filtered::new(PENNIES, [None, Some((0, 2))]);
+    let mut s = Search::new(with(200));
+    assert_eq!(s.run(&both, &0, &mut Zero, &mut SplitMix64::new(1)), Err(SearchError::Filter));
+}

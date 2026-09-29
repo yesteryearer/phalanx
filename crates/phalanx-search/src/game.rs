@@ -54,6 +54,8 @@ pub enum Node {
 ///   Any other action or pick gives `None`: no call panics, and a search that passes the wrong position's
 ///   action finds out at once.
 /// - Every sequence of plays reaches [`Node::Over`].
+/// - [`filter_pick`](Game::filter_pick) gives an option below the player's count at the joint pick it is
+///   asked about.
 ///
 /// A game is a value the search borrows: every method takes `&self`, so searches on several threads can
 /// share one.
@@ -75,6 +77,17 @@ pub trait Game {
     /// The position after both players' picks, the first player's first, or `None` unless `s` is a
     /// joint pick and each pick is below its count.
     fn play_joint(&self, s: &Self::State, picks: [u32; 2]) -> Option<Self::State>;
+
+    /// The pick `player` makes at the joint pick `s` where the search's rule chose `option`: a last-line
+    /// filter a game may put on its picks, which by default changes nothing (design-v3-diogenes-v0.2 D1,
+    /// D2). The search asks it last, after its rule has chosen: of PUCT's choice where one player picks,
+    /// and of each player's draw where both do. Every option's first try is its own, and after that the
+    /// walk goes where the filter says; PUCT's scores, the priors and regret matching's arithmetic are as
+    /// they would be without it. A move never asks it, and neither does a network's choice where one
+    /// player picks (D5).
+    fn filter_pick(&self, _s: &Self::State, _player: Player, option: u32) -> u32 {
+        option
+    }
 }
 
 #[cfg(test)]
