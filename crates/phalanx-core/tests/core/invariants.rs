@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use phalanx_core::{
     Action, Assignment, KindStats, Options, Params, Phase, Pick, Reason, Ruleset, Side, State,
-    SupportRule, Sym, Symmetric, Tile,
+    SupportRule, Sym, Symmetric, TallyRule, Tile,
 };
 use proptest::prelude::*;
 
@@ -94,10 +94,16 @@ fn every_ending_is_reached_well_formed() {
 /// The largest ruleset spec 4 allows, with the hardest strikes and the longest games: radius 8, sixteen
 /// pieces a side, attack 9, depth 4 per supporter and 4 more on the centre against armor 0, breadth 3,
 /// health 20, 20 points and 200 rounds. The dev profile checks every addition for overflow. Under both
-/// support rules: v2's allows six supporters, the most depth there can be, and v3's five.
+/// support rules, v2's allowing six supporters, the most depth there can be, and v3's five; and under
+/// both tallies, the weakest direction's and v4's per direction.
 #[test]
 fn the_extreme_ruleset_plays_out() {
-    for support in [SupportRule::Front, SupportRule::Same] {
+    for (support, tally) in [
+        (SupportRule::Front, TallyRule::Weakest),
+        (SupportRule::Same, TallyRule::Weakest),
+        (SupportRule::Front, TallyRule::Direction),
+        (SupportRule::Same, TallyRule::Direction),
+    ] {
         let rules = Ruleset::new(Params {
             radius: 8,
             pieces_per_side: 16,
@@ -109,6 +115,7 @@ fn the_extreme_ruleset_plays_out() {
             points_to_win: 20,
             round_limit: 200,
             support,
+            tally,
         })
         .unwrap();
         let mut rng = SplitMix64::new(3);
