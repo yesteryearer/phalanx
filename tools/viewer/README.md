@@ -41,8 +41,10 @@ Run these from the repository root with `python/`'s environment. `PHALANX_RUN` n
 
 1. `(cd tools/viewer/probe && cargo build --release)`.
 2. `tools/viewer/probe/target/release/probe <simulations> 2` times two moves at a budget.
-3. `tools/viewer/probe/target/release/dioself <simulations> <games> out/dio [rounds]` plays the games at once from the real start. It writes each game as it ends and logs every move with its time.
-   - `rounds` sets the round limit: 60 by default, up to 200. A non-default limit is its own ruleset, such as `phalanx-custom:…,rounds=150` for 300 turns.
+3. `tools/viewer/probe/target/release/dioself <simulations> <games> out/dio [rounds] [version] [support]` plays the games at once from the real start. It writes each game as it ends and logs every move with its time.
+   - `rounds` sets the round limit: 60 by default, up to 200. A non-default limit is its own ruleset, such as `phalanx-custom:…,rounds=150,support=same` for 300 turns.
+   - `version` is Diogenes' version, `0.1` by default or `0.2`, and each game's data records it.
+   - `support` is the depth rule: `same`, rules v3's and the default, or `front`, rules v2's.
    - Each game records its ruleset, and `annotate_dio.py` reads positions under it.
 4. `python/.venv/bin/python tools/viewer/annotate_dio.py out/dio/games.json out/annotated.json`
 

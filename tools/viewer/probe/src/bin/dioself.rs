@@ -3,7 +3,8 @@
 //! seeds its pairs. Each game is written as the replay page's data the moment it ends, and every decision
 //! is logged with its time.
 //!
-//! Usage: dioself <simulations> <games> <out dir> [round limit, in rounds: 60 by default]
+//! Usage: dioself <simulations> <games> <out dir> [round limit, in rounds: 60 by default] [version: 0.1 or
+//! 0.2, 0.1 by default] [support: same, rules v3's and the default, or front, rules v2's]
 use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
@@ -11,7 +12,7 @@ use std::thread;
 use std::time::Instant;
 
 use phalanx_ai::{Diogenes, Player};
-use phalanx_core::{Action, Assignment, AssignmentError, Params, Ruleset, Side};
+use phalanx_core::{Action, Assignment, AssignmentError, Params, Ruleset, Side, SupportRule};
 use phalanx_search::{Settings, SplitMix64};
 
 fn quote(text: &str) -> String {
@@ -43,15 +44,19 @@ fn kind(a: &Action) -> usize {
     }
 }
 
-fn play(n: usize, simulations: u32, rules: &Ruleset, out: &PathBuf) -> String {
+fn play(n: usize, simulations: u32, rules: &Ruleset, v0_2: bool, out: &PathBuf) -> String {
     let rules = rules.clone();
     let mut g = SplitMix64::new(1 + u64::try_from(n).expect("a small number"));
     let seeds = [g.next_u64(), g.next_u64()];
     let settings = Settings { simulations, ..Settings::default() };
-    let mut players = [
-        Diogenes::new(rules.clone(), seeds[0], settings),
-        Diogenes::new(rules.clone(), seeds[1], settings),
-    ];
+    let build = |seed| {
+        if v0_2 {
+            Diogenes::v0_2(rules.clone(), seed, settings)
+        } else {
+            Diogenes::new(rules.clone(), seed, settings)
+        }
+    };
+    let mut players = [build(seeds[0]), build(seeds[1])];
     let board = rules.board();
     let mut s = rules.initial();
     let start = rules.show(&s).to_string();
@@ -122,9 +127,10 @@ fn play(n: usize, simulations: u32, rules: &Ruleset, out: &PathBuf) -> String {
     let reason = format!("{:?}", outcome.reason).to_lowercase();
     let minutes = began.elapsed().as_secs_f64() / 60.0;
     let game = format!(
-        "{{\"title\":\"Game {}\",\"rules\":{},\"roundLimit\":{},\"seeds\":[\"{}\",\"{}\"],\"simulations\":{simulations},\"winner\":\"{winner}\",\"reason\":{},\"turns\":{},\"minutes\":{minutes:.1},\"start\":{},\"plies\":[{}]}}",
+        "{{\"title\":\"Game {}\",\"rules\":{},\"version\":\"{}\",\"roundLimit\":{},\"seeds\":[\"{}\",\"{}\"],\"simulations\":{simulations},\"winner\":\"{winner}\",\"reason\":{},\"turns\":{},\"minutes\":{minutes:.1},\"start\":{},\"plies\":[{}]}}",
         n + 1,
         quote(&rules.to_string()),
+        if v0_2 { "0.2" } else { "0.1" },
         rules.params().round_limit,
         seeds[0],
         seeds[1],
@@ -144,13 +150,24 @@ fn main() {
     let games: usize = args.next().and_then(|a| a.parse().ok()).expect("games");
     let out = PathBuf::from(args.next().expect("an out dir"));
     let round_limit: u8 = args.next().map_or(60, |a| a.parse().expect("a round limit in rounds"));
-    let rules = Ruleset::new(Params { round_limit, ..Params::default() }).expect("a valid round limit: 1 to 200 rounds");
-    eprintln!("rules {rules}: {} turns at most", 2 * u16::from(round_limit));
+    let v0_2 = match args.next().as_deref() {
+        None | Some("0.1") => false,
+        Some("0.2") => true,
+        Some(other) => panic!("version {other:?}: 0.1 or 0.2"),
+    };
+    let support = match args.next().as_deref() {
+        None | Some("same") => SupportRule::Same,
+        Some("front") => SupportRule::Front,
+        Some(other) => panic!("support {other:?}: same or front"),
+    };
+    let rules = Ruleset::new(Params { round_limit, support, ..Params::default() }).expect("a valid round limit: 1 to 200 rounds");
+    let version = if v0_2 { "0.2" } else { "0.1" };
+    eprintln!("rules {rules}: {} turns at most; Diogenes v{version}", 2 * u16::from(round_limit));
     fs::create_dir_all(&out).expect("the out dir");
     let handles: Vec<_> = (0..games)
         .map(|n| {
             let (out, rules) = (out.clone(), rules.clone());
-            thread::spawn(move || play(n, simulations, &rules, &out))
+            thread::spawn(move || play(n, simulations, &rules, v0_2, &out))
         })
         .collect();
     let results: Vec<String> = handles.into_iter().map(|h| h.join().expect("a game")).collect();
