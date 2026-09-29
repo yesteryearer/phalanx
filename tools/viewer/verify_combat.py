@@ -2,16 +2,19 @@
 independently of the engine, and checks that health changes only in combat.
 
 For each turn: the strikers and their targets (the side's pick where a striker has two enemies in front),
-each strike's attack (1, plus depth, plus 1 on the centre), each defender's armor in the most exposed
+each strike's attack (1, plus depth, plus 1 on the centre; depth by the game's own ruleset, whose support rule
+is rules v2's or v3's), each defender's armor in the most exposed
 direction struck (front 1 + breadth, side 0, rear -1), the damage (attack less armor, rounded down, never
 below 0), and who falls; and that the position after the move carries every piece's health unchanged
 from the position before it, and the position after the combat is the one before it less the damage.
 
-Usage: verify_combat.py <replay json>..."""
+Usage: verify_combat.py <replay json>...; FORCE_RULES=<ruleset id> judges every game under that ruleset
+instead of its own, to show that the check tells the rules apart."""
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 
@@ -73,22 +76,30 @@ def front(t: tuple[int, int], f: int) -> list[tuple[int, int]]:
     return [at(t, (f + 4) % 6), at(t, (f + 5) % 6)]
 
 
-def supporters(board: dict, t: tuple[int, int]) -> list[tuple[int, int]]:
-    """Friends in the piece's rear tiles that have it in one of their front tiles (spec 3.3)."""
+def same_facing(rules: str) -> bool:
+    """Whether the ruleset is rules v3's for support: `phalanx-v3`, or a custom id that ends in
+    `support=same`. Every other id has rules v2's."""
+    return rules == "phalanx-v3" or rules.endswith(",support=same")
+
+
+def supporters(board: dict, t: tuple[int, int], same: bool) -> list[tuple[int, int]]:
+    """Friends in the piece's rear tiles that support it (spec 3.3): under rules v3, those that face the
+    same way; under rules v2, those that have it in one of their front tiles."""
     p = board[t]
     out = []
     for k in ((p["f"] + 1) % 6, (p["f"] + 2) % 6):
         n = at(t, k)
-        if n in board and board[n]["side"] == p["side"] and t in front(n, board[n]["f"]):
-            out.append(n)
+        if n in board and board[n]["side"] == p["side"]:
+            if (board[n]["f"] == p["f"]) if same else (t in front(n, board[n]["f"])):
+                out.append(n)
     return out
 
 
-def attack_half(board: dict, t: tuple[int, int]) -> int:
+def attack_half(board: dict, t: tuple[int, int], same: bool) -> int:
     """A strike's attack in half-points: 1, plus half a point for each supporter and for each distinct
     friend supporting one of them, plus 1 on the centre."""
-    first = supporters(board, t)
-    second = {s2 for s in first for s2 in supporters(board, s)}
+    first = supporters(board, t, same)
+    second = {s2 for s in first for s2 in supporters(board, s, same)}
     return 2 + len(first) + len(second) + (2 if t == CENTRE else 0)
 
 
@@ -101,7 +112,7 @@ def picks_of(texts: list[str]) -> dict[tuple[int, int], tuple[int, int]]:
     return out
 
 
-def combat(board: dict, picks: dict) -> tuple[list, dict]:
+def combat(board: dict, picks: dict, same: bool) -> tuple[list, dict]:
     strikes = []
     for t, p in board.items():
         enemies = [n for n in front(t, p["f"]) if n in board and board[n]["side"] != p["side"]]
@@ -113,7 +124,7 @@ def combat(board: dict, picks: dict) -> tuple[list, dict]:
             strikes.append((t, picks[t]))
     damage = {}
     for d in {d for _, d in strikes}:
-        total = sum(attack_half(board, s) for s, dd in strikes if dd == d)
+        total = sum(attack_half(board, s, same) for s, dd in strikes if dd == d)
         groups = {group(board[d], d, s) for s, dd in strikes if dd == d}
         armor = -1 if "rear" in groups else 0 if "side" in groups else 1 + breadth(board, d)
         damage[d] = max(0, total - 2 * armor) // 2
@@ -121,6 +132,8 @@ def combat(board: dict, picks: dict) -> tuple[list, dict]:
 
 
 def check(game: dict) -> tuple[int, int]:
+    # Games recorded before rules v3 carry no ruleset, and were all played under rules v2.
+    same = same_facing(os.environ.get("FORCE_RULES") or game.get("rules", "phalanx-v2"))
     before = parse(game["start"])
     combats = strikes_checked = 0
     for p in game["plies"]:
@@ -132,7 +145,7 @@ def check(game: dict) -> tuple[int, int]:
         for t in mid:
             if t in before and t not in moved:
                 assert mid[t] == before[t], f"turn {p['t']}: {name(t)} changed without moving"
-        strikes, damage = combat(mid, picks_of(p["picks"]))
+        strikes, damage = combat(mid, picks_of(p["picks"]), same)
         engine_strikes = sorted((tile(a), tile(d)) for a, d in p["strikes"])
         assert sorted(strikes) == engine_strikes, f"turn {p['t']}: strikes {sorted(strikes)} vs engine {engine_strikes}"
         engine_damage = {tile(d): n for d, n in p["hits"]}

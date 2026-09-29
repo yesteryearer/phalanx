@@ -47,10 +47,11 @@ Run these from the repository root with `python/`'s environment. `PHALANX_RUN` n
    - `support` is the depth rule: `same`, rules v3's and the default, or `front`, rules v2's.
    - Each game records its ruleset, and `annotate_dio.py` reads positions under it.
 4. `python/.venv/bin/python tools/viewer/annotate_dio.py out/dio/games.json out/annotated.json`
+   - **Games still being played:** `dioself` writes a game only when it ends. `tools/viewer/probe/target/release/logtogames out/dio/run.log <games> <ruleset id> <simulations> <version> > out/dio/snapshot.json` rebuilds every game so far from the log, through the engine; annotate that instead. The page shows each such game as in progress.
 
 **Then, for any of them:**
 
-- **Check the combats:** `python3 tools/viewer/verify_combat.py <the replayed json>` recomputes every strike, damage and fall from spec 3.3 and 3.7, independently of the engine.
+- **Check the combats:** `python3 tools/viewer/verify_combat.py <the replayed json>` recomputes every strike, damage and fall from spec 3.3 and 3.7, independently of the engine, with each game's own support rule, v2's or v3's. `FORCE_RULES=<ruleset id>` judges every game under that ruleset instead, which should fail wherever the rules differ.
 - **Read the game:** `python3 tools/viewer/facts.py out/annotated.json` lists each turn and the key moments of a self-play game. Write the texts in a folder like the examples.
 - **Build the page:** `python3 tools/viewer/build.py <kind> out/annotated.json <texts dir> out/page.html`
 

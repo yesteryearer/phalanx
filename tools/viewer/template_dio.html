@@ -439,7 +439,8 @@ h1 .lambda { color: var(--sparta); }
   const pct = (x) => (x > 0 && x < 0.005 ? "<1%" : Math.round(100 * x) + "%");
   const signed = (v) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2);
   const sideSpan = (sd) => '<span class="' + (sd === "A" ? "a" : "s") + '">' + SIDE[sd] + "</span>";
-  const resultText = (g) => g.winner === "D" ? "Drawn at turn " + g.turns : SIDE[g.winner] + " wins " + (REASONS[g.reason] || g.reason) + ", turn " + g.turns;
+  // A game still being played has the winner "?": its page is a snapshot.
+  const resultText = (g) => g.winner === "?" ? "In progress, turn " + g.turns : g.winner === "D" ? "Drawn at turn " + g.turns : SIDE[g.winner] + " wins " + (REASONS[g.reason] || g.reason) + ", turn " + g.turns;
   const duration = (m) => (m >= 60 ? Math.floor(m / 60) + " h " + Math.round(m % 60) + " min" : Math.round(m) + " min");
   const median = (xs) => { const s = xs.slice().sort((a, b) => a - b), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
 
@@ -453,19 +454,20 @@ h1 .lambda { color: var(--sparta); }
 
   // The games in figures, from the games themselves.
   (function tally() {
-    const wins = { A: 0, S: 0, D: 0 };
+    const wins = { A: 0, S: 0, D: 0, "?": 0 };
     for (const g of GAMES) wins[g.winner]++;
     const endings = {};
-    for (const g of GAMES) endings[g.reason] = (endings[g.reason] || 0) + 1;
+    for (const g of GAMES) if (g.winner !== "?") endings[g.reason] = (endings[g.reason] || 0) + 1;
     const mean = GAMES.reduce((a, g) => a + g.turns, 0) / GAMES.length;
     const seconds = GAMES.flatMap((g) => g.plies.map((p) => p.seconds));
+    const sofar = wins["?"] ? " so far" : "";
     const rows = [
-      ["Athens wins, Sparta wins, draws", wins.A + " · " + wins.S + " · " + wins.D],
-      ["Endings", Object.entries(endings).map(([r, n]) => n + " " + (REASONS[r] || r).replace(/^(on the|by|at the) /, "")).join(", ")],
-      ["Mean length", mean.toFixed(1) + " turns"],
+      ["Athens wins, Sparta wins, draws", wins.A + " · " + wins.S + " · " + wins.D + (wins["?"] ? " · " + wins["?"] + " in progress" : "")],
+      ["Endings", Object.entries(endings).map(([r, n]) => n + " " + (REASONS[r] || r).replace(/^(on the|by|at the) /, "")).join(", ") || "none yet"],
+      ["Mean length" + sofar, mean.toFixed(1) + " turns"],
       ["Simulations a move", GAMES[0].simulations.toLocaleString("en-US")],
       ["Time to decide a move, median", median(seconds).toFixed(0) + " s"],
-      ["Longest game to play", duration(Math.max(...GAMES.map((g) => g.minutes)))],
+      ["Longest game to play" + sofar, duration(Math.max(...GAMES.map((g) => g.minutes)))],
     ];
     document.getElementById("tally").innerHTML = rows.map(([t, d]) => "<div><dt>" + t + "</dt><dd>" + d + "</dd></div>").join("");
   })();
