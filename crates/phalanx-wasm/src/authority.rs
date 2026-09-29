@@ -108,7 +108,7 @@ impl Authority {
     }
 
     /// Starts a game against Diogenes on `date`, from `position` in PPN or from the ruleset's start: the
-    /// human plays `human` (`A` or `S`), and Diogenes the other side, searching `simulations` a move
+    /// human plays `human` (`A` or `S`), and Diogenes v0.2 the other side, searching `simulations` a move
     /// from `seed` (a whole number from 0 to 2^53 − 1, as a browser number holds it). Moves cannot be
     /// taken back, and the views show only the human's side. A game that cannot start leaves the current
     /// one as it was.
@@ -138,7 +138,7 @@ impl Authority {
             reason = "the seed was just checked to be a whole number from 0 to 2^53 − 1"
         )]
         let seed = seed as u64;
-        let name = format!("Computer: diogenes:sims={simulations}, seed {seed}");
+        let name = format!("Computer: diogenes:v=0.2:sims={simulations}, seed {seed}");
         let (athens, sparta) = match human {
             Side::Athens => ("Human".into(), name),
             Side::Sparta => (name, "Human".into()),
@@ -148,7 +148,7 @@ impl Authority {
         let config = Config { rules: rules.clone(), labels, position, undo: false };
         let settings = Settings { simulations, ..Settings::default() };
         let computer =
-            Computer { side: human.other(), player: Diogenes::new(rules, seed, settings) };
+            Computer { side: human.other(), player: Diogenes::v0_2(rules, seed, settings) };
         self.start(config, Some(computer), Viewer::Side(human))
     }
 
