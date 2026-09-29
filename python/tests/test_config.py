@@ -46,6 +46,12 @@ def test_the_defaults_are_the_first_runs() -> None:
     config.check()
 
 
+def test_new_runs_play_rules_v3_and_saved_runs_keep_their_own() -> None:
+    # design-v3-diogenes-v0.2 M7: night-1's config names rules v2, so it resumes under them.
+    assert RunConfig().rules == "phalanx-v3"
+    assert RunConfig.from_dict({"rules": "phalanx-v2"}).rules == "phalanx-v2"
+
+
 def test_the_engines_keywords() -> None:
     sp = RunConfig().selfplay
     kwargs = sp.engine_kwargs()

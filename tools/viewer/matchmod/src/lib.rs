@@ -56,7 +56,7 @@ impl Match {
     /// Starts `pairs` pairs from `seed`, `threads` games at once: Achilles searching `simulations` with
     /// `c_init`, as the ladder sets him, against Diogenes at `diogenes` simulations and his defaults.
     #[new]
-    #[pyo3(signature = (*, diogenes, pairs, seed, threads, simulations = 800, c_init = 1.25, extras = true, rules = "phalanx-v2"))]
+    #[pyo3(signature = (*, diogenes, pairs, seed, threads, simulations = 800, c_init = 1.25, extras = true, rules = "phalanx-v3"))]
     fn new(
         diogenes: u32,
         pairs: u32,

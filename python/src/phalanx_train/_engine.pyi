@@ -9,14 +9,14 @@ import numpy.typing as npt
 Floats = npt.NDArray[np.float32]
 Ints = npt.NDArray[np.int64]
 
-def layout(rules: str = "phalanx-v2") -> dict[str, Any]: ...
-def move_geometry(rules: str = "phalanx-v2") -> Ints: ...
-def displacements(rules: str = "phalanx-v2") -> Ints: ...
+def layout(rules: str = "phalanx-v3") -> dict[str, Any]: ...
+def move_geometry(rules: str = "phalanx-v3") -> Ints: ...
+def displacements(rules: str = "phalanx-v3") -> Ints: ...
 def encode_position(
-    ppn: str, rules: str = "phalanx-v2", sym: int = 0, extras: bool = True
+    ppn: str, rules: str = "phalanx-v3", sym: int = 0, extras: bool = True
 ) -> tuple[Floats, Floats]: ...
-def games_header(rules: str = "phalanx-v2") -> bytes: ...
-def summaries(data: bytes, rules: str = "phalanx-v2") -> list[dict[str, Any]]: ...
+def games_header(rules: str = "phalanx-v3") -> bytes: ...
+def summaries(data: bytes, rules: str = "phalanx-v3") -> list[dict[str, Any]]: ...
 
 class SelfPlay:
     def __init__(
@@ -25,7 +25,7 @@ class SelfPlay:
         games: int,
         threads: int,
         seed: int,
-        rules: str = "phalanx-v2",
+        rules: str = "phalanx-v3",
         extras: bool = True,
         full: int = 800,
         quick: int = 100,
@@ -59,7 +59,7 @@ class Store:
         self,
         *,
         seed: int,
-        rules: str = "phalanx-v2",
+        rules: str = "phalanx-v3",
         start: int = 50000,
         alpha: float = 0.75,
         beta: float = 0.4,
@@ -87,7 +87,7 @@ class Ladder:
         pairs: int,
         seed: int,
         threads: int,
-        rules: str = "phalanx-v2",
+        rules: str = "phalanx-v3",
         simulations: int = 800,
         c_init: float = 1.25,
         extras: bool = True,
