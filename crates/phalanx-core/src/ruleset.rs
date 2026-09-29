@@ -20,6 +20,17 @@ pub struct KindStats {
     pub first_step: u8,
 }
 
+/// Which friends behind a piece support it (spec 3.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SupportRule {
+    /// A friend in one of the piece's rear tiles that has the piece in one of its own front tiles: rules
+    /// v2's rule, under which a supporter faces the same way or is turned one corner in toward the piece.
+    Front,
+    /// A friend in one of the piece's rear tiles that faces exactly the same way: rules v3's rule
+    /// (design-v3-diogenes-v0.2 V1). Such a friend always has the piece in a front tile.
+    Same,
+}
+
 /// Every rule number (spec 4). `Default` is the standard ruleset, `phalanx-v2`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Params {
@@ -43,6 +54,8 @@ pub struct Params {
     pub points_to_win: u8,
     /// Round limit: 60 by default, validated to `1..=200`.
     pub round_limit: u8,
+    /// Who supports a piece: rules v2's `Front` by default; `Same` is rules v3's.
+    pub support: SupportRule,
 }
 
 impl Default for Params {
@@ -57,6 +70,7 @@ impl Default for Params {
             centre: 2,
             points_to_win: 5,
             round_limit: 60,
+            support: SupportRule::Front,
         }
     }
 }
@@ -144,7 +158,8 @@ impl Default for Ruleset {
     }
 }
 
-/// The ruleset id: `phalanx-v2` for the default, otherwise the canonical custom form.
+/// The ruleset id: `phalanx-v2` for the default, otherwise the canonical custom form, which spells the
+/// support rule only when it is rules v3's (design-v3-diogenes-v0.2 M2).
 impl fmt::Display for Ruleset {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let p = &self.params;
@@ -167,7 +182,11 @@ impl fmt::Display for Ruleset {
             p.centre,
             p.points_to_win,
             p.round_limit
-        )
+        )?;
+        match p.support {
+            SupportRule::Front => Ok(()),
+            SupportRule::Same => f.write_str(",support=same"),
+        }
     }
 }
 
@@ -194,6 +213,13 @@ impl FromStr for Ruleset {
                 .ok_or(Malformed)?;
             *value = digits.parse().map_err(|_| Malformed)?;
         }
+        // An id without the key has rules v2's support. `support=front` parses, but only its unspelled
+        // form is canonical.
+        let support = match parts.next() {
+            None | Some("support=front") => SupportRule::Front,
+            Some("support=same") => SupportRule::Same,
+            Some(_) => return Err(Malformed),
+        };
         if parts.next().is_some() {
             return Err(Malformed);
         }
@@ -208,6 +234,7 @@ impl FromStr for Ruleset {
             centre: v[9],
             points_to_win: v[10],
             round_limit: v[11],
+            support,
         })?;
         if ruleset.to_string() == text { Ok(ruleset) } else { Err(NotCanonical) }
     }
@@ -242,6 +269,7 @@ mod tests {
             (4, 11, 3, 1, 1, 2, 5, 60)
         );
         assert_eq!(p.hoplite, KindStats { attack: 1, armor: 0, max_health: 4, first_step: 2 });
+        assert_eq!(p.support, SupportRule::Front);
         assert_eq!(r.board().tile_count(), 61);
         assert_eq!(r.to_string(), "phalanx-v2");
         assert_eq!("phalanx-v2".parse::<Ruleset>(), Ok(r));
@@ -373,6 +401,44 @@ mod tests {
         }
     }
 
+    /// Rules v3's support is a parameter, spelled in a custom id only when it is v3's, so that every id
+    /// written before rules v3 keeps v2's support (design-v3-diogenes-v0.2 M2).
+    #[test]
+    fn the_support_rule_is_a_parameter() {
+        use RulesetError as E;
+        let v2 = "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60";
+        let v3 = format!("{v2},support=same");
+        let small = with(|p| {
+            p.radius = 5;
+            p.pieces_per_side = 7;
+            p.start_row = 4;
+        })
+        .unwrap();
+        assert_eq!(small.params().support, SupportRule::Front);
+        let same = with(|p| {
+            p.radius = 5;
+            p.pieces_per_side = 7;
+            p.start_row = 4;
+            p.support = SupportRule::Same;
+        })
+        .unwrap();
+        assert_eq!(small.to_string(), v2, "v2's support is not spelled");
+        assert_eq!(same.to_string(), v3);
+        assert_eq!(v2.parse::<Ruleset>(), Ok(small));
+        assert_eq!(v3.parse::<Ruleset>(), Ok(same));
+        assert_eq!(
+            format!("{v2},support=front").parse::<Ruleset>(),
+            Err(E::NotCanonical),
+            "v2's support is canonical only unspelled"
+        );
+        for bad in
+            ["support=", "support=x", "support=Same", "support=same,", "support=same,support=same"]
+        {
+            assert_eq!(format!("{v2},{bad}").parse::<Ruleset>(), Err(E::Malformed), "{bad:?}");
+        }
+        assert_eq!(format!("{v2}support=same").parse::<Ruleset>(), Err(E::Malformed), "no comma");
+    }
+
     #[test]
     fn ids_round_trip_across_the_parameter_space() {
         for radius in 2..=MAX_RADIUS {
@@ -383,20 +449,23 @@ mod tests {
                     for (attack, armor, max_health, first_step, breadth, depth, centre) in
                         [(1, 0, 1, 1, 0, 0, 0), (1, 0, 4, 2, 1, 1, 2), (9, 8, 20, 2, 3, 4, 4)]
                     {
-                        let p = Params {
-                            radius,
-                            pieces_per_side,
-                            start_row,
-                            hoplite: KindStats { attack, armor, max_health, first_step },
-                            breadth,
-                            depth,
-                            centre,
-                            points_to_win: 7,
-                            round_limit: 200,
-                        };
-                        let r = Ruleset::new(p).unwrap();
-                        assert_eq!(r.to_string().parse::<Ruleset>(), Ok(r.clone()));
-                        assert_eq!(r.board().radius(), radius);
+                        for support in [SupportRule::Front, SupportRule::Same] {
+                            let p = Params {
+                                radius,
+                                pieces_per_side,
+                                start_row,
+                                hoplite: KindStats { attack, armor, max_health, first_step },
+                                breadth,
+                                depth,
+                                centre,
+                                points_to_win: 7,
+                                round_limit: 200,
+                                support,
+                            };
+                            let r = Ruleset::new(p).unwrap();
+                            assert_eq!(r.to_string().parse::<Ruleset>(), Ok(r.clone()));
+                            assert_eq!(r.board().radius(), radius);
+                        }
                     }
                 }
             }
@@ -410,9 +479,10 @@ mod laws {
 
     use super::*;
 
-    const IDS: [&str; 2] = [
+    const IDS: [&str; 3] = [
         "phalanx-v2",
         "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60",
+        "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60,support=same",
     ];
 
     proptest! {
@@ -421,11 +491,12 @@ mod laws {
             v in (0u8..=10, 0u8..=20, 0u8..=10, 0u8..=10, 0u8..=9, 0u8..=21, 0u8..=4, 0u8..=5, 0u8..=5, 0u8..=21, 0u16..=260),
             first in 0u8..=3,
             zero in any::<bool>(),
+            support in prop::sample::select(vec!["", ",support=same", ",support=front", ",support=x"]),
         ) {
             let (radius, pieces, row, attack, armor, health, breadth, depth, centre, points, rounds) = v;
             let pad = if zero { "0" } else { "" };
             let text = format!(
-                "phalanx-custom:radius={pad}{radius},pieces={pieces},row={row},attack={attack},armor={armor},health={health},first={first},breadth={breadth},depth={depth},centre={centre},points={points},rounds={rounds}"
+                "phalanx-custom:radius={pad}{radius},pieces={pieces},row={row},attack={attack},armor={armor},health={health},first={first},breadth={breadth},depth={depth},centre={centre},points={points},rounds={rounds}{support}"
             );
             if let Ok(r) = text.parse::<Ruleset>() {
                 prop_assert_eq!(r.to_string(), text);
@@ -438,7 +509,7 @@ mod laws {
         }
 
         #[test]
-        fn mutated_ids_never_panic(base in 0usize..2, at in any::<usize>(), byte in any::<u8>(), cut in any::<bool>()) {
+        fn mutated_ids_never_panic(base in 0usize..3, at in any::<usize>(), byte in any::<u8>(), cut in any::<bool>()) {
             let mut bytes = IDS[base].as_bytes().to_vec();
             let at = at % bytes.len();
             if cut { bytes.remove(at); } else { bytes[at] = byte; }

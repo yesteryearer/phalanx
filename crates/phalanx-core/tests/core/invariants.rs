@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use phalanx_core::{
-    Action, Assignment, KindStats, Options, Params, Phase, Pick, Reason, Ruleset, Side, State, Sym,
-    Symmetric, Tile,
+    Action, Assignment, KindStats, Options, Params, Phase, Pick, Reason, Ruleset, Side, State,
+    SupportRule, Sym, Symmetric, Tile,
 };
 use proptest::prelude::*;
 
@@ -93,25 +93,29 @@ fn every_ending_is_reached_well_formed() {
 
 /// The largest ruleset spec 4 allows, with the hardest strikes and the longest games: radius 8, sixteen
 /// pieces a side, attack 9, depth 4 per supporter and 4 more on the centre against armor 0, breadth 3,
-/// health 20, 20 points and 200 rounds. The dev profile checks every addition for overflow.
+/// health 20, 20 points and 200 rounds. The dev profile checks every addition for overflow. Under both
+/// support rules: v2's allows six supporters, the most depth there can be, and v3's five.
 #[test]
 fn the_extreme_ruleset_plays_out() {
-    let rules = Ruleset::new(Params {
-        radius: 8,
-        pieces_per_side: 16,
-        start_row: 1,
-        hoplite: KindStats { attack: 9, armor: 0, max_health: 20, first_step: 2 },
-        breadth: 3,
-        depth: 4,
-        centre: 4,
-        points_to_win: 20,
-        round_limit: 200,
-    })
-    .unwrap();
-    let mut rng = SplitMix64::new(3);
-    for _ in 0..3 {
-        let end = random_game(&rules, &mut rng, |ply| assert_invariants(&rules, ply));
-        assert!(end.outcome().is_some(), "outlasted its round limit: {}", rules.show(&end));
+    for support in [SupportRule::Front, SupportRule::Same] {
+        let rules = Ruleset::new(Params {
+            radius: 8,
+            pieces_per_side: 16,
+            start_row: 1,
+            hoplite: KindStats { attack: 9, armor: 0, max_health: 20, first_step: 2 },
+            breadth: 3,
+            depth: 4,
+            centre: 4,
+            points_to_win: 20,
+            round_limit: 200,
+            support,
+        })
+        .unwrap();
+        let mut rng = SplitMix64::new(3);
+        for _ in 0..3 {
+            let end = random_game(&rules, &mut rng, |ply| assert_invariants(&rules, ply));
+            assert!(end.outcome().is_some(), "outlasted its round limit: {}", rules.show(&end));
+        }
     }
 }
 

@@ -4,7 +4,7 @@
 use crate::board::{Board, Tile};
 use crate::hex::{Group, Slot};
 use crate::list::List;
-use crate::ruleset::Ruleset;
+use crate::ruleset::{Ruleset, SupportRule};
 use crate::state::{MAX_PIECES, Occupancy, Piece, Side, State};
 use crate::symmetry::{Sym, Symmetric};
 
@@ -27,7 +27,7 @@ pub struct WallLink {
     pub right: Tile,
 }
 
-/// A friend in one of a piece's rear tiles that has the piece in one of its front tiles.
+/// A friend in one of a piece's rear tiles that supports it by the ruleset's rule (spec 3.3).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Support {
     /// The friend behind.
@@ -125,7 +125,8 @@ impl Ruleset {
     }
 
     /// How many friends support the piece (spec 3.3): its supporters, and the distinct friends that
-    /// support those, one rank further back. At most 6.
+    /// support those, one rank further back. At most 6 under rules v2's rule; at most 5 under v3's, whose
+    /// two supporters face as the piece does and so share the tile directly behind it, two back.
     pub(crate) fn supporter_count(&self, occ: &Occupancy<'_>, side: Side, p: Piece) -> u8 {
         let first = self.supporters(occ, side, p);
         let [right, left] = first.map(|o| {
@@ -145,14 +146,19 @@ impl Ruleset {
         (their_side == side && wall(slot, o.facing.slot_of(dir.opposite()))).then_some(tile)
     }
 
-    /// The piece's supporters, rear-right then rear-left: friends in its rear tiles that have it in a
-    /// front tile.
+    /// The piece's supporters, rear-right then rear-left: friends in its rear tiles that support it by
+    /// the ruleset's rule. Under rules v2's, a friend that has it in a front tile; under v3's, a friend that
+    /// faces the same way, which always has it in a front tile (design-v3-diogenes-v0.2 M1).
     fn supporters(&self, occ: &Occupancy<'_>, side: Side, p: Piece) -> [Option<Piece>; 2] {
+        let rule = self.params().support;
         [Slot::RearRight, Slot::RearLeft].map(|slot| {
             let dir = p.facing.dir_of(slot);
             let (their_side, o) = occ.piece_at(self.board().neighbour(p.tile, dir)?)?;
-            let faces = o.facing.slot_of(dir.opposite()).group() == Group::Front;
-            (their_side == side && faces).then_some(o)
+            let supports = match rule {
+                SupportRule::Front => o.facing.slot_of(dir.opposite()).group() == Group::Front,
+                SupportRule::Same => o.facing == p.facing,
+            };
+            (their_side == side && supports).then_some(o)
         })
     }
 }
@@ -161,7 +167,7 @@ impl Ruleset {
 mod tests {
     use super::*;
     use crate::hex::{Dir, Facing};
-    use crate::ruleset::Params;
+    use crate::ruleset::{Params, SupportRule};
 
     /// The demo's own formulation (spec/explorations/v2-breadth-depth.html, `wall()`): with b in
     /// direction k from a, each faces the forward corner k, or turns one corner in toward the other; or
@@ -203,6 +209,11 @@ mod tests {
         Ruleset::new(Params { pieces_per_side: 11, ..Params::default() }).unwrap()
     }
 
+    /// The default rules with `support`'s rule: `Front` is rules v2's, `Same` is rules v3's.
+    fn rules_with(support: SupportRule) -> Ruleset {
+        Ruleset::new(Params { pieces_per_side: 11, support, ..Params::default() }).unwrap()
+    }
+
     fn walls_of(ppn: &str) -> Vec<String> {
         let rules = rules();
         let s: State = rules.parse(ppn).expect("position");
@@ -211,7 +222,10 @@ mod tests {
     }
 
     fn supports_of(ppn: &str) -> Vec<String> {
-        let rules = rules();
+        supports_in(&rules(), ppn)
+    }
+
+    fn supports_in(rules: &Ruleset, ppn: &str) -> Vec<String> {
         let s: State = rules.parse(ppn).expect("position");
         let b = rules.board();
         rules
@@ -282,9 +296,9 @@ mod tests {
     #[test]
     fn a_supporter_must_face_the_piece() {
         assert_eq!(
-            supports_of("A M 1 0-0 AHd4N4 AHe4NW4 AHe5N4 SHe6S4"),
+            supports_in(&rules_with(SupportRule::Front), "A M 1 0-0 AHd4N4 AHe4NW4 AHe5N4 SHe6S4"),
             ["e4>e5", "d4>e5"],
-            "turned in"
+            "turned in, under v2"
         );
         assert_eq!(supports_of("A M 1 0-0 AHd4N4 AHe4NE4 AHe5N4 SHe6S4"), ["d4>e5"], "turned away");
         assert!(supports_of("A M 1 0-0 AHe5N4 SHe4N4").is_empty(), "an enemy never supports");
@@ -294,9 +308,46 @@ mod tests {
         );
     }
 
+    /// Rules v3 (design-v3-diogenes-v0.2 V1): a friend behind supports only if it faces the same way. e5
+    /// faces N, with e4 behind it on the right and d4 on the left.
+    #[test]
+    fn under_v3_only_a_friend_facing_the_same_way_supports() {
+        let [v2, v3] = [SupportRule::Front, SupportRule::Same].map(rules_with);
+        let both = |ppn: &str| (supports_in(&v2, ppn), supports_in(&v3, ppn));
+        assert_eq!(
+            both("A M 1 0-0 AHd4N4 AHe4N4 AHe5N4 SHe6S4"),
+            (vec!["e4>e5".into(), "d4>e5".into()], vec!["e4>e5".into(), "d4>e5".into()]),
+            "facing alike, under both"
+        );
+        assert_eq!(
+            both("A M 1 0-0 AHd4N4 AHe4NW4 AHe5N4 SHe6S4"),
+            (vec!["e4>e5".into(), "d4>e5".into()], vec!["d4>e5".into()]),
+            "e4 turned in: v2's supporter, not v3's"
+        );
+        assert_eq!(
+            both("A M 1 0-0 AHd4NE4 AHe4N4 AHe5N4 SHe6S4"),
+            (vec!["e4>e5".into(), "d4>e5".into()], vec!["e4>e5".into()]),
+            "d4 turned in: v2's supporter, not v3's"
+        );
+        assert_eq!(
+            both("A M 1 0-0 AHd4N4 AHe4NE4 AHe5N4 SHe6S4"),
+            (vec!["d4>e5".into()], vec!["d4>e5".into()]),
+            "e4 turned away: neither's"
+        );
+        let start = v3.show(&v3.initial()).to_string();
+        assert_eq!(
+            supports_in(&v3, &start),
+            supports_in(&v2, &start),
+            "at the start all face one way"
+        );
+    }
+
     /// Each piece with a partnered flank or a supporter, as `tile:flanks/supporters`.
     fn bonuses_of(ppn: &str) -> Vec<String> {
-        let rules = rules();
+        bonuses_in(&rules(), ppn)
+    }
+
+    fn bonuses_in(rules: &Ruleset, ppn: &str) -> Vec<String> {
         let s: State = rules.parse(ppn).expect("position");
         let b = rules.board();
         let mut out = Vec::new();
@@ -344,14 +395,19 @@ mod tests {
             bonuses_of("A M 1 0-0 AHb3N4 AHc3N4 AHd3N4 AHc4N4 AHd4N4 AHd5N4 SHe9S4"),
             ["b3:1/0", "c3:2/0", "d3:1/0", "c4:1/2", "d4:1/2", "d5:0/5"]
         );
-        // With both supporters turned in, nothing behind them is shared: 2 + 4, the most there can be.
+        // Under v2, with both supporters turned in, nothing behind them is shared: 2 + 4, the most there
+        // can be.
+        let v2 = rules_with(SupportRule::Front);
         assert_eq!(
-            bonuses_of("A M 1 0-0 AHc3N4 AHe3N4 AHc4NE4 AHd4NE4 AHe4NW4 AHf4NW4 AHe5N4 SHe9S4"),
+            bonuses_in(
+                &v2,
+                "A M 1 0-0 AHc3N4 AHe3N4 AHc4NE4 AHd4NE4 AHe4NW4 AHf4NW4 AHe5N4 SHe9S4"
+            ),
             ["c3:1/0", "e3:1/0", "c4:1/0", "d4:1/2", "e4:1/2", "f4:1/0", "e5:0/6"]
         );
-        // A supporter turned in still supports; turned away, it does not.
+        // Under v2, a supporter turned in still supports; turned away, it does not.
         assert_eq!(
-            bonuses_of("A M 1 0-0 AHd4N4 AHe4NW4 AHe5N4 SHe6S4"),
+            bonuses_in(&v2, "A M 1 0-0 AHd4N4 AHe4NW4 AHe5N4 SHe6S4"),
             ["d4:1/0", "e4:1/0", "e5:0/2"]
         );
         assert_eq!(bonuses_of("A M 1 0-0 AHd4N4 AHe4NE4 AHe5N4 SHe6S4"), ["e5:0/1"]);
@@ -362,13 +418,45 @@ mod tests {
         );
     }
 
+    /// Under v3 (design-v3-diogenes-v0.2 V1) a whole file faces one way. The two supporters, facing as the
+    /// piece does, share the tile directly behind it, two back: so 2 + 3 is the most, where v2 allows 2 + 4.
+    #[test]
+    fn under_v3_the_ranks_face_one_way() {
+        let v3 = rules_with(SupportRule::Same);
+        // All facing N: as under v2, d5 has c4 and d4, then b3, c3 and d3 behind those, sharing c3.
+        assert_eq!(
+            bonuses_in(&v3, "A M 1 0-0 AHb3N4 AHc3N4 AHd3N4 AHc4N4 AHd4N4 AHd5N4 SHe9S4"),
+            ["b3:1/0", "c3:2/0", "d3:1/0", "c4:1/2", "d4:1/2", "d5:0/5"]
+        );
+        // v2's most, turned in: e5 now has no supporter. d4 (NE) keeps c4 (NE) behind it, and e4 (NW) keeps
+        // f4 (NW); c3 and e3, facing N, support nobody.
+        assert_eq!(
+            bonuses_in(
+                &v3,
+                "A M 1 0-0 AHc3N4 AHe3N4 AHc4NE4 AHd4NE4 AHe4NW4 AHf4NW4 AHe5N4 SHe9S4"
+            ),
+            ["c3:1/0", "e3:1/0", "c4:1/0", "d4:1/1", "e4:1/1", "f4:1/0"]
+        );
+        // e4 turned in no longer supports e5.
+        assert_eq!(
+            bonuses_in(&v3, "A M 1 0-0 AHd4N4 AHe4NW4 AHe5N4 SHe6S4"),
+            ["d4:1/0", "e4:1/0", "e5:0/1"]
+        );
+    }
+
     /// The demo's rule also excludes the piece itself and its other supporter from the rank behind, but
     /// neither can happen: both stand in a supporter's front or on its side, never in its rear.
     #[test]
     fn a_supporters_supporter_is_never_the_piece_or_its_other_supporter() {
+        // Under v2 both rear friends support in 2 × 2 of their facings, and under v3 in 1 × 1: the same.
+        for (support, pairs) in [(SupportRule::Front, 24), (SupportRule::Same, 6)] {
+            a_supporters_supporter_under(&rules_with(support), pairs);
+        }
+    }
+
+    fn a_supporters_supporter_under(rules: &Ruleset, pairs: usize) {
         use crate::list::List;
         use crate::state::{Kind, Phase};
-        let rules = rules();
         let b = rules.board();
         let t = |n: &str| b.parse_tile(n).unwrap();
         let piece = |tile, f| Piece {
@@ -402,14 +490,19 @@ mod tests {
                 }
             }
         }
-        assert_eq!(both, 24, "both face the piece in 2 × 2 of their facings, for each of its 6");
+        assert_eq!(both, pairs, "the facings in which both support, over the piece's 6");
     }
 
     #[test]
     fn bonuses_scale_with_the_ruleset() {
-        let rules =
-            Ruleset::new(Params { pieces_per_side: 11, breadth: 3, depth: 4, ..Params::default() })
-                .unwrap();
+        let rules = Ruleset::new(Params {
+            pieces_per_side: 11,
+            breadth: 3,
+            depth: 4,
+            support: SupportRule::Front,
+            ..Params::default()
+        })
+        .unwrap();
         let s: State = rules
             .parse("A M 1 0-0 AHc3N4 AHe3N4 AHc4NE4 AHd4NE4 AHe4NW4 AHf4NW4 AHe5N4 SHe9S4")
             .unwrap();
