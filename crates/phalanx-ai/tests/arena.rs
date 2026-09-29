@@ -104,7 +104,7 @@ fn the_rusher_wins_as_athens_and_loses_as_sparta() {
     let header = |athens: &str, sparta: &str| {
         format!(
             "[Game \"Phalanx\"]\n\
-             [Ruleset \"phalanx-custom:radius=2,pieces=1,row=1,attack=1,armor=0,health=1,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60,support=same\"]\n\
+             [Ruleset \"phalanx-custom:radius=2,pieces=1,row=1,attack=1,armor=0,health=1,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60,support=same,tally=direction\"]\n\
              [Date \"\"]\n[Athens \"{athens}\"]\n[Sparta \"{sparta}\"]\n[Clock \"off\"]\n\
              [Result \"A\"]\n[Reason \"annihilation\"]\n"
         )

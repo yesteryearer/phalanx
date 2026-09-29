@@ -4,7 +4,7 @@
 //! is logged with its time.
 //!
 //! Usage: dioself <simulations> <games> <out dir> [round limit, in rounds: 60 by default] [version: 0.1 or
-//! 0.2, 0.1 by default] [support: same, rules v3's and the default, or front, rules v2's]
+//! 0.2, 0.1 by default] [rules: v4, the default, v3 or v2]
 use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
@@ -12,7 +12,7 @@ use std::thread;
 use std::time::Instant;
 
 use phalanx_ai::{Diogenes, Player};
-use phalanx_core::{Action, Assignment, AssignmentError, Params, Ruleset, Side, SupportRule};
+use phalanx_core::{Action, Assignment, AssignmentError, Params, Ruleset, Side};
 use phalanx_search::{Settings, SplitMix64};
 
 fn quote(text: &str) -> String {
@@ -155,12 +155,13 @@ fn main() {
         Some("0.2") => true,
         Some(other) => panic!("version {other:?}: 0.1 or 0.2"),
     };
-    let support = match args.next().as_deref() {
-        None | Some("same") => SupportRule::Same,
-        Some("front") => SupportRule::Front,
-        Some(other) => panic!("support {other:?}: same or front"),
+    let base = match args.next().as_deref() {
+        None | Some("v4") => Params::default(),
+        Some("v3") => Params::v3(),
+        Some("v2") => Params::v2(),
+        Some(other) => panic!("rules {other:?}: v4, v3 or v2"),
     };
-    let rules = Ruleset::new(Params { round_limit, support, ..Params::default() }).expect("a valid round limit: 1 to 200 rounds");
+    let rules = Ruleset::new(Params { round_limit, ..base }).expect("a valid round limit: 1 to 200 rounds");
     let version = if v0_2 { "0.2" } else { "0.1" };
     eprintln!("rules {rules}: {} turns at most; Diogenes v{version}", 2 * u16::from(round_limit));
     fs::create_dir_all(&out).expect("the out dir");

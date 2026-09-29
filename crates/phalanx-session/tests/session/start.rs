@@ -21,7 +21,7 @@ fn a_game_starts_with_athens_to_move() {
     assert_eq!((actions[0].as_str(), actions[220].as_str()), ("a1:NE", "f2-h4:NW"));
     assert_eq!(
         s.record(),
-        "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v3\"]\n[Date \"2026-09-26\"]\n[Athens \"Human\"]\n\
+        "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"2026-09-26\"]\n[Athens \"Human\"]\n\
          [Sparta \"Human\"]\n[Clock \"off\"]\n[Result \"*\"]\n"
     );
 }

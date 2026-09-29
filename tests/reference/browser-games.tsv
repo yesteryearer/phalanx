@@ -1,113 +1,6 @@
 # Games for the browser tests, played by the engine: uniformly random, from the standard start.
 # Written by crates/phalanx-core/tests/core/games.rs, which checks the file on every run and
 # rewrites it under PHALANX_BLESS=1. Columns: game (its seed), turn, action, Athens' picks, Sparta's.
-s102	1	e2-g3:NE		
-s102	2	h8:N		
-s102	3	a2-c3:NE		
-s102	4	e8-d6:NE		
-s102	5	f2-f4:N		
-s102	6	i8:N		
-s102	7	d1:NW		
-s102	8	f8-e6:S		
-s102	9	f4-g4:SE		
-s102	10	d8-c7:SE		
-s102	11	g4:S		
-s102	12	h9:SE		
-s102	13	b2-b3:N		
-s102	14	g8-e8:SW		
-s102	15	d2-e2:N		
-s102	16	g9-e7:NW		
-s102	17	d1:S		
-s102	18	h8:SW		
-s102	19	g4-f4:NW		
-s102	20	e9:N		
-s102	21	b1-b2:NW		
-s102	22	d6:SE		
-s102	23	b2-a2:N		
-s102	24	c7-b6:S		
-s102	25	e2-f2:NE		
-s102	26	e6:SW		
-s102	27	e1-e3:SW		
-s102	28	e9:SW		
-s102	29	c1-b2:NE		
-s102	30	e9-c7:SE		
-s102	31	e3-e4:SW		
-s102	32	e8:NW		
-s102	33	b3:SW		
-s102	34	i8:SW		
-s102	35	b2-b1:SW		
-s102	36	f9-d8:SE		
-s102	37	g3-h4:NW		
-s102	38	i8:S		
-s102	39	f4-g5:NW		
-s102	40	d8-d7:NE		
-s102	41	g5:SE		
-s102	42	b6-b5:SW		
-s102	43	e4:SE		
-s102	44	e7:SE		
-s102	45	f2-g3:SE		
-s102	46	c7-b6:SW		
-s102	47	h4-i5:N		
-s102	48	d7:NW		
-s102	49	b1-b2:SW		
-s102	50	d7:S		
-s102	51	g3-h4:SE		
-s102	52	b6:SE		
-s102	53	d1-e1:SE		
-s102	54	d7-c6:SE		
-s102	55	c3-d3:N		
-s102	56	e6-e5:NE		
-s102	57	b3:NW		
-s102	58	i8-i7:SW		
-s102	59	e4:SW		
-s102	60	e5-f5:NE		
-s102	61	e4-e5:NE		
-s102	62	h9-g8:SE		
-s102	63	d3-e3:NE		
-s102	64	b6:S		
-s102	65	b2-b1:SE		
-s102	66	i9-h9:N		
-s102	67	e5-e6:N		
-s102	68	b5-a4:S		
-s102	69	b3:N		
-s102	70	i7-h6:NW		
-s102	71	e3-f4:SE		
-s102	72	h6:SE		
-s102	73	c2-c3:SW		
-s102	74	h6-h5:SW		
-s102	75	h4:SW		
-s102	76	a4-b4:SE		
-s102	77	c3-c4:NW		S: b4>c4
-s102	78	h8-g6:S		S: b4>b3
-s102	79	c4-c5:N	A: c5>d6	
-s102	80	e8:S	A: c5>c6	
-s102	81	a1-b2:SE	A: c5>d6	
-s102	82	g6-f6:NW	A: c5>c6	
-s102	83	b3-a3:SW	A: c5>c6	
-s102	84	b6-a5:NW	A: c5>c6	
-s102	85	h4-g3:SE	A: c5>d6	
-s102	86	f6-f7:N	A: c5>c6	
-s102	87	c5:NW		
-s102	88	h5-h6:NW		
-s102	89	i5-h5:NW		
-s102	90	e8-d8:S		
-s102	91	h5:NE		
-s102	92	g8-h8:NE		
-s102	93	g3:S		
-s102	94	a5:SE		
-s102	95	b2-c3:NE		
-s102	96	e7-e6:S		
-s102	97	c5-b5:S		
-s102	98	e6-e5:NE		
-s102	99	g3-f3:N		
-s102	100	h8-i9:N		
-s102	101	c3-c4:N		
-s102	102	d8-c7:NW		
-s102	103	a2-b3:NE		
-s102	104	c7-d8:SE		
-s102	105	b3-b4:NE		
-s102	106	c6:NE		
-s102	107	b4-b5:NE		
 s176	1	d2:SW		
 s176	2	g8:SW		
 s176	3	c2-b3:NW		
@@ -301,6 +194,88 @@ s195	108	i9:N
 s195	109	c2-c1:SE		
 s195	110	d7-c6:S		
 s195	111	b5:SW		
+s210	1	e2-d3:S		
+s210	2	f8-g7:N		
+s210	3	d2:SE		
+s210	4	e8:NE		
+s210	5	f2-e3:SW		
+s210	6	g8-e6:NW		
+s210	7	d1-f3:NE		
+s210	8	h8-f8:SW		
+s210	9	a2-b4:N		
+s210	10	e8:N		
+s210	11	b4-c4:NE		
+s210	12	h9:NE		
+s210	13	d2-d1:S		
+s210	14	d8-c6:NW		
+s210	15	e1-g3:NW		
+s210	16	i9-g8:N		
+s210	17	g3-g4:N		
+s210	18	f8-f7:SE		
+s210	19	e3-d2:S		
+s210	20	g9:SE		
+s210	21	g4-g5:NW		
+s210	22	e8-f8:N		
+s210	23	c4-c5:NE		
+s210	24	i8-i6:SE		
+s210	25	d1:SW		
+s210	26	e6:SE		
+s210	27	b2-d4:N		
+s210	28	e6-f6:N		
+s210	29	g5-g6:NW	A: g6>f6	
+s210	30	f6:SE	A: g6>g7	
+s210	31	f3:SW	A: g6>g7	
+s210	32	e9-d7:SW		
+s210	33	a1-b2:N		
+s210	34	f8:NE		
+s210	35	b2-b3:NE		
+s210	36	d7:SE		
+s210	37	c5-d6:NW	A: d6>c6	
+s210	38	c6-b6:S		
+s210	39	d4-d5:N		
+s210	40	b6-c6:SE	A: d6>d7	
+s210	41	d3-c3:SW	A: d6>c6	
+s210	42	d7-e7:SE		
+s210	43	c3:SE		
+s210	44	e7:SW		
+s210	45	g6-g7:N		
+s210	46	f9-e8:SE		
+s210	47	c3:NW		
+s210	48	g9-g7:SE		
+s210	49	c3-b2:S		
+s210	50	h9-h8:S		
+s210	51	c2-c4:NW		
+s210	52	h8:SW		
+s210	53	b3-b4:NW		
+s210	54	e7-d6:S		
+s210	55	c4-c5:NE		S: d6>d5
+s210	56	c6-d7:N		S: d6>d5
+s210	57	f3-e2:SE		S: d6>d5
+s210	58	f6-f5:SW		S: d6>c5
+s210	59	e2-f3:NW		S: d6>d5
+s210	60	h8-g8:S		
+s210	61	f3-f4:SW		
+s210	62	f7:S		
+s210	63	b2-a1:S		
+s210	64	f7-f6:NE		
+s210	65	f4-e3:NW		
+s210	66	f5-f4:NE		
+s210	67	b4:N		
+s210	68	e8-e7:SE		
+s210	69	c5-c4:SE		
+s210	70	d7-c7:S		
+s210	71	d5-e5:N		
+s210	72	f6-f7:SW		
+s210	73	a1:N		
+s210	74	c7:NW		
+s210	75	b4-b5:N		
+s210	76	g7-f6:NW		
+s210	77	c4-b3:SE		
+s210	78	f4-g4:NE		
+s210	79	b3:NE		
+s210	80	c7-d8:NW		
+s210	81	a1-a2:SW		
+s210	82	i6-h5:NW		
 s259	1	d2-e3:NE		
 s259	2	f8-g7:NE		
 s259	3	c2-d3:NW		
