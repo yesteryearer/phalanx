@@ -41,17 +41,17 @@ Run these from the repository root with `python/`'s environment. `PHALANX_RUN` n
 
 1. `(cd tools/viewer/probe && cargo build --release)`.
 2. `tools/viewer/probe/target/release/probe <simulations> 2` times two moves at a budget.
-3. `tools/viewer/probe/target/release/dioself <simulations> <games> out/dio [rounds] [version] [support]` plays the games at once from the real start. It writes each game as it ends and logs every move with its time.
-   - `rounds` sets the round limit: 60 by default, up to 200. A non-default limit is its own ruleset, such as `phalanx-custom:…,rounds=150,support=same` for 300 turns.
+3. `tools/viewer/probe/target/release/dioself <simulations> <games> out/dio [rounds] [version] [rules]` plays the games at once from the real start. It writes each game as it ends and logs every move with its time.
+   - `rounds` sets the round limit: 60 by default, up to 200. A non-default limit is its own ruleset, such as `phalanx-custom:…,rounds=150,support=same,tally=direction` for 300 turns under rules v4.
    - `version` is Diogenes' version, `0.1` by default or `0.2`, and each game's data records it.
-   - `support` is the depth rule: `same`, rules v3's and the default, or `front`, rules v2's.
+   - `rules` is the ruleset the round limit applies to: `v4`, the default, `v3` or `v2`.
    - Each game records its ruleset, and `annotate_dio.py` reads positions under it.
 4. `python/.venv/bin/python tools/viewer/annotate_dio.py out/dio/games.json out/annotated.json`
    - **Games still being played:** `dioself` writes a game only when it ends. `tools/viewer/probe/target/release/logtogames out/dio/run.log <games> <ruleset id> <simulations> <version> > out/dio/snapshot.json` rebuilds every game so far from the log, through the engine; annotate that instead. The page shows each such game as in progress.
 
 **Then, for any of them:**
 
-- **Check the combats:** `python3 tools/viewer/verify_combat.py <the replayed json>` recomputes every strike, damage and fall from spec 3.3 and 3.7, independently of the engine, with each game's own support rule, v2's or v3's. `FORCE_RULES=<ruleset id>` judges every game under that ruleset instead, which should fail wherever the rules differ.
+- **Check the combats:** `python3 tools/viewer/verify_combat.py <the replayed json>` recomputes every strike, damage and fall from spec 3.3 and 3.7, independently of the engine, with each game's own support rule and tally, v2's, v3's or v4's. `FORCE_RULES=<ruleset id>` judges every game under that ruleset instead, which should fail wherever the rules differ.
 - **Read the game:** `python3 tools/viewer/facts.py out/annotated.json` lists each turn and the key moments of a self-play game. Write the texts in a folder like the examples.
 - **Build the page:** `python3 tools/viewer/build.py <kind> out/annotated.json <texts dir> out/page.html`
 
