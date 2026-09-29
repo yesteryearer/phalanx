@@ -10,7 +10,7 @@ The owner likes the style and wants it kept for the real thing: "Save this for t
 |---|---|---|---|
 | `selfplay` | `template.html` | One Achilles self-play game, every move searched in full. Before each move: the search's top options with its visit shares beside the network's priors, a gauge of the search's value and the network's, and each pick's options. A chart shows both values across the game. | "Achilles After Night-1", `examples/after-night-1`, https://claude.ai/artifact/4GBkCerEQz7GfN6mCPS7bM |
 | `match` | `template_match.html` | Achilles against Diogenes through the arena, several games with a card each. The arena keeps no search, so the page shows the network's own value of every position. | "Achilles Against Diogenes", `examples/against-diogenes`, https://claude.ai/artifact/1tiNr5mVLju2jV2dJDRros |
-| `diogenes` | `template_dio.html` | Diogenes against himself, with each move's thinking time, and Achilles' network looking on. | "Diogenes Against Himself", `examples/diogenes-2m`, https://claude.ai/artifact/ErbNMA4bZnHWF2geAxEDo9 |
+| `diogenes` | `template_dio.html` | Diogenes against himself, with each move's thinking time, and Achilles' network looking on. | "Diogenes Against Himself", `examples/diogenes-2m`, https://claude.ai/artifact/ErbNMA4bZnHWF2geAxEDo9; "Diogenes v0.2 Under v3", `examples/v02-v3-2m`, https://claude.ai/artifact/RC8HbcARax9GUAzLh6MfQf |
 
 All three share the board drawing, the transport (start, back, play, forward, end, three speeds, a scrubber, arrow keys), the move list, the value chart and the "What to notice" notes, whose buttons jump to a move. A page's texts live in its example folder:
 - `title.txt`: the page's name;
