@@ -109,6 +109,16 @@ v0.1's search against v0.2's at 200,000 simulations, the same seed, under rules 
 
 Where contact is in reach, the search asks the filter about four times a simulation, and the time inside it dominates. Its answer at a vertex never changes, so the search remembers it (M5).
 
+**With the cache** (slice 5), the same run:
+- **v0.2's search:**
+  - The filter is asked at most 8,264 times a search, and the time inside it is at most 0.005 s.
+  - Over the 16 positions, v0.2 takes 8.34 s and v0.1 8.39 s.
+  - The differences left at single positions come from the different trees the two search, not from the filter.
+- **v0.1 pays for the cache too,** since his game's filter is the identity. Against slice 4, v0.1 alone at the best of four alternating runs per position:
+  - 7.76 s against 7.71 s, +0.7%. Most positions are within 2%.
+  - The last turn's pick costs +2 ms, where every simulation is a lookup and a finished game.
+  - This holds because the vertex keeps the table's start as a `u32`, which fits its padding. As a `usize` it made every vertex 8 bytes bigger, 232 against 224, and cost him 5%, up to 13% at a position.
+
 ## 5. Acceptance
 
 - The gates pass. The v2 fixtures (`demo.tsv` and the reference games' geometry checks) and v0.1's pins pass unchanged.

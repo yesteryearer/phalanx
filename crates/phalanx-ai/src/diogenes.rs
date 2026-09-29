@@ -104,3 +104,19 @@ impl Player for Diogenes {
             .unwrap_or_default()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Diogenes;
+    use crate::game::Phalanx;
+    use phalanx_core::Ruleset;
+    use phalanx_search::Settings;
+
+    #[test]
+    fn each_version_searches_its_own_game() {
+        let (rules, settings) = (Ruleset::default(), Settings::default());
+        assert_eq!(Diogenes::new(rules.clone(), 1, settings).game(), &Phalanx::new(rules.clone()));
+        let v0_2 = Diogenes::v0_2(rules.clone(), 1, settings);
+        assert_eq!(v0_2.game(), &Phalanx::with_free_damage(rules));
+    }
+}

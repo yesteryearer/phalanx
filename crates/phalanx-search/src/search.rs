@@ -164,6 +164,12 @@ pub enum Root {
 /// No vertex: the end of a list of children.
 const NONE: usize = usize::MAX;
 
+/// A pick the game's filter has not yet been asked about.
+const UNASKED: u32 = u32::MAX;
+
+/// A joint pick whose filter's answers are not yet laid out.
+const NO_ANSWERS: u32 = u32::MAX;
+
 /// What decides at a vertex of the tree.
 #[derive(Clone, Copy, Debug)]
 enum Kind {
@@ -228,6 +234,9 @@ struct Vertex<S> {
     /// Where a network guides the search: where its options' priors start in `priors`, and their children
     /// in `links`.
     edges: usize,
+    /// At a joint pick where the game's filter has been asked: where its answers start in `answers`, or
+    /// `NO_ANSWERS` before. A `u32` fits in the vertex's padding, so the vertex is no bigger for it.
+    answers: u32,
 }
 
 impl<S: Copy> Vertex<S> {
@@ -246,6 +255,7 @@ impl<S: Copy> Vertex<S> {
             options: 0,
             data: 0,
             edges: 0,
+            answers: NO_ANSWERS,
         }
     }
 
@@ -363,6 +373,10 @@ pub struct Search<G: Game> {
     links: Vec<usize>,
     /// The evaluator's weights for the position being expanded, before they are checked and scaled.
     hunches: Vec<f64>,
+    /// The game's pick filter's answers at each joint pick where the search asked it
+    /// (design-v3-diogenes-v0.2 M5): one for each option of each player who chooses there, the first
+    /// player's first, `UNASKED` until asked.
+    answers: Vec<u32>,
     /// Simulations run by the last search.
     spent: u32,
 }
@@ -381,6 +395,7 @@ impl<G: Game> Search<G> {
             priors: Vec::new(),
             links: Vec::new(),
             hunches: Vec::new(),
+            answers: Vec::new(),
             spent: 0,
         }
     }
@@ -420,6 +435,7 @@ impl<G: Game> Search<G> {
         self.tables.clear();
         self.priors.clear();
         self.links.clear();
+        self.answers.clear();
         self.path.clear();
         self.spent = 0;
         let kind = Kind::of(game.node(root))?;
@@ -764,7 +780,7 @@ impl<G: Game> Search<G> {
                 // Every option has a child by now; one past the count has none, and stops the search.
                 let chosen = self.puct(at, player);
                 let option = self.tree[chosen].option[0];
-                let picked = game.filter_pick(&self.tree[at].state, player, option);
+                let picked = self.filter(game, at, player, option);
                 if picked == option {
                     return Ok(Step::Into(chosen));
                 }
@@ -783,10 +799,9 @@ impl<G: Game> Search<G> {
                 }
                 let drawn = self.draw_picks(at, [n0, n1], rng);
                 // The game's filter has the last word on each player's draw (design-v3-diogenes-v0.2 D2).
-                let state = &self.tree[at].state;
                 let picks = [
-                    game.filter_pick(state, Player::First, drawn[0]),
-                    game.filter_pick(state, Player::Second, drawn[1]),
+                    self.filter(game, at, Player::First, drawn[0]),
+                    self.filter(game, at, Player::Second, drawn[1]),
                 ];
                 if picks[0] >= n0 || picks[1] >= n1 {
                     return Err(SearchError::Filter);
@@ -874,6 +889,45 @@ impl<G: Game> Search<G> {
             *link = child;
         }
         Ok(Step::New(child, value))
+    }
+
+    /// The game's pick filter's answer for `player`'s `option` at the joint pick `at`, asked the first time
+    /// and remembered: the vertex's position never changes, so neither does the answer
+    /// (design-v3-diogenes-v0.2 M5). The vertex's answers are laid out the first time it asks.
+    fn filter(&mut self, game: &G, at: usize, player: Player, option: u32) -> u32 {
+        let vertex = &self.tree[at];
+        // The player's options, where its answers start among the vertex's, and how many the vertex has:
+        // where both choose, the first player's come first.
+        let (count, offset, width) = match (vertex.kind, player) {
+            (Kind::Pick(_, n), _) => (n, 0, n),
+            (Kind::Pair([n0, n1]), Player::First) => (n0, 0, n0.saturating_add(n1)),
+            (Kind::Pair([n0, n1]), Player::Second) => (n1, n0, n0.saturating_add(n1)),
+            (Kind::Move(_) | Kind::Over(_), _) => (0, 0, 0),
+        };
+        if option >= count {
+            // Nothing to remember: the search's rule never gives such an option.
+            return game.filter_pick(&vertex.state, player, option);
+        }
+        if vertex.answers == NO_ANSWERS {
+            let start = self.answers.len();
+            match u32::try_from(start) {
+                Ok(first) if first != NO_ANSWERS => self.tree[at].answers = first,
+                // Past four billion answers, which no search's budget reaches: asked, not remembered.
+                _ => return game.filter_pick(&vertex.state, player, option),
+            }
+            self.answers.resize(start + index(width), UNASKED);
+        }
+        let slot = index(self.tree[at].answers) + index(offset) + index(option);
+        match self.answers.get(slot) {
+            Some(&UNASKED) | None => {
+                let answer = game.filter_pick(&self.tree[at].state, player, option);
+                if let Some(remembered) = self.answers.get_mut(slot) {
+                    *remembered = answer;
+                }
+                answer
+            }
+            Some(&answer) => answer,
+        }
     }
 
     /// Whether a network guides the search: a first-play value in place of Diogenes' untried-first rule.

@@ -428,16 +428,22 @@ fn draw_takes_the_first_option_whose_running_sum_passes() {
 }
 
 /// A toy whose picks pass through a last-line filter (design-v3-diogenes-v0.2 D2): a player's option
-/// `from` is played as `to`, and every call is counted.
+/// `from` is played as `to`, at every spot or only at `at`, and every call is counted.
 struct Filtered {
     game: Explicit,
     filters: [Option<(u32, u32)>; 2],
+    at: Option<u16>,
     calls: core::cell::Cell<u32>,
 }
 
 impl Filtered {
     fn new(game: Explicit, filters: [Option<(u32, u32)>; 2]) -> Filtered {
-        Filtered { game, filters, calls: core::cell::Cell::new(0) }
+        Filtered { game, filters, at: None, calls: core::cell::Cell::new(0) }
+    }
+
+    /// The same filter, at spot `at` only.
+    fn only_at(game: Explicit, at: u16, filters: [Option<(u32, u32)>; 2]) -> Filtered {
+        Filtered { at: Some(at), ..Filtered::new(game, filters) }
     }
 }
 
@@ -461,10 +467,10 @@ impl Game for Filtered {
         self.game.play_joint(s, picks)
     }
 
-    fn filter_pick(&self, _: &u16, player: Player, option: u32) -> u32 {
+    fn filter_pick(&self, s: &u16, player: Player, option: u32) -> u32 {
         self.calls.set(self.calls.get() + 1);
         match self.filters[player.index()] {
-            Some((from, to)) if from == option => to,
+            Some((from, to)) if from == option && self.at.is_none_or(|at| at == *s) => to,
             _ => option,
         }
     }
@@ -490,7 +496,7 @@ fn the_filter_has_the_last_word_where_one_player_picks() {
     let mut s = Search::new(with(200));
     s.run(&game, &0, &mut Zero, &mut SplitMix64::new(1)).unwrap();
     assert_eq!((s.visits(0), s.visits(1)), (1, 199));
-    assert_eq!(game.calls.get(), 198, "once for each simulation after both options' first");
+    assert_eq!(game.calls.get(), 2, "once for each option, the first time PUCT chooses it");
     assert_eq!(s.best(), Some(1));
 }
 
@@ -503,11 +509,7 @@ fn the_filter_has_the_last_word_for_each_player_where_both_pick() {
     s.run(&game, &0, &mut Zero, &mut SplitMix64::new(1)).unwrap();
     // The root's combinations row by row: (0, 0), (0, 1), (1, 0), (1, 1).
     assert_eq!(root(&s, 4).0, [1, 1, 197, 1]);
-    assert_eq!(
-        game.calls.get(),
-        2 * 196,
-        "each player's pick, for each draw after the table's four"
-    );
+    assert_eq!(game.calls.get(), 4, "once for each player's option, the first time it is drawn");
 }
 
 #[test]
@@ -543,4 +545,32 @@ fn a_filter_past_the_options_stops_the_search() {
     let both = Filtered::new(PENNIES, [None, Some((0, 2))]);
     let mut s = Search::new(with(200));
     assert_eq!(s.run(&both, &0, &mut Zero, &mut SplitMix64::new(1)), Err(SearchError::Filter));
+}
+
+/// The first player moves to one of two spots, each a pick where only it chooses: option 0 loses 1 and
+/// option 1 wins 1, at both.
+const TWO_PICKS: Explicit = Explicit(&[
+    Spot::Move(Player::First, &[1, 2]),
+    Spot::Joint([2, 1], &[3, 4]),
+    Spot::Joint([2, 1], &[3, 4]),
+    Spot::Over(-1.0),
+    Spot::Over(1.0),
+]);
+
+#[test]
+fn each_vertex_remembers_its_own_answers() {
+    // The filter plays option 0 as 1 at spot 1 only. Spot 2 is the same pick, unfiltered, so PUCT tries
+    // its option 0 again now and then, while spot 1's keeps its first try alone. The filter is asked once
+    // for each option at each spot (design-v3-diogenes-v0.2 M5).
+    let game = Filtered::only_at(TWO_PICKS, 1, [Some((0, 1)), None]);
+    let mut s = Search::new(with(1_000));
+    s.run(&game, &0, &mut Zero, &mut SplitMix64::new(1)).unwrap();
+    let visits = |spot: u16| -> Vec<u32> {
+        let at = s.children(0).find(|&v| s.vertex(v).is_some_and(|w| *w.state == spot)).unwrap();
+        s.children(at).map(|child| s.vertex(child).unwrap().visits).collect()
+    };
+    let (one, two) = (visits(1), visits(2));
+    assert_eq!(one[0], 1, "spot 1: {one:?}");
+    assert!(two[0] > 1, "spot 2: {two:?}");
+    assert_eq!(game.calls.get(), 4);
 }

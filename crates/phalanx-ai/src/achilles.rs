@@ -117,3 +117,17 @@ impl<E: Evaluator<Phalanx>> Player for Achilles<E> {
             .unwrap_or_default()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Achilles;
+    use crate::game::Phalanx;
+    use phalanx_core::Ruleset;
+
+    #[test]
+    fn he_searches_the_plain_game() {
+        let rules = Ruleset::default();
+        let achilles = Achilles::new(rules.clone(), 1, Achilles::settings());
+        assert_eq!(achilles.game(), &Phalanx::new(rules));
+    }
+}
