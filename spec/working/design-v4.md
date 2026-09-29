@@ -26,7 +26,8 @@ It settles the item rules v2 left open: "whether the weakest direction struck sh
 | | - The rules demo stays v2's. | |
 | | - v2's and v3's digests of 1,000 random games stay pinned under their ids, and v4's is pinned new. | |
 | | - The browser games are played again under v4. | |
-| | - Every test that pins combat numbers under the default rules is checked. Where the numbers change, the test is pinned to v3 or worked out again by hand. | |
+| | - Every test that pins combat numbers under the default rules is checked. Where the numbers change, the test is pinned to v3 or worked out again by hand. | Done in slice 2: none changed, since no hand-worked combat there strikes one defender from two directions. |
+| | - The browser's legend states the damage rule in one line (spec 9.1), so its line changes to v4's. | "From each direction, a hoplite takes the attacks that land on it from there, added up, less its armor that way…" |
 | M7 | **Python and the tools default to `phalanx-v4`.** Night-1 keeps `phalanx-v2`, from its own config. `dioself` takes the ruleset, `v2`, `v3` or `v4`, in place of the support option. `verify_combat.py` computes either tally from the game's id. | |
 | M8 | **Spec revision 4.0:** section 3.3 (the tally and its table), section 4 (the parameter and the ids), the glossary's "Hit", 3.9 if its numbers change, the changelog, and Appendix A. | |
 
@@ -63,6 +64,10 @@ Each slice is test-first and ends with the gate (`tools/check.sh`).
 1. The `tally` parameter and the ids, with v3 still the default. Every existing test passes unchanged.
 2. v4 the default: the ids, the fixtures (M6), spec revision 4.0 (M8), the browser games and the end-to-end tests.
 3. Python and the tools (M7).
+
+**Slice 2, as found:**
+- The whole workspace passed under v4 at once, but for three expected failures: v4's digest, which was then pinned; the browser games; and the arena's skirmish header, which gains `,tally=direction`.
+- The browser games under v4: s176, s195 and s259 are unchanged. s102 no longer ends on the centre or by annihilation with both sides picking, so s210 replaces it.
 
 ## 3. Acceptance
 

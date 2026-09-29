@@ -36,8 +36,8 @@ const badge = badgeBox([-18.5, 16], '1–2');
 <template>
   <section class="key" aria-label="Legend">
     <p class="rule">
-      A hoplite takes the attacks that land on it, added up, less its armor where it is weakest
-      struck (front 1 and its walls, side 0, rear −1), rounded down.
+      From each direction, a hoplite takes the attacks that land on it from there, added up, less
+      its armor that way (front 1 and its walls, side 0, rear −1), rounded down.
     </p>
     <ul class="legend">
       <li>

@@ -41,8 +41,8 @@ pub enum TallyRule {
     Direction,
 }
 
-/// Every rule number (spec 4). `Default` is the standard ruleset, `phalanx-v3`, and [`Params::v2`] is
-/// rules v2's.
+/// Every rule number (spec 4). `Default` is the standard ruleset, `phalanx-v4`, and [`Params::v3`] and
+/// [`Params::v2`] are rules v3's and v2's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Params {
     /// Board radius: 4 by default, validated to `2..=8`.
@@ -67,8 +67,8 @@ pub struct Params {
     pub round_limit: u8,
     /// Who supports a piece: rules v3's `Same` by default; `Front` is rules v2's.
     pub support: SupportRule,
-    /// How a defender's strikes meet its armor: the weakest direction's by default; `Direction` is rules
-    /// v4's.
+    /// How a defender's strikes meet its armor: rules v4's `Direction` by default; `Weakest` is rules v2's
+    /// and v3's.
     pub tally: TallyRule,
 }
 
@@ -85,16 +85,22 @@ impl Default for Params {
             points_to_win: 5,
             round_limit: 60,
             support: SupportRule::Same,
-            tally: TallyRule::Weakest,
+            tally: TallyRule::Direction,
         }
     }
 }
 
 impl Params {
-    /// Rules v2's parameters, the ruleset `phalanx-v2`: the default's numbers with v2's support rule
+    /// Rules v3's parameters, the ruleset `phalanx-v3`: the default's numbers with the weakest direction's
+    /// tally (design-v4 A2). Every game recorded under rules v3 replays under it.
+    pub fn v3() -> Params {
+        Params { tally: TallyRule::Weakest, ..Params::default() }
+    }
+
+    /// Rules v2's parameters, the ruleset `phalanx-v2`: rules v3's with v2's support rule
     /// (design-v3-diogenes-v0.2 V2). Every game recorded before rules v3 replays under it.
     pub fn v2() -> Params {
-        Params { support: SupportRule::Front, ..Params::default() }
+        Params { support: SupportRule::Front, ..Params::v3() }
     }
 }
 
@@ -181,13 +187,17 @@ impl Default for Ruleset {
     }
 }
 
-/// The ruleset id: `phalanx-v3` for the default, `phalanx-v2` for rules v2's parameters, otherwise the
-/// canonical custom form, which spells the support rule only when it is rules v3's
-/// (design-v3-diogenes-v0.2 M2), and after it the tally only when it is rules v4's (design-v4 M4).
+/// The ruleset id: `phalanx-v4` for the default, `phalanx-v3` and `phalanx-v2` for rules v3's and v2's
+/// parameters, otherwise the canonical custom form, which spells the support rule only when it is
+/// rules v3's (design-v3-diogenes-v0.2 M2), and after it the tally only when it is rules v4's (design-v4
+/// M4).
 impl fmt::Display for Ruleset {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let p = &self.params;
         if *p == Params::default() {
+            return f.write_str("phalanx-v4");
+        }
+        if *p == Params::v3() {
             return f.write_str("phalanx-v3");
         }
         if *p == Params::v2() {
@@ -230,7 +240,8 @@ impl FromStr for Ruleset {
             "centre", "points", "rounds",
         ];
         match text {
-            "phalanx-v3" => return Ok(Ruleset::default()),
+            "phalanx-v4" => return Ok(Ruleset::default()),
+            "phalanx-v3" => return Ruleset::new(Params::v3()),
             "phalanx-v2" => return Ruleset::new(Params::v2()),
             _ => {}
         }
@@ -303,7 +314,7 @@ mod tests {
     }
 
     #[test]
-    fn the_default_is_v3() {
+    fn the_default_is_v4() {
         let r = Ruleset::new(Params::default()).unwrap();
         assert_eq!(r, Ruleset::default());
         let p = r.params();
@@ -322,21 +333,42 @@ mod tests {
         );
         assert_eq!(p.hoplite, KindStats { attack: 1, armor: 0, max_health: 4, first_step: 2 });
         assert_eq!(p.support, SupportRule::Same);
-        assert_eq!(p.tally, TallyRule::Weakest);
+        assert_eq!(p.tally, TallyRule::Direction);
         assert_eq!(r.board().tile_count(), 61);
-        assert_eq!(r.to_string(), "phalanx-v3");
-        assert_eq!("phalanx-v3".parse::<Ruleset>(), Ok(r));
+        assert_eq!(r.to_string(), "phalanx-v4");
+        assert_eq!("phalanx-v4".parse::<Ruleset>(), Ok(r));
+    }
+
+    /// Rules v3 keeps its id, so every game recorded under it still replays (design-v4 A2).
+    #[test]
+    fn v3_keeps_its_id() {
+        let v3 = Ruleset::new(Params::v3()).unwrap();
+        assert_eq!(
+            (v3.params().support, v3.params().tally),
+            (SupportRule::Same, TallyRule::Weakest)
+        );
+        assert_eq!(
+            Params { tally: TallyRule::Direction, ..Params::v3() },
+            Params::default(),
+            "only the tally differs"
+        );
+        assert_eq!(v3.to_string(), "phalanx-v3");
+        assert_eq!("phalanx-v3".parse::<Ruleset>(), Ok(v3));
+        assert_ne!("phalanx-v3".parse::<Ruleset>(), "phalanx-v4".parse::<Ruleset>());
     }
 
     /// Rules v2 keeps its id, so every game recorded under it still replays (design-v3-diogenes-v0.2 V2).
     #[test]
     fn v2_keeps_its_id() {
         let v2 = Ruleset::new(Params::v2()).unwrap();
-        assert_eq!(v2.params().support, SupportRule::Front);
+        assert_eq!(
+            (v2.params().support, v2.params().tally),
+            (SupportRule::Front, TallyRule::Weakest)
+        );
         assert_eq!(
             Params { support: SupportRule::Same, ..Params::v2() },
-            Params::default(),
-            "only the rule differs"
+            Params::v3(),
+            "only the support differs from v3"
         );
         assert_eq!(v2.to_string(), "phalanx-v2");
         assert_eq!("phalanx-v2".parse::<Ruleset>(), Ok(v2));
@@ -433,12 +465,12 @@ mod tests {
             p.start_row = 4;
         })
         .unwrap();
-        let id = "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60,support=same";
+        let id = "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60,support=same,tally=direction";
         assert_eq!(r.to_string(), id);
         assert_eq!(r.board().tile_count(), 91);
         assert_eq!(id.parse::<Ruleset>(), Ok(r));
         let single = with(|p| p.hoplite.first_step = 1).unwrap();
-        let id = "phalanx-custom:radius=4,pieces=11,row=3,attack=1,armor=0,health=4,first=1,breadth=1,depth=1,centre=2,points=5,rounds=60,support=same";
+        let id = "phalanx-custom:radius=4,pieces=11,row=3,attack=1,armor=0,health=4,first=1,breadth=1,depth=1,centre=2,points=5,rounds=60,support=same,tally=direction";
         assert_eq!(single.to_string(), id, "a first step of one tile");
         assert_eq!(id.parse::<Ruleset>(), Ok(single));
     }
@@ -453,7 +485,9 @@ mod tests {
             "rules v2's, spelled out"
         );
         let v3_long = format!("{default_long},support=same");
-        assert_eq!(v3_long.parse::<Ruleset>(), Err(E::NotCanonical), "the default, spelled out");
+        assert_eq!(v3_long.parse::<Ruleset>(), Err(E::NotCanonical), "rules v3's, spelled out");
+        let v4_long = format!("{default_long},support=same,tally=direction");
+        assert_eq!(v4_long.parse::<Ruleset>(), Err(E::NotCanonical), "the default, spelled out");
         let leading_zero = "phalanx-custom:radius=05,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60";
         assert_eq!(leading_zero.parse::<Ruleset>(), Err(E::NotCanonical));
         let invalid = "phalanx-custom:radius=9,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60";
@@ -487,6 +521,7 @@ mod tests {
             p.pieces_per_side = 7;
             p.start_row = 4;
             p.support = SupportRule::Front;
+            p.tally = TallyRule::Weakest;
         })
         .unwrap();
         let same = with(|p| {
@@ -494,6 +529,7 @@ mod tests {
             p.pieces_per_side = 7;
             p.start_row = 4;
             p.support = SupportRule::Same;
+            p.tally = TallyRule::Weakest;
         })
         .unwrap();
         assert_eq!(small.to_string(), v2, "v2's support is not spelled");
@@ -606,7 +642,8 @@ mod laws {
 
     use super::*;
 
-    const IDS: [&str; 5] = [
+    const IDS: [&str; 6] = [
+        "phalanx-v4",
         "phalanx-v3",
         "phalanx-v2",
         "phalanx-custom:radius=5,pieces=7,row=4,attack=1,armor=0,health=4,first=2,breadth=1,depth=1,centre=2,points=5,rounds=60",
@@ -639,7 +676,7 @@ mod laws {
         }
 
         #[test]
-        fn mutated_ids_never_panic(base in 0usize..5, at in any::<usize>(), byte in any::<u8>(), cut in any::<bool>()) {
+        fn mutated_ids_never_panic(base in 0usize..6, at in any::<usize>(), byte in any::<u8>(), cut in any::<bool>()) {
             let mut bytes = IDS[base].as_bytes().to_vec();
             let at = at % bytes.len();
             if cut { bytes.remove(at); } else { bytes[at] = byte; }

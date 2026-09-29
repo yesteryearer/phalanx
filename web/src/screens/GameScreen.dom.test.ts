@@ -75,7 +75,7 @@ describe('the game screen (W12, spec 9.3)', () => {
       ['Cancel', true],
       ['Undo', true],
     ]);
-    expect(screen.find('.key .rule').text()).toContain('less its armor where it is weakest struck');
+    expect(screen.find('.key .rule').text()).toContain('less its armor that way');
     expect(screen.findAll('.key .bonus').map((c) => c.classes()[1])).toEqual(['armor', 'attack']);
     screen.unmount();
   });

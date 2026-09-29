@@ -529,7 +529,7 @@ mod tests {
         assert_eq!(damage(&game, TOGETHER, Side::Sparta), [0, 0]);
         assert_eq!(athens(BLIND), [0, 2]);
         assert_eq!(damage(&game, BLIND, Side::Sparta), [0, 2]);
-        for id in ["phalanx-v2", "phalanx-v3"] {
+        for id in ["phalanx-v2", "phalanx-v3", "phalanx-v4"] {
             let game = Phalanx::new(id.parse().expect("a ruleset id"));
             assert_eq!(damage(&game, T119, Side::Athens), [0, 1], "{id}");
             assert_eq!(damage(&game, T119, Side::Sparta), [0, 0], "{id}");
@@ -554,7 +554,7 @@ mod tests {
         let game = filtered(Ruleset::default());
         assert_eq!(played(&game, TOGETHER, Side::Athens), ["A: c3>d4 d3>d4"; 4]);
         assert_eq!(played(&game, TOGETHER, Side::Sparta), ["S: d4>d3", "S: d4>c3"]);
-        for id in ["phalanx-v2", "phalanx-v3"] {
+        for id in ["phalanx-v2", "phalanx-v3", "phalanx-v4"] {
             let game = filtered(id.parse().expect("a ruleset id"));
             assert_eq!(played(&game, T119, Side::Athens), ["A: e5>f6", "A: e5>f6"], "{id}");
             assert_eq!(played(&game, T119, Side::Sparta), ["S: f6>f5", "S: f6>e5"], "{id}");

@@ -67,7 +67,7 @@ fn the_header_and_an_empty_game_byte_by_byte() {
     assert_eq!(&bytes[..4], b"PHXG");
     assert_eq!(bytes[4..6], [1, 0], "version 1");
     assert_eq!(bytes[6..8], [10, 0], "an id of ten bytes");
-    assert_eq!(&bytes[8..], b"phalanx-v3");
+    assert_eq!(&bytes[8..], b"phalanx-v4");
     let mut game = Vec::new();
     write_game(&empty(), &mut game);
     let body: Vec<u8> = [
