@@ -43,6 +43,6 @@ pub use hex::{Bearing, Dir, Facing, Group, Slot};
 pub use notation::{Notation, ParseError, ParseErrorKind, Shown};
 pub use preview::{Possible, Preview, Range};
 pub use record::{Labels, Record, RecordError, RecordErrorKind, Turn};
-pub use ruleset::{KindStats, Params, Ruleset, RulesetError};
+pub use ruleset::{KindStats, Params, Ruleset, RulesetError, SupportRule};
 pub use state::{Kind, Outcome, Phase, Piece, Reason, Side, State};
 pub use symmetry::{Sym, Symmetric};

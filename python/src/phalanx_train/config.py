@@ -172,7 +172,7 @@ class RunConfig:
     """A run's whole configuration: its preset's values with the overrides applied."""
 
     preset: str = "baseline"
-    rules: str = "phalanx-v2"
+    rules: str = "phalanx-v3"
     seed: int = 1
     selfplay: SelfPlay = field(default_factory=SelfPlay)
     net: Net = field(default_factory=Net)

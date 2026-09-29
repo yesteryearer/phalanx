@@ -437,7 +437,7 @@ fn check(strikers: &Strikers, side: Side, assignment: &Assignment) -> Result<(),
 #[cfg(test)]
 mod strike_tests {
     use super::*;
-    use crate::ruleset::Params;
+    use crate::ruleset::{Params, SupportRule};
 
     fn rules() -> Ruleset {
         Ruleset::default()
@@ -445,7 +445,10 @@ mod strike_tests {
 
     /// The strikes on Athens' hoplite at e5 (facing N) from the given Spartan pieces.
     fn on_e5(sparta: &str) -> Vec<(String, Group, u8)> {
-        let rules = rules();
+        on_e5_in(&rules(), sparta)
+    }
+
+    fn on_e5_in(rules: &Ruleset, sparta: &str) -> Vec<(String, Group, u8)> {
         let s: State = rules.parse(&format!("S C 8 0-0 AHe5N4 {sparta}")).expect("position");
         let b = rules.board();
         let e5 = b.parse_tile("e5").unwrap();
@@ -472,10 +475,22 @@ mod strike_tests {
     #[test]
     fn depth_adds_to_a_strike() {
         use Group::Front;
-        // e6 is supported by e7 and by f7, turned in toward it, and e8 supports e7: ½ each.
-        assert_eq!(on_e5("SHe6S4 SHe7S4 SHf7SW4 SHe8S4"), [("e6".into(), Front, 5)]);
+        let v2 = Ruleset::new(Params { support: SupportRule::Front, ..Params::default() }).unwrap();
+        // Under v2, e6 is supported by e7 and by f7, turned in toward it, and e8 supports e7: ½ each.
+        assert_eq!(on_e5_in(&v2, "SHe6S4 SHe7S4 SHf7SW4 SHe8S4"), [("e6".into(), Front, 5)]);
         // Turned away, f7 no longer supports e6.
-        assert_eq!(on_e5("SHe6S4 SHe7S4 SHf7SE4 SHe8S4"), [("e6".into(), Front, 4)]);
+        assert_eq!(on_e5_in(&v2, "SHe6S4 SHe7S4 SHf7SE4 SHe8S4"), [("e6".into(), Front, 4)]);
+    }
+
+    /// Under v3 (design-v3-diogenes-v0.2 V1) only a friend facing the same way supports: f7 turned in
+    /// adds nothing, and f7 facing S adds its ½.
+    #[test]
+    fn under_v3_depth_needs_the_same_facing() {
+        use Group::Front;
+        let v3 = Ruleset::new(Params { support: SupportRule::Same, ..Params::default() }).unwrap();
+        assert_eq!(on_e5_in(&v3, "SHe6S4 SHe7S4 SHf7SW4 SHe8S4"), [("e6".into(), Front, 4)]);
+        assert_eq!(on_e5_in(&v3, "SHe6S4 SHe7S4 SHf7S4 SHe8S4"), [("e6".into(), Front, 5)]);
+        assert_eq!(on_e5_in(&v3, "SHe6S4 SHe7S4 SHf7SE4 SHe8S4"), [("e6".into(), Front, 4)]);
     }
 
     #[test]

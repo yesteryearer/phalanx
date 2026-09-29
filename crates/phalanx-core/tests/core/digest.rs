@@ -11,8 +11,12 @@ use phalanx_core::{Ruleset, Side};
 
 use crate::support::rng::{SplitMix64, random_game};
 
-/// The digest of seeds 1 to 1,000, read from the engine at commit d834eb8, before any optimisation.
-const DIGEST: u64 = 0xc287_143e_df75_a40e;
+/// The digest of seeds 1 to 1,000 under rules v2, read from the engine at commit d834eb8, before any
+/// optimisation.
+const DIGEST_V2: u64 = 0xc287_143e_df75_a40e;
+
+/// The same under rules v3, the default since (design-v3-diogenes-v0.2), read when v3 came in.
+const DIGEST_V3: u64 = 0xd109_cdd6_eeec_c3a6;
 
 /// FNV-1a over `text`, continuing from `hash`.
 fn fnv1a(hash: u64, text: &str) -> u64 {
@@ -21,11 +25,18 @@ fn fnv1a(hash: u64, text: &str) -> u64 {
 
 #[test]
 fn a_thousand_random_games_are_unchanged() {
-    let rules = Ruleset::default();
+    let v2: Ruleset = "phalanx-v2".parse().expect("rules v2's id");
+    let [under_v2, under_v3] = [v2, Ruleset::default()].map(|rules| digest(&rules));
+    assert_eq!(under_v2, DIGEST_V2, "under v2 the digest is {under_v2:#018x}");
+    assert_eq!(under_v3, DIGEST_V3, "under v3 the digest is {under_v3:#018x}");
+}
+
+/// The digest of every ply of seeds 1 to 1,000 under `rules`.
+fn digest(rules: &Ruleset) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325;
     let mut line = String::new();
     for seed in 1..=1000 {
-        let end = random_game(&rules, &mut SplitMix64::new(seed), |ply| {
+        let end = random_game(rules, &mut SplitMix64::new(seed), |ply| {
             line.clear();
             let report = &ply.report;
             let _ = write!(
@@ -47,5 +58,5 @@ fn a_thousand_random_games_are_unchanged() {
         });
         hash = fnv1a(hash, &rules.show(&end).to_string());
     }
-    assert_eq!(hash, DIGEST, "the digest is {hash:#018x}");
+    hash
 }

@@ -64,7 +64,7 @@ def test_a_chunk_passes_every_knob(engine: object, net: AchillesNet) -> None:
     made = engine.made[-1]  # type: ignore[attr-defined]
     assert (made.games, made.threads, made.seed) == (2, 2, 99)
     assert made.kwargs["extras"] is False
-    assert made.kwargs["rules"] == "phalanx-v2"
+    assert made.kwargs["rules"] == "phalanx-v3"
     assert made.kwargs["full"] == 800
     assert made.kwargs["noise_weight"] == 0.25
 

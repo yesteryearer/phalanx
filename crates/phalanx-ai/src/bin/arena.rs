@@ -7,8 +7,9 @@
 //!
 //! The players are `uniform`, `one-move` (at section 7's temperature, 1.5), `one-move:t=<temperature>`,
 //! `diogenes` (spec 6.8) and `achilles` (spec 6.9), each of the last two with optional
-//! `:sims=<simulations>` and `:c=<c_init>`. It prints X's results; with `--records` it also writes every
-//! game's record to `DIR/game-0001.txt` and on.
+//! `:sims=<simulations>` and `:c=<c_init>`. `diogenes` is v0.1, and `diogenes:v=0.2` is Diogenes v0.2
+//! (design-v3-diogenes-v0.2 M6). It prints X's results; with `--records` it also writes every game's
+//! record to `DIR/game-0001.txt` and on.
 #![forbid(unsafe_code)]
 #![deny(
     clippy::unwrap_used,
@@ -30,30 +31,38 @@ use phalanx_search::Settings;
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Spec {
     Uniform,
-    OneMove { temperature: f64 },
-    Diogenes(Settings),
+    OneMove {
+        temperature: f64,
+    },
+    /// Diogenes v0.1, or v0.2.
+    Diogenes {
+        settings: Settings,
+        v0_2: bool,
+    },
     Achilles(Settings),
 }
 
 impl Spec {
     /// `uniform`, `one-move`, `one-move:t=<temperature>` with a finite temperature of 0 or more, or
     /// `diogenes` or `achilles`, each with optional `:sims=<n>`, at least 1, and `:c=<c_init>`, finite and
-    /// 0 or more.
+    /// 0 or more. Diogenes' may also name his version, `:v=0.1` or `:v=0.2`.
     fn parse(text: &str) -> Result<Spec, String> {
         match text {
             "uniform" => Ok(Spec::Uniform),
             "one-move" => Ok(Spec::OneMove { temperature: 1.5 }),
             _ if text == "diogenes" || text.starts_with("diogenes:") => {
-                Spec::search(text, "Diogenes", Settings::default()).map(Spec::Diogenes)
+                let (settings, v0_2) = Spec::search(text, "Diogenes", Settings::default(), true)?;
+                Ok(Spec::Diogenes { settings, v0_2 })
             }
             _ if text == "achilles" || text.starts_with("achilles:") => {
-                Spec::search(text, "Achilles", Achilles::settings()).map(Spec::Achilles)
+                Spec::search(text, "Achilles", Achilles::settings(), false)
+                    .map(|(settings, _)| Spec::Achilles(settings))
             }
             _ => {
                 let t = text.strip_prefix("one-move:t=").ok_or_else(|| {
                     format!(
                         "unknown player {text:?}: uniform, one-move, one-move:t=<temperature>, \
-                         diogenes[:sims=<n>][:c=<c>] or achilles[:sims=<n>][:c=<c>]"
+                         diogenes[:v=0.2][:sims=<n>][:c=<c>] or achilles[:sims=<n>][:c=<c>]"
                     )
                 })?;
                 match t.parse::<f64>() {
@@ -67,11 +76,26 @@ impl Spec {
     }
 
     /// A search player's settings from `<name>[:sims=<n>][:c=<c>]`, the rest as in `settings`: Diogenes'
-    /// or Achilles' own.
-    fn search(text: &str, name: &str, mut settings: Settings) -> Result<Settings, String> {
+    /// or Achilles' own. With `versions`, the name may also carry `:v=0.1` or `:v=0.2`, and the second
+    /// result says whether it named v0.2.
+    fn search(
+        text: &str,
+        name: &str,
+        mut settings: Settings,
+        versions: bool,
+    ) -> Result<(Settings, bool), String> {
+        let mut v0_2 = false;
         for part in text.split(':').skip(1) {
-            let bad = || format!("bad {name} setting {part:?}: sims=<n> or c=<c>");
+            let bad = || {
+                let v = if versions { "v=<0.1 or 0.2>, " } else { "" };
+                format!("bad {name} setting {part:?}: {v}sims=<n> or c=<c>")
+            };
             match part.split_once('=').ok_or_else(bad)? {
+                ("v", version) if versions => match version {
+                    "0.1" => v0_2 = false,
+                    "0.2" => v0_2 = true,
+                    _ => return Err(format!("bad {name} version {version:?}: 0.1 or 0.2")),
+                },
                 ("sims", n) => match n.parse::<u32>() {
                     Ok(n) if n >= 1 => settings.simulations = n,
                     _ => return Err(format!("bad simulations {n:?}: a whole number of 1 or more")),
@@ -83,7 +107,7 @@ impl Spec {
                 _ => return Err(bad()),
             }
         }
-        Ok(settings)
+        Ok((settings, v0_2))
     }
 
     fn build(self, rules: &Ruleset, seed: u64) -> Box<dyn Player> {
@@ -92,7 +116,12 @@ impl Spec {
             Spec::OneMove { temperature } => {
                 Box::new(OneMove::new(rules.clone(), seed, temperature))
             }
-            Spec::Diogenes(settings) => Box::new(Diogenes::new(rules.clone(), seed, settings)),
+            Spec::Diogenes { settings, v0_2: false } => {
+                Box::new(Diogenes::new(rules.clone(), seed, settings))
+            }
+            Spec::Diogenes { settings, v0_2: true } => {
+                Box::new(Diogenes::v0_2(rules.clone(), seed, settings))
+            }
             Spec::Achilles(settings) => Box::new(Achilles::new(rules.clone(), seed, settings)),
         }
     }
@@ -208,8 +237,11 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::{Options, Spec, parse, run};
     use phalanx_ai::Achilles;
+    use phalanx_core::{Ruleset, Side, State};
     use phalanx_search::Settings;
 
     fn args(text: &str) -> Vec<String> {
@@ -236,17 +268,22 @@ mod tests {
 
     #[test]
     fn diogenes_and_its_settings() {
-        let with = |simulations, c_init| {
-            Spec::Diogenes(Settings { simulations, c_init, ..Settings::default() })
+        let with = |simulations, c_init| Spec::Diogenes {
+            settings: Settings { simulations, c_init, ..Settings::default() },
+            v0_2: false,
         };
-        assert_eq!(Spec::parse("diogenes"), Ok(Spec::Diogenes(Settings::default())));
+        let v0_1 = Spec::Diogenes { settings: Settings::default(), v0_2: false };
+        assert_eq!(Spec::parse("diogenes"), Ok(v0_1));
         assert_eq!(Spec::parse("diogenes:sims=500"), Ok(with(500, 1.25)));
         assert_eq!(Spec::parse("diogenes:sims=500:c=0.5"), Ok(with(500, 0.5)));
         assert_eq!(Spec::parse("diogenes:c=3:sims=1000"), Ok(with(1000, 3.0)));
         for (bad, error) in [
-            ("diogenes:", "bad Diogenes setting \"\": sims=<n> or c=<c>"),
-            ("diogenes:sims", "bad Diogenes setting \"sims\": sims=<n> or c=<c>"),
-            ("diogenes:depth=3", "bad Diogenes setting \"depth=3\": sims=<n> or c=<c>"),
+            ("diogenes:", "bad Diogenes setting \"\": v=<0.1 or 0.2>, sims=<n> or c=<c>"),
+            ("diogenes:sims", "bad Diogenes setting \"sims\": v=<0.1 or 0.2>, sims=<n> or c=<c>"),
+            (
+                "diogenes:depth=3",
+                "bad Diogenes setting \"depth=3\": v=<0.1 or 0.2>, sims=<n> or c=<c>",
+            ),
             ("diogenes:sims=0", "bad simulations \"0\": a whole number of 1 or more"),
             ("diogenes:sims=many", "bad simulations \"many\": a whole number of 1 or more"),
             ("diogenes:c=-1", "bad c \"-1\": a number of 0 or more"),
@@ -255,6 +292,74 @@ mod tests {
             assert_eq!(Spec::parse(bad), Err(error.to_string()), "{bad}");
         }
         assert!(Spec::parse("diogenesx").is_err(), "not a Diogenes spec");
+    }
+
+    /// Diogenes v0.2 is `diogenes:v=0.2`, with the same settings as v0.1; `diogenes` stays v0.1
+    /// (design-v3-diogenes-v0.2 M6).
+    #[test]
+    fn diogenes_versions() {
+        let v0_2 = |simulations, c_init| Spec::Diogenes {
+            settings: Settings { simulations, c_init, ..Settings::default() },
+            v0_2: true,
+        };
+        let v0_1 = Spec::Diogenes { settings: Settings::default(), v0_2: false };
+        assert_eq!(Spec::parse("diogenes:v=0.1"), Ok(v0_1));
+        assert_eq!(Spec::parse("diogenes:v=0.2"), Ok(v0_2(3_000, 1.25)));
+        assert_eq!(Spec::parse("diogenes:v=0.2:sims=500:c=0.5"), Ok(v0_2(500, 0.5)));
+        assert_eq!(Spec::parse("diogenes:sims=500:v=0.2"), Ok(v0_2(500, 1.25)));
+        for (bad, error) in [
+            ("diogenes:v=0.3", "bad Diogenes version \"0.3\": 0.1 or 0.2"),
+            ("diogenes:v=", "bad Diogenes version \"\": 0.1 or 0.2"),
+            ("achilles:v=0.2", "bad Achilles setting \"v=0.2\": sims=<n> or c=<c>"),
+        ] {
+            assert_eq!(Spec::parse(bad), Err(error.to_string()), "{bad}");
+        }
+    }
+
+    #[test]
+    fn each_version_of_diogenes_is_built_as_named() {
+        // Athens' c3 and d3 deal damage only both on d4 (tests/diogenes.rs). After one simulation v0.1
+        // draws any of the four assignments, and v0.2 plays that one at every seed.
+        let rules = Ruleset::default();
+        let s: State = rules
+            .parse("A C 5 0-0 AHb2N4 AHc2N4 AHd2N4 AHc3N4 AHd3N4 SHc4S4 SHd4S4 SHe4S4")
+            .unwrap();
+        let played = |v0_2| {
+            let settings = Settings { simulations: 1, ..Settings::default() };
+            (1..=8)
+                .map(|seed| {
+                    let picks = Spec::Diogenes { settings, v0_2 }
+                        .build(&rules, seed)
+                        .choose_assignment(&s, Side::Athens);
+                    rules.show(&(Side::Athens, picks)).to_string()
+                })
+                .collect::<BTreeSet<String>>()
+        };
+        assert_eq!(played(true).into_iter().collect::<Vec<_>>(), ["A: c3>d4 d3>d4"]);
+        assert!(played(false).len() > 1, "v0.1 drew {:?}", played(false));
+    }
+
+    #[test]
+    fn a_match_of_diogenes_versions_is_recorded_under_their_names() {
+        let dir = std::env::temp_dir().join(format!("phalanx-arena-v0-2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut line = args(&format!(
+            "--x diogenes:v=0.2:sims=8 --y diogenes:sims=8 --pairs 1 --threads 1 --records {}",
+            dir.display()
+        ));
+        // Two turns from the round limit: two decisions a side.
+        line.extend(["--position".into(), "A M 119 0-0 AHe4N4 AHd5N4 SHe6S4 SHf6S4".into()]);
+        let text = run(&line).unwrap();
+        assert!(
+            text.starts_with(
+                "diogenes:v=0.2:sims=8 vs diogenes:sims=8: 1 pair, seed 1, 1 thread\n"
+            ),
+            "{text}"
+        );
+        let first = std::fs::read_to_string(dir.join("game-0001.txt")).unwrap();
+        assert!(first.contains("[Athens \"diogenes:v=0.2:sims=8 seed "), "{first}");
+        assert!(first.contains("[Sparta \"diogenes:sims=8 seed "), "{first}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -310,7 +415,7 @@ mod tests {
             (
                 "--x random --y uniform",
                 "unknown player \"random\": uniform, one-move, one-move:t=<temperature>, \
-                 diogenes[:sims=<n>][:c=<c>] or achilles[:sims=<n>][:c=<c>]",
+                 diogenes[:v=0.2][:sims=<n>][:c=<c>] or achilles[:sims=<n>][:c=<c>]",
             ),
         ] {
             assert_eq!(parse(&args(line)), Err(error.to_string()), "{line}");
@@ -339,7 +444,7 @@ mod tests {
         assert_eq!(names, ["game-0001.txt", "game-0002.txt"]);
         let first = std::fs::read_to_string(dir.join("game-0001.txt")).unwrap();
         let header =
-            "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v2\"]\n[Date \"\"]\n[Athens \"uniform seed ";
+            "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v3\"]\n[Date \"\"]\n[Athens \"uniform seed ";
         assert!(first.starts_with(header), "{first}");
         std::fs::remove_dir_all(&dir).unwrap();
     }

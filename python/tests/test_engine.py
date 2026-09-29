@@ -92,6 +92,18 @@ def test_the_standard_layout() -> None:
     assert (small["tiles"], small["slots"], small["displacements"]) == (19, 2166, 62)
 
 
+def test_the_engine_defaults_to_rules_v3() -> None:
+    # e4, facing NW behind e5, supports it under rules v2, but not under v3's same-facing rule.
+    turned_in = "A M 5 0-0 AHe4NW4 AHe5N4 SHi9S4"
+    default, v3, v2 = (
+        engine.encode_position(turned_in, *rules)
+        for rules in ((), ("phalanx-v3",), ("phalanx-v2",))
+    )
+    assert np.array_equal(default[0], v3[0])
+    assert not np.array_equal(default[0], v2[0])
+    assert b"phalanx-v3" in engine.games_header()
+
+
 def test_the_tables_match_the_rust_tests() -> None:
     geometry = engine.move_geometry()
     assert geometry.shape == (6954, 3)

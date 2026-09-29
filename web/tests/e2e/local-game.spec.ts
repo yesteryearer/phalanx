@@ -31,7 +31,7 @@ test('plays browser game s176 to a win on the centre, and copies its record', as
   expect(normalDate(record)).toBe(
     [
       '[Game "Phalanx"]',
-      '[Ruleset "phalanx-v2"]',
+      '[Ruleset "phalanx-v3"]',
       '[Date "?"]',
       '[Athens "Human"]',
       '[Sparta "Human"]',

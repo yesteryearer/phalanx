@@ -1,0 +1,19 @@
+[package]
+name = "phalanx-match"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+name = "_match"
+crate-type = ["cdylib"]
+
+[dependencies]
+phalanx-core = { path = "../../../crates/phalanx-core" }
+phalanx-search = { path = "../../../crates/phalanx-search" }
+phalanx-ai = { path = "../../../crates/phalanx-ai" }
+phalanx-learn = { path = "../../../crates/phalanx-learn" }
+pyo3 = "0.29"
+numpy = "0.29"

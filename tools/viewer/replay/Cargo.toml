@@ -1,0 +1,12 @@
+[package]
+name = "replay"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+phalanx-core = { path = "../../../crates/phalanx-core" }
+phalanx-ai = { path = "../../../crates/phalanx-ai" }
+phalanx-learn = { path = "../../../crates/phalanx-learn" }
+
+[workspace]
