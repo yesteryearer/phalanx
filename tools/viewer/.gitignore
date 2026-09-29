@@ -1,0 +1,5 @@
+# The match module maturin builds, and its unpacked wheel
+matchmod/wheels/
+matchmod/ext/
+# Working files from a pipeline run
+out/

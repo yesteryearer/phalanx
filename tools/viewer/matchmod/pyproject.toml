@@ -1,0 +1,10 @@
+[build-system]
+requires = ["maturin>=1.15,<2"]
+build-backend = "maturin"
+
+[project]
+name = "phalanx-match"
+version = "0.1.0"
+
+[tool.maturin]
+module-name = "_match"
