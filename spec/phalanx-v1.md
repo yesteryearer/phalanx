@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved for implementation (v4.0). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7); v2.4 the first search player, Diogenes v0.1 (6.8); v2.5 the scaffold of the first neural approach, Achilles v0.0 (6.9); v2.6 the first trained network, Achilles v0.1, and the training support it needs (6.10, 10); v3.0 rules v3, in which depth comes only from supporters that face the same way, and Diogenes v0.2 (3.3, 4, 6.8); v4.0 rules v4, in which each direction's armor meets the strikes from that direction (3.3, 4). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
+| **Status** | Approved for implementation (v4.1). The owner approved v1.0 on 2026-09-25 ("Do it. Implement."). The revisions since: v1.1 the amendments from implementation planning; v1.2 the owner's changes during the build (side steps and the move-history tree); v1.3 the owner's calls at the milestone 2 visual checkpoint; v2.0 the owner's rules v2 (walls, breadth, depth, damage tallied per defender, and eleven hoplites a side, ruleset `phalanx-v2`); v2.1 the centre tile's +1 attack; v2.2 the two-tile first step and tile names on the board; v2.3 the plumbing for the owner's search (6.7); v2.4 the first search player, Diogenes v0.1 (6.8); v2.5 the scaffold of the first neural approach, Achilles v0.0 (6.9); v2.6 the first trained network, Achilles v0.1, and the training support it needs (6.10, 10); v3.0 rules v3, in which depth comes only from supporters that face the same way, and Diogenes v0.2 (3.3, 4, 6.8); v4.0 rules v4, in which each direction's armor meets the strikes from that direction (3.3, 4); v4.1 Diogenes v0.2 as the browser's opponent, with a fourth strength of 100,000 simulations (7, 9.2). "v1" in the title names the first release, whose scope is unchanged. See section 14. |
 | **Date** | 2026-09-25 |
 | **Owner** | Rocco Vivier (product vision, every design decision) |
 | **Implemented by** | Claude Code, in this repository (`github.com/yesteryearer/phalanx`, private) |
@@ -626,6 +626,7 @@ Diogenes v0.1 is the first search player: Monte Carlo tree search with no networ
   - It never applies to a move. His moves can still differ from v0.1's, because the values the search passes up from the picks below reflect it.
 - **Only Diogenes.** Achilles' game has no filter: "I don't want to be prescriptive about the neural net."
 - **In the arena** he plays as `diogenes:v=0.2`, with v0.1's settings and options; `diogenes` stays v0.1.
+- **In the browser** he is the computer's player at every strength (7, 9.2).
 
 ### 6.9 The first neural approach: Achilles v0.0
 
@@ -697,6 +698,7 @@ Achilles v0.1 is Achilles guided by a trained network. The owner decided its des
 
 - **Owner's decision:** start with the simulator's one-move player, keep it simple, and add stronger AIs later. There are no difficulty levels in v1.
   - *Changed 2026-09-27:* the browser's opponent is Diogenes v0.1 (6.8), at one of three strengths chosen on the New game screen (9.2). The owner asked for it: "let's get to a version where I can play versus Diogenes now." The one-move player stays as the arena's baseline and Diogenes' yardstick.
+  - *Changed 2026-09-29:* the opponent is Diogenes v0.2 (6.8), and a fourth strength, 100,000 simulations, joins the three. The owner asked for it: "Let me play versus 100k playout diogenes", and chose v0.2 for it over v0.1.
 - **Choosing an action.** For each legal action:
   1. apply it;
   2. resolve the combat with **both** sides' assignments picked by the stand-in rule below, which is sound because each side's best targets do not depend on the other side's picks;
@@ -794,7 +796,7 @@ A clock mode is chosen for each game in the New game screen. It applies to games
 1. **Home:** Play against the computer, Local test game, Settings. A local test game can start from any position given as a `?ppn=` address parameter, for testing.
 2. **New game:**
    - your side, against the computer: Athens, Sparta or Random;
-   - Diogenes' strength, in simulations a move: 3,000, 10,000 (the default) or 30,000;
+   - Diogenes' strength, in simulations a move: 3,000, 10,000 (the default), 30,000 or 100,000;
    - the clock: Off; Game clock with minutes; or Turn timer with seconds per move and per assignment. *Until the clocks are built (8), games against Diogenes are untimed.*
 3. **Game:** see 9.3.
 4. **Game over:** the winner and the reason in words, for example "Sparta held the centre for 5 points". Buttons: Rematch, Home, Look over the game, Copy game record. **Look over the game** closes the result and leaves the finished game on screen to look back over (9.3). **Rematch** starts a new game with the same mode, side choice and clock. Random picks the side again, and the computer player gets a new seed.
@@ -1343,6 +1345,12 @@ The owner decided the items above. I made the calls in the design document's tab
 2. **The ruleset** is `phalanx-v4`, with the tally as a parameter (4). `phalanx-v3` and `phalanx-v2` stay, so every game recorded under them still replays.
 3. **Reference data** (11.2): the rules demo stays as v2's page. The engine's digest of 1,000 random games is pinned under all three rulesets, v2's and v3's with their old values. The browser games are played again under v4; three of the four are unchanged.
 
+**v4.1 (2026-09-29): Diogenes v0.2 in the browser.** The owner asked to play him at 100,000 simulations: "Let me play versus 100k playout diogenes". Offered v0.1 or v0.2, the owner chose v0.2.
+
+1. **The browser's opponent is Diogenes v0.2** (6.8, 7), at every strength. The game record names him `diogenes:v=0.2:sims=<n>`.
+2. **A fourth strength,** 100,000 simulations (9.2). 10,000 stays the default.
+3. **His times in WebAssembly were measured again** (BENCHMARKS.md), and the New game screen's notes follow them. At 30,000 a move now takes about a tenth of a second, where the first measurement found a quarter.
+
 ---
 
 ## Appendix A: decision provenance
@@ -1378,5 +1386,6 @@ The owner decided the items above. I made the calls in the design document's tab
 | Search plumbing: section 7's pieces first; a generic game interface in its own crate; the assignment step as a joint decision over both sides' picks; the core profiled and optimised | owner (2026-09-26); `working/design-search.md` |
 | Diogenes v0.1: PUCT with c growing by AlphaZero's schedule; regret matching+ in the table version at joint picks, passing up the table's value; holding the centre in the leaf value; quicker wins count a little more; Claude writes it all | owner (2026-09-27); `working/design-diogenes.md` |
 | Diogenes v0.2: at every pick his search settles, the only assignment that deals damage, when exactly one does; no effect on moves; never on Achilles | owner, after the standoff (2026-09-29); `working/design-v3-diogenes-v0.2.md` |
+| The browser's opponent: Diogenes v0.2, at 3,000, 10,000, 30,000 or 100,000 simulations a move | owner, asking to play him at 100,000 (2026-09-29) |
 | Achilles v0.0, the first neural approach's scaffold: network-guided search on Diogenes' engine, a pretend network only for testing, AlphaZero's settings; a new model and version for every dramatic shift in approach | owner (2026-09-27); `working/design-achilles.md` |
 | Achilles v0.1, the first trained network: self-play alone, the acting side's view with a side flag, win-draw-loss values, a transformer with position vectors per displacement, every setting a knob, the Diogenes ladder, a local registry | owner (2026-09-27); `working/design-achilles-v0.1.md` |

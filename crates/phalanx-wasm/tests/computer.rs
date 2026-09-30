@@ -64,10 +64,28 @@ fn a_game_against_diogenes_shows_the_humans_side_and_names_both_players() {
     assert_eq!(kinds(&a.wake()), Vec::<&str>::new(), "waking early does nothing");
     let text = record(&a);
     assert!(
-        text.contains("[Athens \"Human\"]\n[Sparta \"Computer: diogenes:sims=50, seed 12345\"]\n"),
+        text.contains(
+            "[Athens \"Human\"]\n[Sparta \"Computer: diogenes:v=0.2:sims=50, seed 12345\"]\n"
+        ),
         "{text}"
     );
     assert_eq!(a.undo(), refused("undo-unavailable", "moves cannot be taken back in this game"));
+}
+
+/// The browser's Diogenes is v0.2, who takes free damage at a pick (design-v3-diogenes-v0.2 D1). Sparta's
+/// e6 faces e5's front, armor 1, for 0, and d5's side, armor 0, for 1. At one simulation his search has
+/// tried only its first option, e5, which is what v0.1 plays; v0.2's filter plays d5, at every seed.
+#[test]
+fn diogenes_takes_the_free_damage() {
+    for seed in [1.0, 7.0, 12_345.0] {
+        let mut a = against("A", seed, 1, Some("A M 5 0-0 AHa1N4 AHd5NW4 AHe5N4 SHe6S4"));
+        assert_eq!(a.submit_action("a1:NE").reply, Ok("null".into()));
+        let _ = a.presentation_done();
+        assert_eq!(a.next_wake(), 0.0, "seed {seed}: Sparta owes its pick");
+        let _ = a.wake();
+        let text = record(&a);
+        assert!(text.contains("5. a1:NE [S: e6>d5]"), "seed {seed}: {text}");
+    }
 }
 
 #[test]

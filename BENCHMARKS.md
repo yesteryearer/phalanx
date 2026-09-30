@@ -2,6 +2,34 @@
 
 The spec's throughput target for the native engine (section 11.5) is at least 250,000 random plies per second on one core. In each ply the engine counts the legal actions, takes one uniformly at random, applies it, picks targets at random, and resolves the combat. A new game starts whenever one ends. The benchmarks are in `crates/phalanx-core/benches/engine.rs`, and those of the calls the search makes (spec 6.7) and of Diogenes' search (6.8) in `crates/phalanx-ai/benches/plumbing.rs`.
 
+## Diogenes v0.2 in WebAssembly: 2026-09-30, branch browser-diogenes-v0.2
+
+- **Machine and build:** as for rules v1, below, on AC power. The module is the release WebAssembly build, `tools/build-wasm.sh`, run in Node 22.22 (V8, as in Chromium) at `nice -n 19`. Dota 2 was open and idle, and the load average was 3.4 to 3.8.
+- **Method:** scratch scripts timed each `wake()` in which Diogenes decides.
+  - **Through a game:** game 1 of his 2,000,000-simulation games against himself under rules v4 (`spec/explorations/diogenes-v0.2-under-v4.html`). Each of its 47 turns was played twice, from a fresh game set up at the position before it:
+    - once with him to move, timing his move and then his picks, if the combat asked any of him;
+    - once with the human playing the recorded action, timing his picks if he owed any.
+  - **From the start,** as on 2026-09-27: a game at seed 7, with the human taking the first legal action, once on each side. Each game ended on the centre after his sixth move, so each strength has twelve moves and no picks.
+
+| Strength | Moves: median | 90th percentile | longest | Picks: median | 90th percentile | longest | From the start: median | longest |
+|---|---|---|---|---|---|---|---|---|
+| 3,000 | 7 ms | 11 ms | 13 ms | 7 ms | 11 ms | 12 ms | 7 ms | 10 ms |
+| 10,000 | 25 ms | 37 ms | 44 ms | 26 ms | 40 ms | 53 ms | 23 ms | 37 ms |
+| 30,000 | 76 ms | 153 ms | 164 ms | 81 ms | 158 ms | 188 ms | 70 ms | 125 ms |
+| 100,000 | 367 ms | 677 ms | 801 ms | 375 ms | 710 ms | 844 ms | 412 ms | 657 ms |
+
+Through the game there were 47 moves at each strength and 53 to 57 picks.
+
+- **The fight is the slowest part.** At 100,000 simulations, turns 8 to 21, from the lines' first contact, had a median of 636 ms and a longest of 844 ms. The opening, turns 1 to 7, had a median of 351 ms. From turn 40, with the win in sight, the median was 205 ms.
+- **Picks cost what moves do,** since they search the same budget.
+- **100,000 costs about 4.7 times 30,000,** not 3.3, since the bigger tree fits the caches less well.
+- **Load matters.** Two earlier runs of the moves alone, on the evening of 2026-09-29, gave a median of 339 ms at 100,000 (load 2.4 to 2.9, Dota in its menus) and 457 ms (load 3.8 to 4.3, during a Dota match). Their longest were 744 and 908 ms.
+- **Against spec 11.5's target** of 50 ms at the 99th percentile, only 3,000 simulations meets it; 10,000 came within 53 ms. The search runs in the worker, so the page stays responsive while he thinks.
+- **Compared with 2026-09-27:** the same method from the start then gave medians of 28, 77 and 244 ms at 3,000, 10,000 and 30,000, three to four times today's. The WebAssembly profile in `Cargo.toml` is unchanged since then, and the cause is not known.
+- **The New game screen's notes follow these times:**
+  - 30,000 is "about a tenth of a second a move";
+  - 100,000 is "under half a second a move and up to a second in a fight".
+
 ## Achilles v0.1 self-play, untrained: 2026-09-28, commit d7bade2
 
 - **Machine and build:** as for rules v1, below, with nothing else running. The network runs in PyTorch 2.10 on the GPU (MPS); the engine is `maturin develop --release`'s build.
