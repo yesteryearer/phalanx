@@ -85,10 +85,13 @@ export type Stage =
     }
   | { readonly kind: 'over'; readonly result: Result; readonly reason: Reason };
 
-/** A position of the move tree (spec 9.3): the turn that reached it, as the record writes it. */
+/** A position of the move tree (spec 9.3): the turn that reached it, as the record writes it, marks and
+ * all (spec 5.4). */
 export interface TreeNode {
   readonly parent: number | null;
   readonly line: string | null;
+  /** The side of each hoplite that fell in the turn, in the order its marks name them. */
+  readonly fell: readonly Side[];
 }
 
 /** Every position the game reached and every variation tried, with the game's own line through them. */

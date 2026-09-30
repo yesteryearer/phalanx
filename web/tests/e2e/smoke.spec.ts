@@ -39,5 +39,5 @@ test('starts from a position in the address, and ends the game @smoke', async ({
   await press(page.getByRole('button', { name: 'Look over the game' }));
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.play')).not.toHaveAttribute('inert');
-  await expect(page.locator('.move-list li')).toHaveText(['Start', '7. e6:S']);
+  await expect(page.locator('.move-list li')).toHaveText(['Start', '7. e6:S xe5']);
 });

@@ -26,7 +26,8 @@ test('plays browser game s176 to a win on the centre, and copies its record', as
     (t, i) =>
       `${i + 1}. ${t.action}` +
       (t.athens ? ` [${t.athens}]` : '') +
-      (t.sparta ? ` [${t.sparta}]` : ''),
+      (t.sparta ? ` [${t.sparta}]` : '') +
+      (t.marks ? ` ${t.marks}` : ''),
   );
   expect(normalDate(record)).toBe(
     [
@@ -42,6 +43,11 @@ test('plays browser game s176 to a win on the centre, and copies its record', as
       '',
     ].join('\n'),
   );
-  // A two-tile step from the back row, and a turn with a pick.
-  expect([lines[42], lines[63]]).toEqual(['43. a1-c2:SE [S: d5>d4]', '64. e6-e5:NE [A: e4>e5]']);
+  // A two-tile step from the back row, a turn with a pick and a fall, and the fifth point on the last
+  // line (spec 5.4).
+  expect([lines[42], lines[63], lines.at(-1)]).toEqual([
+    '43. a1-c2:SE [S: d5>d4]',
+    '64. e6-e5:NE [A: e4>e5] xd4',
+    '82. f7:S +A',
+  ]);
 });

@@ -7,6 +7,7 @@ use crate::action::{Action, ActionError};
 use crate::assignment::Assignment;
 use crate::combat::{AssignmentError, CombatReport};
 use crate::cursor::Cursor;
+use crate::marks::Marks;
 use crate::notation::{ParseError, ParseErrorKind};
 use crate::ruleset::{Ruleset, RulesetError};
 use crate::state::{Outcome, Phase, Reason, Side, State};
@@ -63,7 +64,7 @@ pub struct Turn {
 /// [Result \"A\"]
 /// [Reason \"centre\"]
 /// [Position \"S M 10 4-0 AHe5N4 SHi9S4\"]
-/// 10. i9:SW
+/// 10. i9:SW +A
 /// ";
 /// let record = Record::parse(text).unwrap();
 /// assert_eq!(record.result(), Some(Outcome { winner: Some(Side::Athens), reason: Reason::Centre }));
@@ -75,6 +76,8 @@ pub struct Record {
     labels: Labels,
     position: Option<State>,
     turns: Vec<Turn>,
+    /// What each turn's combat did; none yet for a combat still waiting for its picks.
+    marks: Vec<Marks>,
     state: State,
     ended: Option<Outcome>,
 }
@@ -106,6 +109,8 @@ pub enum RecordErrorKind {
     Over,
     /// The result does not follow from the turns.
     Result,
+    /// The marks are not what the turn's combat did (spec 5.4).
+    Marks,
 }
 
 /// Why a record's text was refused, and the line at fault, counting from 1.
@@ -142,7 +147,12 @@ impl Record {
             }
             Some(_) => return Err(RecordErrorKind::Start),
         };
-        Ok(Record { rules, labels, position, turns: Vec::new(), state, ended: None })
+        Ok(Record::empty(rules, labels, position, state))
+    }
+
+    /// A record with no turns yet, its game at `state`.
+    fn empty(rules: Ruleset, labels: Labels, position: Option<State>, state: State) -> Record {
+        Record { rules, labels, position, turns: Vec::new(), marks: Vec::new(), state, ended: None }
     }
 
     /// Plays a turn: `action`, then its combat with each side's `picks`, and returns what the combat
@@ -177,6 +187,7 @@ impl Record {
         };
         self.state = state;
         self.turns.push(Turn { action, picks });
+        self.marks.push(report.as_ref().map(Marks::of).unwrap_or_default());
         Ok(report)
     }
 
@@ -195,6 +206,9 @@ impl Record {
             .map_err(RecordErrorKind::Assignment)?;
         if let Some(turn) = self.turns.last_mut() {
             turn.picks = picks;
+        }
+        if let Some(marks) = self.marks.last_mut() {
+            *marks = Marks::of(&report);
         }
         self.state = state;
         Ok(report)
@@ -218,7 +232,8 @@ impl Record {
         }
     }
 
-    /// Parses a record's canonical text, replaying every turn.
+    /// Parses a record's canonical text, replaying every turn. A turn line may leave out its marks, as
+    /// records written before them do; marks it has must be what the turn's combat did.
     ///
     /// # Errors
     /// The first line at fault, and why.
@@ -285,7 +300,7 @@ impl Record {
             None
         };
         let state = position.unwrap_or_else(|| rules.initial());
-        let mut record = Record { rules, labels, position, turns: Vec::new(), state, ended: None };
+        let mut record = Record::empty(rules, labels, position, state);
         for (index, row) in rows.iter().enumerate().skip(next) {
             let line = index + 1;
             if record.state.phase() == Phase::Combat {
@@ -294,12 +309,15 @@ impl Record {
             if record.result().is_some() {
                 return Err(at(line, K::Over));
             }
-            let (number, action, picks) =
+            let (number, action, picks, marks) =
                 turn_line(&record.rules, row).map_err(|e| at(line, K::Syntax(e)))?;
             if number != record.state.turn() {
                 return Err(at(line, K::TurnNumber(record.state.turn())));
             }
-            record.push(action, picks).map_err(|kind| at(line, kind))?;
+            let report = record.push(action, picks).map_err(|kind| at(line, kind))?;
+            if marks.is_some() && marks != report.as_ref().map(Marks::of) {
+                return Err(at(line, K::Marks));
+            }
         }
         // A combat may stay pending at the end only while the game goes on, or after time or a
         // resignation ended it mid-turn.
@@ -370,12 +388,15 @@ impl fmt::Display for Record {
             writeln!(f, "[Position \"{}\"]", rules.show(setup))?;
         }
         let first = self.position.unwrap_or_else(|| rules.initial()).turn();
-        for (turn, number) in self.turns.iter().zip(first..) {
+        for ((turn, marks), number) in self.turns.iter().zip(&self.marks).zip(first..) {
             write!(f, "{number}. {}", rules.show(&turn.action))?;
             for (side, picks) in Side::BOTH.into_iter().zip(turn.picks) {
                 if !picks.picks().is_empty() {
                     write!(f, " [{}]", rules.show(&(side, picks)))?;
                 }
+            }
+            if !marks.is_empty() {
+                write!(f, " {}", rules.show(marks))?;
             }
             writeln!(f)?;
         }
@@ -383,8 +404,12 @@ impl fmt::Display for Record {
     }
 }
 
-/// Parses a turn line: `<n>. <action>`, then ` [A: …]` and ` [S: …]` for the sides with picks.
-fn turn_line(rules: &Ruleset, text: &str) -> Result<(u16, Action, [Assignment; 2]), ParseError> {
+/// A turn line's number, action, picks, and marks if it has them.
+type TurnLine = (u16, Action, [Assignment; 2], Option<Marks>);
+
+/// Parses a turn line: `<n>. <action>`, then ` [A: …]` and ` [S: …]` for the sides with picks, then
+/// the marks, if the line has them.
+fn turn_line(rules: &Ruleset, text: &str) -> Result<TurnLine, ParseError> {
     use ParseErrorKind::{Duplicate, Expected, NotCanonical, OutOfRange};
     let mut c = Cursor::new(text);
     let number = u16::try_from(c.number("turn")?).map_err(|_| Cursor::error_at(0, OutOfRange))?;
@@ -400,6 +425,14 @@ fn turn_line(rules: &Ruleset, text: &str) -> Result<(u16, Action, [Assignment; 2
     let mut last: Option<Side> = None;
     while !c.is_done() {
         c.expect(b' ', "space")?;
+        if matches!(c.peek(), Some(b'x' | b'+')) {
+            // The marks end the line.
+            let open = c.at();
+            let marks = rules
+                .parse::<Marks>(&text[open..])
+                .map_err(|e| Cursor::error_at(open + e.at, e.kind))?;
+            return Ok((number, action, picks, Some(marks)));
+        }
         c.expect(b'[', "[")?;
         let open = c.at();
         let close = text[open..]
@@ -418,7 +451,7 @@ fn turn_line(rules: &Ruleset, text: &str) -> Result<(u16, Action, [Assignment; 2
         last = Some(side);
         c.advance(close + 1 - open);
     }
-    Ok((number, action, picks))
+    Ok((number, action, picks, None))
 }
 
 /// Whether `text` may stand in a tag: no double quote, backslash or control character.
@@ -461,7 +494,25 @@ mod tests {
     /// Golden (c): Athens starts turn 11 on the centre for its fifth point.
     pub(super) fn centre_win() -> String {
         format!(
-            "{HEADER}[Result \"A\"]\n[Reason \"centre\"]\n[Position \"S M 10 4-0 AHe5N4 SHi9S4\"]\n10. i9:SW\n"
+            "{HEADER}[Result \"A\"]\n[Reason \"centre\"]\n[Position \"S M 10 4-0 AHe5N4 SHi9S4\"]\n10. i9:SW +A\n"
+        )
+    }
+
+    /// Golden (d)'s start: Athens' e5 on its last health between two Spartans, and e6 on its last.
+    const FALLS: &str = "S M 10 0-0 AHa1N4 AHe5N1 SHe4N4 SHe6S1 SHi9S4";
+
+    /// Golden (d): e5 and e6 fall together, and nobody holds the centre.
+    pub(super) fn falls() -> String {
+        format!("{HEADER}[Result \"*\"]\n[Position \"{FALLS}\"]\n10. i9:SW xe5 xe6\n")
+    }
+
+    /// Golden (e)'s start: only e6, on its last health, keeps Athens from holding the centre.
+    const FALL_AND_POINT: &str = "S M 10 4-0 AHe5N4 SHe6S1 SHi9S4";
+
+    /// Golden (e): e6 falls, and Athens holds the centre for its fifth point.
+    pub(super) fn fall_and_point() -> String {
+        format!(
+            "{HEADER}[Result \"A\"]\n[Reason \"centre\"]\n[Position \"{FALL_AND_POINT}\"]\n10. i9:SW xe6 +A\n"
         )
     }
 
@@ -556,6 +607,81 @@ mod tests {
         );
         assert_eq!(rules.show(c.state()).to_string(), "A E 11 5-0 AHe5N4 SHi9SW4 = A centre");
         assert_eq!(Record::parse(&centre_win()), Ok(c));
+    }
+
+    #[test]
+    fn each_turn_line_ends_with_what_its_combat_did() {
+        let rules = Ruleset::default();
+        // Golden (d): e4 strikes e5's rear, at 1 against armor −1, for 2; e5, at 2 from the centre,
+        // strikes e6's front, armor 1, for 1; e6 strikes e5's front for nothing. Both fall, in tile
+        // order, and no piece stands on the centre.
+        let mut d =
+            Record::new(rules.clone(), labels(), Some(rules.parse(FALLS).unwrap())).unwrap();
+        let report = d.push(act(&rules, "i9:SW"), no_picks()).unwrap().unwrap();
+        assert_eq!(report.removed(), [tile(&rules, "e5"), tile(&rules, "e6")]);
+        assert_eq!(report.scored(), None);
+        assert_eq!(d.to_string(), falls());
+        assert_eq!(rules.show(d.state()).to_string(), "A M 11 0-0 AHa1N4 SHe4N4 SHi9SW4");
+        assert_eq!(Record::parse(&falls()), Ok(d));
+        // Golden (e): e6 falls the same way, so no Spartan stands beside the centre, and Athens
+        // scores its fifth point at turn 11's scoring moment.
+        let start = rules.parse(FALL_AND_POINT).unwrap();
+        let mut e = Record::new(rules.clone(), labels(), Some(start)).unwrap();
+        e.push(act(&rules, "i9:SW"), no_picks()).unwrap();
+        assert_eq!(e.to_string(), fall_and_point());
+        assert_eq!(rules.show(e.state()).to_string(), "A E 11 5-0 AHe5N4 SHi9SW4 = A centre");
+        assert_eq!(Record::parse(&fall_and_point()), Ok(e));
+    }
+
+    #[test]
+    fn a_combat_whose_picks_come_later_is_marked_once_they_do() {
+        // The worked example with e5 on its last health: the 1 it takes from d4 and e4 fells it. The
+        // picks are secret at first, as in a game in the browser, and the line gains its mark when
+        // they are revealed; with e5 gone, nobody holds the centre.
+        let rules = Ruleset::default();
+        let start = Q39.replace("SHe5S2", "SHe5S1");
+        let mut r =
+            Record::new(rules.clone(), labels(), Some(rules.parse(&start).unwrap())).unwrap();
+        assert_eq!(r.push(act(&rules, "g5-g6:NW"), no_picks()), Ok(None));
+        let bare = format!("{HEADER}[Result \"*\"]\n[Position \"{start}\"]\n23. g5-g6:NW\n");
+        assert_eq!(r.to_string(), bare);
+        let report = r.assign(picks(&rules, "A: g6>f6", "S: e5>e4")).unwrap();
+        assert_eq!((report.removed(), report.scored()), (&[tile(&rules, "e5")][..], None));
+        let marked = bare.replace("23. g5-g6:NW", "23. g5-g6:NW [A: g6>f6] [S: e5>e4] xe5");
+        assert_eq!(r.to_string(), marked);
+        assert_eq!(Record::parse(&marked), Ok(r));
+    }
+
+    #[test]
+    fn a_record_without_its_marks_replays_the_same_and_prints_with_them() {
+        // Records written before the marks leave them out (spec 5.4).
+        for (golden, marks) in
+            [(centre_win(), " +A"), (falls(), " xe5 xe6"), (fall_and_point(), " xe6 +A")]
+        {
+            let bare = golden.replace(marks, "");
+            assert_ne!(bare, golden);
+            let record = Record::parse(&bare).unwrap_or_else(|e| panic!("{bare}: {e:?}"));
+            assert_eq!(Record::parse(&golden), Ok(record.clone()));
+            assert_eq!(record.to_string(), golden);
+        }
+    }
+
+    #[test]
+    fn marks_that_are_not_what_the_combat_did_are_refused() {
+        let fails = |text: String, line: usize| {
+            let refused = Err(RecordError { line, kind: RecordErrorKind::Marks });
+            assert_eq!(Record::parse(&text), refused, "{text}");
+        };
+        // The lines: six tags, Result, Reason once the game is over, Position, then the turn.
+        fails(centre_win().replace(" +A", " +S"), 10);
+        fails(fall_and_point().replace(" xe6 +A", " xe6"), 10);
+        fails(fall_and_point().replace(" xe6 +A", " +A"), 10);
+        fails(falls().replace(" xe5 xe6", " xe5"), 9);
+        fails(falls().replace(" xe5 xe6", " xe4 xe6"), 9);
+        fails(falls().replace(" xe5 xe6", " xe5 xe6 +A"), 9);
+        fails(opening().replace("1. c2-c3:N", "1. c2-c3:N xc3"), 8);
+        // A combat still waiting for its picks has done nothing yet.
+        fails(format!("{HEADER}[Result \"*\"]\n[Position \"{Q39}\"]\n23. g5-g6:NW xe5\n"), 9);
     }
 
     #[test]
@@ -712,6 +838,10 @@ mod tests {
             syntax(25, Duplicate),
         );
         fails(opening().trim_end().to_owned(), 11, syntax(10, Expected("newline")));
+        // Marks come last, each as their notation has it (spec 5.4).
+        fails(centre_win().replace(" +A", " +X"), 10, syntax(11, Expected("side")));
+        fails(falls().replace(" xe5 xe6", " xe6 xe5"), 9, syntax(14, NotCanonical));
+        fails(worked_example().replace("NW [A:", "NW xe5 [A:"), 9, syntax(17, Expected("mark")));
         // Picks that are missing, or a combat left pending while the game goes on or ends by the rules.
         let missing = AssignmentError::Missing { side: Side::Sparta, striker: tile(&rules, "e5") };
         fails(worked_example().replace(" [S: e5>e4]", ""), 9, K::Assignment(missing));
@@ -749,8 +879,24 @@ mod tests {
 mod laws {
     use proptest::prelude::*;
 
-    use super::tests::{centre_win, opening, worked_example};
+    use super::tests::{centre_win, fall_and_point, falls, opening, worked_example};
     use super::*;
+
+    /// The text with each turn line's marks taken off.
+    fn without_marks(text: &str) -> String {
+        text.lines()
+            .map(|line| {
+                let mut words: Vec<&str> = line.split(' ').collect();
+                while !line.starts_with('[')
+                    && words.len() > 2
+                    && words.last().is_some_and(|w| w.starts_with('x') || w.starts_with('+'))
+                {
+                    words.pop();
+                }
+                words.join(" ") + "\n"
+            })
+            .collect()
+    }
 
     proptest! {
         #[test]
@@ -759,14 +905,18 @@ mod laws {
         }
 
         #[test]
-        fn mutated_records_never_panic(base in 0usize..3, at in any::<usize>(), byte in any::<u8>(), cut in any::<bool>()) {
-            let mut bytes = [opening(), worked_example(), centre_win()][base].clone().into_bytes();
+        fn mutated_records_never_panic(base in 0usize..5, at in any::<usize>(), byte in any::<u8>(), cut in any::<bool>()) {
+            let goldens = [opening(), worked_example(), centre_win(), falls(), fall_and_point()];
+            let mut bytes = goldens[base].clone().into_bytes();
             let at = at % bytes.len();
             if cut { bytes.remove(at); } else { bytes[at] = byte; }
             if let Ok(text) = String::from_utf8(bytes)
                 && let Ok(record) = Record::parse(&text)
             {
-                prop_assert_eq!(record.to_string(), text);
+                // It prints canonically: as its text, with any marks the text left out.
+                let printed = record.to_string();
+                prop_assert_eq!(without_marks(&printed), without_marks(&text));
+                prop_assert_eq!(Record::parse(&printed), Ok(record));
             }
         }
     }

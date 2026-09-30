@@ -27,7 +27,12 @@ const STRENGTHS = [
     label: '10,000',
     note: 'It won all 200 of its test games against the one-move player.',
   },
-  { value: 30_000, label: '30,000', note: 'Deeper, at about a quarter of a second a move.' },
+  { value: 30_000, label: '30,000', note: 'Deeper, at about a tenth of a second a move.' },
+  {
+    value: 100_000,
+    label: '100,000',
+    note: 'The deepest, at under half a second a move and up to a second in a fight.',
+  },
 ] as const;
 
 const side = ref<SideChoice>('A');
@@ -41,7 +46,7 @@ const note = computed(() => STRENGTHS.find((s) => s.value === simulations.value)
       <p class="eyebrow">New game</p>
       <h1>Against Diogenes</h1>
       <p class="lead">
-        Diogenes v0.1 searches ahead before every move and every choice of targets. Pick your side
+        Diogenes v0.2 searches ahead before every move and every choice of targets. Pick your side
         and how many positions it looks at each time. The game is untimed.
       </p>
     </header>

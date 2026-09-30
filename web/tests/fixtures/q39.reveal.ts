@@ -363,11 +363,13 @@ export default [
         "nodes": [
           {
             "parent": null,
-            "line": null
+            "line": null,
+            "fell": []
           },
           {
             "parent": 0,
-            "line": "23. g5-g6:NW [A: g6>f6] [S: e5>e4]"
+            "line": "23. g5-g6:NW [A: g6>f6] [S: e5>e4]",
+            "fell": []
           }
         ],
         "main": [

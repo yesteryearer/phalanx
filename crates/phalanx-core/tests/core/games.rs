@@ -4,20 +4,21 @@
 
 use std::fmt::Write as _;
 
-use phalanx_core::{Reason, Ruleset, Side};
+use phalanx_core::{Marks, Reason, Ruleset, Side};
 
 use crate::support::rng::{SplitMix64, random_game};
 
 const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/reference/browser-games.tsv");
 
 /// The first four games, in seed order, that end on the centre or by annihilation, and in which both
-/// sides pick a target: one row per turn, with its action and each side's picks.
+/// sides pick a target: one row per turn, with its action, each side's picks and its marks.
 fn browser_games() -> String {
     let rules = Ruleset::default();
     let mut out = String::from(concat!(
         "# Games for the browser tests, played by the engine: uniformly random, from the standard start.\n",
         "# Written by crates/phalanx-core/tests/core/games.rs, which checks the file on every run and\n",
-        "# rewrites it under PHALANX_BLESS=1. Columns: game (its seed), turn, action, Athens' picks, Sparta's.\n",
+        "# rewrites it under PHALANX_BLESS=1. Columns: game (its seed), turn, action, Athens' picks, Sparta's,\n",
+        "# and the turn's marks.\n",
     ));
     let mut found = 0;
     for seed in 1u64.. {
@@ -26,7 +27,7 @@ fn browser_games() -> String {
         }
         let mut turns = Vec::new();
         let end = random_game(&rules, &mut SplitMix64::new(seed), |ply| {
-            turns.push((ply.action, ply.picks));
+            turns.push((ply.action, ply.picks, Marks::of(&ply.report)));
         });
         let decisive = end
             .outcome()
@@ -34,13 +35,13 @@ fn browser_games() -> String {
         let both_pick = Side::BOTH.map(|side| {
             turns
                 .iter()
-                .any(|(_, picks)| !picks[usize::from(side == Side::Sparta)].picks().is_empty())
+                .any(|(_, picks, _)| !picks[usize::from(side == Side::Sparta)].picks().is_empty())
         });
         if !decisive || both_pick != [true, true] {
             continue;
         }
         found += 1;
-        for (i, (action, picks)) in turns.iter().enumerate() {
+        for (i, (action, picks, marks)) in turns.iter().enumerate() {
             let [athens, sparta] = Side::BOTH.map(|side| {
                 let assignment = picks[usize::from(side == Side::Sparta)];
                 if assignment.picks().is_empty() {
@@ -49,8 +50,8 @@ fn browser_games() -> String {
                     rules.show(&(side, assignment)).to_string()
                 }
             });
-            let action = rules.show(action);
-            writeln!(out, "s{seed}\t{}\t{action}\t{athens}\t{sparta}", i + 1)
+            let (action, marks) = (rules.show(action), rules.show(marks));
+            writeln!(out, "s{seed}\t{}\t{action}\t{athens}\t{sparta}\t{marks}", i + 1)
                 .expect("a string takes it");
         }
     }

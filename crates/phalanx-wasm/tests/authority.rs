@@ -68,11 +68,19 @@ fn view(turn: u16, to_act: &str, points: &str, board: &str, rest: &str) -> Strin
     )
 }
 
-/// The move tree as views carry it: each node's parent and turn line, then the game's line through it.
-fn tree(lines: &[&str], main: &str) -> String {
-    let mut nodes = vec![r#"{"parent":null,"line":null}"#.to_string()];
-    nodes.extend(lines.iter().map(|line| format!(r#"{{"parent":0,"line":"{line}"}}"#)));
+/// The move tree as views carry it: each node's parent, its turn line with its marks, and the side of
+/// each hoplite that fell, in the marks' order; then the game's line through it.
+fn tree_with(lines: &[(&str, &str)], main: &str) -> String {
+    let mut nodes = vec![r#"{"parent":null,"line":null,"fell":[]}"#.to_string()];
+    nodes.extend(
+        lines.iter().map(|(line, fell)| format!(r#"{{"parent":0,"line":"{line}","fell":{fell}}}"#)),
+    );
     format!(r#""tree":{{"nodes":[{}],"main":{main}}}"#, nodes.join(","))
+}
+
+/// The move tree, with turns in which nothing fell.
+fn tree(lines: &[&str], main: &str) -> String {
+    tree_with(&lines.iter().map(|line| (*line, "[]")).collect::<Vec<_>>(), main)
 }
 
 /// Every wall at the start: each of the four rows, Athens' and then Sparta's, links its neighbours.
@@ -483,8 +491,8 @@ fn the_game_over_event_follows_the_final_view() {
                     "[0,0]",
                     &after,
                     &format!(
-                        r#"{over},"last":{{"from":"e6","to":"e6"}},"moves":["7. e6:S"],{},"undoable":true"#,
-                        tree(&["7. e6:S"], "[0,1]")
+                        r#"{over},"last":{{"from":"e6","to":"e6"}},"moves":["7. e6:S xe5"],{},"undoable":true"#,
+                        tree_with(&[("7. e6:S xe5", r#"["S"]"#)], "[0,1]")
                     )
                 ),
                 r#"{"type":"gameOver","result":"A","reason":"annihilation"}"#.into(),
@@ -502,7 +510,7 @@ fn the_game_over_event_follows_the_final_view() {
     assert_eq!(kinds(&out), ["view"]);
     let rest = format!(
         r#""stage":{{"kind":"move","side":"A"}},"last":null,"moves":[],{},"undoable":false}}}}"#,
-        tree(&["7. e6:S"], "[0]")
+        tree_with(&[("7. e6:S xe5", r#"["S"]"#)], "[0]")
     );
     assert!(out.events[0].ends_with(&rest), "{}", out.events[0]);
 }
@@ -530,6 +538,9 @@ fn centre_points_the_round_limit_and_the_last_picks_end_games_too() {
         )
     );
     assert_eq!(out.events[3], r#"{"type":"gameOver","result":"A","reason":"centre"}"#);
+    // The point Athens scores at turn 21's scoring moment ends turn 20's line.
+    assert!(out.events[2].contains(r#""moves":["20. i8:SW +A"]"#), "{}", out.events[2]);
+    assert!(out.events[2].contains(&tree(&["20. i8:SW +A"], "[0,1]")), "{}", out.events[2]);
 
     // Level on points and pieces when the last turn ends: a draw.
     let mut a = game(Some("S M 120 0-0 AHa2N4 SHi8S4"));
@@ -549,6 +560,28 @@ fn centre_points_the_round_limit_and_the_last_picks_end_games_too() {
     assert_eq!(kinds(&out), ["reveal", "view", "gameOver"]);
     assert!(out.events[0].contains(r#""removed":[3,4],"scored":null"#), "{}", out.events[0]);
     assert_eq!(out.events[2], r#"{"type":"gameOver","result":"A","reason":"annihilation"}"#);
+    // Both falls end the line, in tile order, each with its side.
+    let line = "7. a2:NE [A: e5>e6] xe6 xf6";
+    assert!(out.events[1].contains(&format!(r#""moves":["{line}"]"#)), "{}", out.events[1]);
+    assert!(
+        out.events[1].contains(&tree_with(&[(line, r#"["S","S"]"#)], "[0,1]")),
+        "{}",
+        out.events[1]
+    );
+}
+
+#[test]
+fn a_turn_line_names_each_hoplite_that_fell_and_whose_it_was() {
+    // e4, on its last health, steps onto the centre between two Spartans: d4 strikes its rear, at 1
+    // against armor −1, for 2, and it strikes e6's front, at 2 from the centre against armor 1, for 1.
+    // Both fall, the Athenian that just moved first in tile order, and nobody holds the centre.
+    let mut a = game(Some("A M 9 0-0 AHa1N4 AHe4N1 SHd4N4 SHe6S1 SHi9S4"));
+    let out = a.submit_action("e4-e5:N");
+    assert_eq!(kinds(&out), ["played", "reveal", "view"]);
+    let line = "9. e4-e5:N xe5 xe6";
+    assert!(out.events[2].contains(&format!(r#""moves":["{line}"]"#)), "{}", out.events[2]);
+    let tree = tree_with(&[(line, r#"["A","S"]"#)], "[0,1]");
+    assert!(out.events[2].contains(&tree), "{}", out.events[2]);
 }
 
 #[test]

@@ -228,6 +228,14 @@ body {
 .move-list .variation button {
   font-style: italic;
 }
+/* A turn's marks (spec 5.4), each in the colour of the side it belongs to: the fallen hoplite's, or the
+   scorer's. */
+.move-list .mark.athens {
+  color: var(--you);
+}
+.move-list .mark.sparta {
+  color: var(--foe);
+}
 .move-list .pending {
   padding: 1px 8px;
   color: var(--ink-2);

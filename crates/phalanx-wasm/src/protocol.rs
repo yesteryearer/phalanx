@@ -4,7 +4,7 @@
 use core::fmt::Write;
 
 use phalanx_core::{
-    Action, CombatReport, Group, Outcome, Phase, Preview, Ruleset, Side, State, Strike, Tile,
+    Action, CombatReport, Group, Marks, Outcome, Phase, Preview, Ruleset, Side, State, Strike, Tile,
 };
 use phalanx_session::{Ids, Node, Seen, Tree, View, Viewer};
 
@@ -55,9 +55,10 @@ fn moved<'j>(j: &'j mut Json, rules: &Ruleset, action: Action) -> &'j mut Json {
     })
 }
 
-/// A node's turn as the record writes it (spec 5.6): its number, the action, then each side's picks.
+/// A node's turn as the record writes it (spec 5.6): its number, the action, each side's picks, then
+/// its marks (5.4).
 fn line(rules: &Ruleset, tree: &Tree, node: &Node) -> Option<String> {
-    let (turn, _) = node.turn?;
+    let (turn, report) = node.turn?;
     let number = tree.node(node.parent?)?.state.turn();
     let mut text = format!("{number}. {}", rules.show(&turn.action));
     for (side, picks) in Side::BOTH.into_iter().zip(turn.picks) {
@@ -65,7 +66,26 @@ fn line(rules: &Ruleset, tree: &Tree, node: &Node) -> Option<String> {
             let _ = write!(text, " [{}]", rules.show(&(side, picks)));
         }
     }
+    let marks = Marks::of(&report);
+    if !marks.is_empty() {
+        let _ = write!(text, " {}", rules.show(&marks));
+    }
     Some(text)
+}
+
+/// The side of each hoplite that fell in a node's turn, in the order its marks name them: whose it was
+/// on the board the turn's combat struck.
+fn fell(rules: &Ruleset, tree: &Tree, node: &Node) -> Vec<Side> {
+    let Some((turn, report)) = node.turn else { return Vec::new() };
+    let parent = node.parent.and_then(|at| tree.node(at));
+    let Some(struck) = parent.and_then(|p| rules.apply_action(&p.state, turn.action).ok()) else {
+        return Vec::new();
+    };
+    report
+        .removed()
+        .iter()
+        .filter_map(|&tile| struck.piece_at(tile).map(|(side, _)| side))
+        .collect()
 }
 
 /// The view a viewer receives after every change, with the move tree and the game's line through it.
@@ -121,6 +141,11 @@ pub(crate) fn view(
                             Some(text) => n.str(&text),
                             None => n.null(),
                         };
+                        n.key("fell").array(|f| {
+                            for side in fell(rules, tree, node) {
+                                f.str(letter(side));
+                            }
+                        });
                     });
                 }
             });
@@ -464,7 +489,7 @@ mod tests {
                 r#""supports":[[0,5],[1,6],[0,6],[2,7],[1,7],[3,8],[2,8],[4,9],[3,9],[4,10],"#,
                 r#"[17,11],[17,12],[18,12],[18,13],[19,13],[19,14],[20,14],[20,15],[21,15],[21,16]],"#,
                 r#""stage":{{"kind":"move","side":"A"}},"last":null,"moves":[],"#,
-                r#""tree":{{"nodes":[{{"parent":null,"line":null}}],"main":[0]}},"undoable":false}}"#
+                r#""tree":{{"nodes":[{{"parent":null,"line":null,"fell":[]}}],"main":[0]}},"undoable":false}}"#
             ),
             pieces.join(",")
         );

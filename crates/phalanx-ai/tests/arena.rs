@@ -113,11 +113,11 @@ fn the_rusher_wins_as_athens_and_loses_as_sparta() {
         ("rusher seed 10451216379200822465", "first seed 13757245211066428519");
     assert_eq!(
         report.games[0].record.as_deref(),
-        Some(format!("{}1. b2-c3:N\n", header(rusher_label, first_label)).as_str())
+        Some(format!("{}1. b2-c3:N xd4\n", header(rusher_label, first_label)).as_str())
     );
     assert_eq!(
         report.games[1].record.as_deref(),
-        Some(format!("{}1. b2:NE\n2. d4-c3:SE\n", header(first_label, rusher_label)).as_str())
+        Some(format!("{}1. b2:NE\n2. d4-c3:SE xc3\n", header(first_label, rusher_label)).as_str())
     );
 }
 
