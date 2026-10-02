@@ -470,7 +470,7 @@ h1 .lambda { color: var(--sparta); }
   const gamesEl = document.getElementById("games");
   gamesEl.innerHTML = GAMES.map((g, i) => {
     const o = outcome(g);
-    return '<button type="button" class="gcard" data-i="' + i + '" aria-pressed="false"><span class="gn">Game ' + (i + 1) + '</span><span class="gs">Achilles as ' + SIDE[g.achilles] + '</span><span class="gr ' + o + '">' + resultText(g) + "</span></button>";
+    return '<button type="button" class="gcard" data-i="' + i + '" aria-pressed="false"><span class="gn">Game ' + (i + 1) + '</span><span class="gs">Achilles as ' + SIDE[g.achilles] + (g.diogenes ? ' · Diogenes ' + g.diogenes.toLocaleString("en-US") : '') + '</span><span class="gr ' + o + '">' + resultText(g) + "</span></button>";
   }).join("");
 
   function nowHTML(k) {

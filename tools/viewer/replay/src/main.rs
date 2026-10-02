@@ -214,9 +214,11 @@ fn main() {
         let reason = format!("{:?}", outcome.reason).to_lowercase();
         let title = format!("Game {}", n + 1);
         games.push(format!(
-            "{{\"group\":\"{winner}\",\"title\":{},\"seed\":\"{}\",\"note\":\"\",\"athens\":{},\"sparta\":{},\"winner\":\"{winner}\",\"reason\":{},\"turns\":{},\"start\":{},\"plies\":[{}]}}",
+            "{{\"group\":\"{winner}\",\"title\":{},\"seed\":\"{}\",\"rules\":{},\"note\":\"\",\"athens\":{},\"sparta\":{},\"winner\":\"{winner}\",\"reason\":{},\"turns\":{},\"start\":{},\"plies\":[{}]}}",
             quote(&title),
             record.seed,
+            // The game's ruleset, which verify_combat.py and the annotators read positions under.
+            quote(&rules.to_string()),
             quote(&label),
             quote(&label),
             quote(&reason),

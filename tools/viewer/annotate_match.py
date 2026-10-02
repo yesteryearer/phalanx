@@ -40,6 +40,9 @@ for n, (m, g) in enumerate(zip(match["games"], replayed["games"])):
     assert g["turns"] == m["turns"] and g["reason"].replace("-", "") == m["reason"].replace("-", ""), (n, g["reason"], m["reason"])
     assert g["athens" if m["achilles"] == "athens" else "sparta"].startswith("achilles"), n
     g["achilles"] = "A" if m["achilles"] == "athens" else "S"
+    # A merged match (merge_matches.py) names each game's Diogenes budget; the page's cards show it.
+    if "diogenes" in m:
+        g["diogenes"] = m["diogenes"]
     before = [g["start"]] + [p["pos"] for p in g["plies"][:-1]]
     tiles, globals_ = zip(*(engine.encode_position(ppn, config.rules, 0, config.net.extras) for ppn in before))
     with torch.no_grad():

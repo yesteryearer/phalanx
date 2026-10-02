@@ -1,0 +1,128 @@
+{
+ "settings": {
+  "diogenes": "1,000 to 1,000,000",
+  "pairs": 7,
+  "seed": 1,
+  "threads": 2,
+  "simulations": 800,
+  "c_init": 1.25,
+  "extras": true,
+  "steps": 1058,
+  "device": "mps"
+ },
+ "minutes": 176.9,
+ "games": [
+  {
+   "achilles": "athens",
+   "winner": "athens",
+   "reason": "centre",
+   "turns": 35,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"achilles seed 10451216379200822465\"]\n[Sparta \"diogenes:sims=1000 seed 13757245211066428519\"]\n[Clock \"off\"]\n[Result \"A\"]\n[Reason \"centre\"]\n1. b2-d3:N\n2. f8-f6:NE\n3. f2-e3:N\n4. g8-e6:S\n5. a2-c3:N\n6. e6-e5:S\n7. c3-d4:N\n8. f6-f5:S\n9. e3-e4:N [A: e4>e5] [S: e5>e4] xe5\n10. h8-f6:S\n11. d4-e5:N\n12. f5:SW [S: f5>e5]\n13. e2-f4:N [S: f5>e5] xe5 xf6\n14. f5-f6:SW\n15. e4-e5:N xf6\n16. e8-e6:SE\n17. d2-e4:N\n18. e6-d5:SE\n19. e5:NW xd5\n20. i8-g7:S +A\n21. e5:N\n22. g7-f6:S\n23. f4-f5:N [S: f6>f5] xf6\n24. d8-d6:SE +A\n25. e5:NW\n26. d6-d5:NE\n27. c2-d4:N\n28. d5-d6:NE +A\n29. e5:N\n30. d6-d5:SE [S: d5>e5]\n31. e5:NW [S: d5>e5] xd5\n32. i9-g7:S +A\n33. e5:N\n34. g7:N +A\n",
+   "diogenes": 1000
+  },
+  {
+   "achilles": "sparta",
+   "winner": "sparta",
+   "reason": "centre",
+   "turns": 56,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"diogenes:sims=1000 seed 13757245211066428519\"]\n[Sparta \"achilles seed 10451216379200822465\"]\n[Clock \"off\"]\n[Result \"S\"]\n[Reason \"centre\"]\n1. d2-d4:N\n2. e8-e6:S\n3. d4-e5:NW\n4. f8-f6:S\n5. c2-d4:NW\n6. i8-g7:S xe5\n7. e2-e4:N\n8. e6-e5:S [S: e5>e4]\n9. d4:N [S: e5>e4]\n10. g8-e6:S [S: e5>e4] xe4\n11. a2-c3:N xe5\n12. e6-e5:S xd4\n13. c3-d4:NE\n14. e5:SW\n15. d4-e4:N\n16. e5:S xe4\n17. b2-d4:NE\n18. e5:SW\n19. d4-e4:N\n20. e5:S xe4\n21. f2-f4:NW +S\n22. e5:SE\n23. f4-e4:N\n24. e5:S\n25. e4-f5:NW [A: f5>e5] xe5 xf5\n26. f6-e5:S\n27. e1-e3:N +S\n28. e5:SE\n29. e3-e4:N\n30. e5:S\n31. e4-f5:NW\n32. e5:SE\n33. d1-d3:N xf5 +S\n34. e5:S\n35. d3-d4:NE\n36. e5:SW\n37. d4-e4:N\n38. e5:S\n39. e4-f5:NW\n40. e5:SE xf5\n41. c1-d3:N +S\n42. e5:S\n43. d3-e4:NW\n44. e5:SE\n45. e4-d4:N xe5\n46. g7-f6:S\n47. d4-e5:NE\n48. f6-e6:S\n49. e5:NW\n50. h8-f6:S xe5\n51. a1-c3:N\n52. f6-e5:S\n53. c3-d4:N\n54. e6-d5:S [A: d4>d5]\n55. b1:NE [A: d4>d5] xd4 +S\n",
+   "diogenes": 1000
+  },
+  {
+   "achilles": "athens",
+   "winner": "athens",
+   "reason": "centre",
+   "turns": 71,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"achilles seed 10451216379200822465\"]\n[Sparta \"diogenes:sims=3000 seed 13757245211066428519\"]\n[Clock \"off\"]\n[Result \"A\"]\n[Reason \"centre\"]\n1. b2-d3:N\n2. g8-e6:S\n3. f2-e3:N\n4. e6-e5:S\n5. c2-d4:N\n6. f8-e6:SW\n7. d3-e4:N [S: e5>e4] xe5\n8. h8-f6:S\n9. d4-e5:N [A: e5>e6]\n10. e6-d5:SE\n11. d2-d4:N [S: d5>e5] xe5 xf6\n12. e8-e6:SE\n13. e4-e5:NW [A: e5>d5] [S: d5>e5] xd5\n14. e6-f6:S\n15. e5:N\n16. f6-f5:SW\n17. e5:NE\n18. d8-d6:SE\n19. d4-e4:N [S: f5>e4] xf5\n20. d6-d5:SE xe5\n21. e4-e5:NW\n22. d5-d4:NE\n23. e5:S\n24. d4-d5:NE\n25. e5:NW\n26. d5-d4:NE\n27. e5:SW xd4\n28. i8-g6:SW +A\n29. e5:NE\n30. g6-f6:SW\n31. e5:N\n32. f6-f5:SW xe5\n33. e2-f4:N\n34. f5-e5:S\n35. e3-e4:N\n36. e9-e8:NE\n37. f4-f5:NW xe5\n38. i9-g7:S\n39. f5-e5:N\n40. g7-f6:S\n41. e4-f5:N [S: f6>f5]\n42. f6-g6:S +A\n43. f5-f6:NE xg6\n44. e8-e7:SE +A\n45. e5:NE\n46. e7-e6:NE\n47. e5:NW xf6\n48. e6-f6:S\n49. e5:N\n50. f6-f5:SW\n51. e5:NE xf5\n52. f9-f7:S +A\n53. e5:N\n54. f7-f6:SW\n55. e5:NE\n56. f6-e6:S\n57. e5:N\n58. e6-d5:SE xe5\n59. a2-c4:N xd5\n60. g9-f7:NE\n61. c4-d4:N\n62. f7-f6:S\n63. d4-e5:N\n64. f6-f5:SW\n65. e5:NE\n66. f5-e4:NW\n67. e5:SE\n68. e4-d4:N\n69. e5:SW xd4\n70. h9:N +A\n",
+   "diogenes": 3000
+  },
+  {
+   "achilles": "sparta",
+   "winner": "sparta",
+   "reason": "centre",
+   "turns": 42,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"diogenes:sims=3000 seed 13757245211066428519\"]\n[Sparta \"achilles seed 10451216379200822465\"]\n[Clock \"off\"]\n[Result \"S\"]\n[Reason \"centre\"]\n1. b2-d4:N\n2. e8-e6:S\n3. d4-e5:NW\n4. f8-f6:S\n5. c2-d4:N\n6. i8-g7:S xe5\n7. d2-e4:N\n8. f9-f7:S\n9. a2-c4:N\n10. h8-g6:S\n11. c4-d5:NE\n12. d8-d6:S\n13. e2:NE\n14. e9-e7:S xd5\n15. f2:NW\n16. g6-f5:S\n17. f2-f4:N [S: f5>e4]\n18. e6-e5:S [A: e4>f5] [S: e5>e4 f5>e4]\n19. d1-d3:N [A: e4>f5] [S: e5>e4 f5>e4] xe4\n20. d6-e6:S\n21. e2-e4:N [A: e4>e5] [S: e5>e4 f5>e4] xe4\n22. e5:SW xd4\n23. d3-e4:N [A: e4>f5] [S: f5>f4]\n24. e5:S [A: e4>e5] [S: f5>e4] xe4\n25. f4-g5:NW +S\n26. e5:SE xf5\n27. c1-d3:N +S\n28. e5:S\n29. d3-d4:NE\n30. e5:SW xd4\n31. g5-f5:SW xe5 xf5\n32. f6-e5:S\n33. e1-e3:NW +S\n34. e5:SW\n35. e3-e4:NW\n36. e5:S\n37. e4-f5:NW\n38. e5:SE\n39. f5-f6:SW [A: f6>e5] xf6 +S\n40. e5:S\n41. a1:NE +S\n",
+   "diogenes": 3000
+  },
+  {
+   "achilles": "athens",
+   "winner": "athens",
+   "reason": "centre",
+   "turns": 53,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"achilles seed 10451216379200822465\"]\n[Sparta \"diogenes:sims=10000 seed 13757245211066428519\"]\n[Clock \"off\"]\n[Result \"A\"]\n[Reason \"centre\"]\n1. b2-d3:N\n2. h8-f6:NW\n3. f2-e3:N\n4. f6-e5:S\n5. c2-d4:N\n6. g8-e6:S\n7. d3-e4:N [S: e5>e4] xe5\n8. f8-f6:S\n9. b1-d3:N\n10. i8-g6:SW\n11. e2-f4:N\n12. g6:S\n13. a1-c3:N\n14. d8:SE\n15. a2-c4:N\n16. e8-d6:S\n17. e4-e5:NW\n18. g6-f5:SE\n19. f4-e4:N\n20. f5:SW [S: f5>e4] xe5\n21. e3-f4:N xf5\n22. d8-c6:SE\n23. e1-e3:N\n24. c6-b5:SE\n25. f4-f5:N\n26. b5-b4:SE\n27. d4-e5:N [A: e5>f6] [S: f6>e5] xf6\n28. d6-d5:SE\n29. c4-c5:NE xe5\n30. d5:SW\n31. e4-e5:N\n32. e6-d6:S [A: c5>d5] xc5\n33. c3-d4:N xd5\n34. d6-c5:SE +A\n35. d4-d5:N\n36. b4-c4:NE xd5 +A\n37. d2-c3:N\n38. c4-d5:SE\n39. e5:NW\n40. c5-c4:SE\n41. c3-d4:N [S: d5>e5]\n42. c4-c3:NE [S: c3>d4 d5>e5] xd5 +A\n43. d4-e4:N\n44. c3-d4:SE [S: d4>e4] xe4\n45. e5:SW xd4\n46. f9-f7:S +A\n47. e5:N\n48. f7-e6:SE\n49. f5-f6:NW [S: e6>f6]\n50. e6-d5:SE\n51. e5:NW xd5\n52. e9:N +A\n",
+   "diogenes": 10000
+  },
+  {
+   "achilles": "sparta",
+   "winner": "sparta",
+   "reason": "centre",
+   "turns": 46,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"diogenes:sims=10000 seed 13757245211066428519\"]\n[Sparta \"achilles seed 10451216379200822465\"]\n[Clock \"off\"]\n[Result \"S\"]\n[Reason \"centre\"]\n1. b2-d4:N\n2. e8-e6:S\n3. c2-e4:N\n4. f8-f7:S\n5. e4-e5:NW\n6. h8-f6:SW\n7. d4-d5:N [S: e6>e5]\n8. d8-d6:S [A: d5>e6] [S: e6>d5]\n9. e5:N [A: d5>d6 e5>f6] [S: e6>e5] xe5\n10. f6-e5:S [A: d5>d6]\n11. d5-c5:N +S\n12. d6-d5:S\n13. c5-d6:SE [A: d6>e6] +S\n14. g8-e7:S [A: d6>e6] xd6 xe6\n15. d2-e4:NW\n16. d5-d4:SE [A: e4>e5]\n17. e4-f5:NW\n18. e5:SE xf5\n19. a2-c4:NE +S\n20. d4:SW\n21. c4-d5:SE [A: d5>e5]\n22. e5:SW [A: d5>d4]\n23. e2-e4:NW [A: e4>e5 d5>d4] xd4 xe5\n24. e9-f8:S\n25. d5-e5:N\n26. e7-e6:SE\n27. e4-f5:N\n28. e6-d5:SE\n29. e5:NW\n30. f7-e6:S [A: e5>d5] xe5\n31. f5-e5:NW [A: e5>d5]\n32. i8-g6:S [A: e5>d5]\n33. f2-d2:NW [A: e5>d5]\n34. g6-f6:S [A: e5>d5] xe5\n35. a1-c3:N\n36. f6-e5:S\n37. c3-d4:N [A: d4>d5]\n38. e5:SW [A: d4>d5] xd4\n39. e1-e3:NW +S\n40. e5:S\n41. e3-e4:NW\n42. d5-d4:SE [A: e4>e5]\n43. e4-f5:NW\n44. e5:SE xf5\n45. b1:NE +S\n",
+   "diogenes": 10000
+  },
+  {
+   "achilles": "athens",
+   "winner": "athens",
+   "reason": "annihilation",
+   "turns": 67,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"achilles seed 10451216379200822465\"]\n[Sparta \"diogenes:sims=30000 seed 13757245211066428519\"]\n[Clock \"off\"]\n[Result \"A\"]\n[Reason \"annihilation\"]\n1. b2-d3:N\n2. e8-e6:S\n3. f2-e3:N\n4. e6-e5:S\n5. c2-d4:N\n6. f8-e6:S\n7. d3-e4:N [S: e5>e4] xe5\n8. g8-f6:S\n9. b1-d3:N\n10. d8-c6:S\n11. e2-f4:N\n12. i8-g6:S\n13. a1-c3:N\n14. h8-h6:SW\n15. a2-c4:N\n16. c6-b5:S\n17. c4-d5:N\n18. b5-b4:SE\n19. e4-e5:N [A: e5>e6] [S: e6>d5] xe6\n20. b4-c4:NE [S: c4>d4]\n21. d5-e6:NE xd4\n22. c4-d5:N xf6\n23. e5:NW xd5 xe6\n24. g6-f6:SW\n25. e5:N\n26. f9-f7:S\n27. f4-f5:N\n28. f7-e6:SE [A: e5>f6]\n29. c3-d4:N [A: e5>f6] xf6\n30. e6-d5:SE [S: d5>e5]\n31. e5:NW [S: d5>e5] xd5\n32. g9-f7:S +A\n33. e5:N\n34. f7-e6:S\n35. d4-d5:N [S: e6>e5] xe6\n36. h6-g5:SW +A\n37. e5:NE\n38. e9-e7:S +A\n39. f5:NE\n40. e7-e6:S [S: e6>e5]\n41. e5:N [S: e6>e5]\n42. e6-f6:S [S: f6>f5] xf5\n43. e5:NE xf6\n44. g5-f5:NW\n45. e5:SE\n46. f5-f6:SW xe5\n47. d5-e5:NE\n48. f6-e6:S\n49. e5:N xe6\n50. i9-g7:NW +A\n51. e5:NE\n52. g7-f6:SW\n53. e5:N\n54. h9-f7:S\n55. e5:NE\n56. f7-e6:S\n57. e5:N [A: e5>f6]\n58. e6-d5:SE xe5\n59. e3-e4:N\n60. f6-e5:S\n61. e4-f5:NW xe5\n62. d5-e6:SE\n63. f5-e5:N\n64. e6-d5:SE\n65. e5:NW\n66. d5-d4:SE\n67. e5:SW xd4\n",
+   "diogenes": 30000
+  },
+  {
+   "achilles": "sparta",
+   "winner": "sparta",
+   "reason": "centre",
+   "turns": 24,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"diogenes:sims=30000 seed 13757245211066428519\"]\n[Sparta \"achilles seed 10451216379200822465\"]\n[Clock \"off\"]\n[Result \"S\"]\n[Reason \"centre\"]\n1. b2-d4:N\n2. e8-e6:S\n3. c2-e4:N\n4. f8-f7:S\n5. e4-e5:NW\n6. h8-f6:SW\n7. d4-d5:N [S: e6>e5]\n8. d8-d6:S [A: d5>d6] [S: e6>d5]\n9. e5:N [A: d5>e6 e5>f6] [S: e6>e5] xe5\n10. f6-e5:S [A: d5>d6]\n11. d2-e4:NW [A: d5>d6] xd5\n12. g8-f6:S xe4\n13. e2-e4:N\n14. f6-f5:S [A: e4>e5] xe4\n15. f2-g4:NW +S\n16. f7-f6:S\n17. g4-g5:SW +S\n18. i8-g6:S\n19. a2-c2:NE +S\n20. f5:SE\n21. g5-g4:SW +S\n22. e5:SW\n23. a1:NE +S\n",
+   "diogenes": 30000
+  },
+  {
+   "achilles": "athens",
+   "winner": "sparta",
+   "reason": "annihilation",
+   "turns": 96,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"achilles seed 10451216379200822465\"]\n[Sparta \"diogenes:sims=100000 seed 13757245211066428519\"]\n[Clock \"off\"]\n[Result \"S\"]\n[Reason \"annihilation\"]\n1. b2-d3:N\n2. e8-e6:S\n3. f2-e3:N\n4. e6-e5:S\n5. c2-d4:N\n6. f8-f6:S\n7. d3-e4:N [S: e5>e4] xe5\n8. g8-e6:S\n9. b1-d3:N\n10. d8-d6:S\n11. e2-f4:N\n12. h8-g6:S\n13. a1-c3:N\n14. i8-h6:SW\n15. a2-c4:N\n16. h6-h5:SW\n17. e4-e5:NW\n18. h5-g4:NW\n19. f4-e4:N\n20. g4:SW xe5\n21. e1-f3:N\n22. g4-g3:SW\n23. f3-f4:N\n24. g3-f3:N\n25. f4-g5:N\n26. f3-g4:NW xg5\n27. d1-f3:N\n28. g4:S\n29. f3-f4:N\n30. g4-f3:NW [S: f3>f4]\n31. c1-e2:N [S: f3>f4] xf4\n32. f3:SW [S: f3>e3]\n33. e3-f4:SE\n34. f3-f2:SW\n35. e2-e3:NE\n36. f2:NW\n37. f4:N\n38. e9-f8:NE\n39. e3:N\n40. f2-f3:N\n41. f4-g5:N\n42. f3-g4:NW xg5\n43. e3-f3:N xg4\n44. g6-g5:S\n45. f3-f4:N\n46. g5-g4:SW\n47. f4-g5:SE\n48. f6-g6:S xg5\n49. d2-e3:N\n50. g6-f6:S\n51. e3-f4:SE\n52. f6-f5:S [S: f5>e4]\n53. f4:N [S: f5>f4]\n54. g4-f3:NW [S: f5>f4]\n55. f4-g5:NW\n56. f5-f4:NE xg5\n57. e4-e5:N\n58. f4-f5:SW\n59. e5-f6:NW\n60. e6:NE\n61. f6-e5:NW xe5 xe6\n62. d6-e6:S\n63. c4-d5:NE\n64. e6-f6:S\n65. d3:NE\n66. f6-e5:S\n67. c3-c4:NE\n68. e5:SW [S: e5>d5]\n69. d3-e4:N [A: e4>e5] [S: e5>d5] xe5\n70. f5-f4:SW\n71. e4-e5:N\n72. f4-e4:NW [S: e4>d4]\n73. e5:SE [S: e4>d4] xd4 xe4\n74. i9-g7:SW +A\n75. e5:N\n76. f3-f4:NW +A\n77. c4-d4:NE\n78. f4-e4:N\n79. e5:SE xe4\n80. g7-f6:SW xe5\n81. d4-e5:N\n82. f8-f7:SW\n83. d5-e6:NE [A: e6>f6] [S: f6>e5]\n84. f9-e7:S [A: e6>f6] [S: f6>e6]\n85. e5:NE [A: e6>f7] [S: f6>e5]\n86. e7-d6:SE [A: e6>f6] [S: f6>e5] xe6 xf6 +A\n87. e5-e4:S\n88. f7-f6:S\n89. e4-f4:N\n90. f6-e5:SE\n91. f4:NW +S\n92. d6-d5:SE\n93. f4-f5:NW\n94. d5-e6:NE\n95. f5-g6:N +S\n96. e5-f5:N xg6\n",
+   "diogenes": 100000
+  },
+  {
+   "achilles": "sparta",
+   "winner": "athens",
+   "reason": "annihilation",
+   "turns": 67,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"diogenes:sims=100000 seed 13757245211066428519\"]\n[Sparta \"achilles seed 10451216379200822465\"]\n[Clock \"off\"]\n[Result \"A\"]\n[Reason \"annihilation\"]\n1. b2-d4:N\n2. e8-e6:S\n3. c2-e4:N\n4. f8-f7:S\n5. a2-c2:NE\n6. i8-g7:S\n7. f2:NW\n8. d8-f8:S\n9. a1-c3:SE\n10. e9-e7:SE\n11. c3-d3:SE\n12. e6-f6:S\n13. e2-e3:SW\n14. e7-e6:SE\n15. f2-e2:NW\n16. e6-e5:SE\n17. d3:N\n18. e5:S [S: e5>e4] xe5\n19. d3:SE\n20. h8-g6:SW\n21. e1-f3:NW\n22. i9-h8:S\n23. f3-f4:N\n24. f6-e5:S [S: e5>d4]\n25. d3:N [S: e5>e4] xe5\n26. f7-f6:S\n27. d3:SE\n28. g8-e6:S\n29. f4-g5:NW\n30. e6-e5:S [S: e5>d4]\n31. d3:N [S: e5>e4] xe5\n32. g6:S\n33. g5-h6:NW xg6\n34. h9-f7:S\n35. d3:SE\n36. f9-e7:S\n37. h6-i7:NW\n38. g9-g8:S\n39. i7-i8:SW\n40. h8-h7:NE\n41. i8-h8:S [A: h8>g7]\n42. g7-g6:S\n43. d1:NW\n44. h7-h6:SW\n45. h8-h7:S [A: h7>g6] xg6\n46. h6-g6:N\n47. h7-h6:SW xg6\n48. f6-e6:S\n49. h6-h7:NW\n50. g8-g7:S\n51. h7-h8:SW\n52. g7-f6:S\n53. h8-g7:SW [A: g7>f6] xf6\n54. e6-e5:S [S: e5>d4]\n55. d3:N [S: e5>e4] xe5\n56. f7:SE\n57. d4-e5:N\n58. e7-e6:SE\n59. g7-f6:NW [A: f6>e6] [S: e6>f6]\n60. e6-d5:SE\n61. e5:NW xd5\n62. f7-e6:SE [S: e6>f6] xe6 +A\n63. f6-f7:NW\n64. f8-g8:NE +A\n65. f7-f8:NE\n66. g8-g7:NE +A\n67. e5-f6:N xg7\n",
+   "diogenes": 100000
+  },
+  {
+   "achilles": "athens",
+   "winner": "athens",
+   "reason": "annihilation",
+   "turns": 77,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"achilles seed 10451216379200822465\"]\n[Sparta \"diogenes:sims=300000 seed 13757245211066428519\"]\n[Clock \"off\"]\n[Result \"A\"]\n[Reason \"annihilation\"]\n1. b2-d3:N\n2. e8-e6:S\n3. f2-e3:N\n4. f8-f6:S\n5. a2-c3:N\n6. f6-e5:S\n7. e3-e4:N\n8. g8-f6:S\n9. e2-e3:N xe4 xe5\n10. f6-e5:S\n11. e3-e4:N\n12. h8-f6:S\n13. e1-e3:N xe4 xe5\n14. e6-e5:S\n15. c3-d4:N\n16. f9-f7:S\n17. d4-e4:N xe4 xe5\n18. f7-e6:S\n19. c2-d4:NE\n20. d8-d6:SE\n21. e3-e4:N\n22. d6-d5:SE\n23. d4:N\n24. d5-c4:SE\n25. b1-c3:N [S: c4>d4]\n26. i8-g6:S [S: c4>d4] xd4\n27. d1-e3:N\n28. c4-d5:SE\n29. a1-c2:N\n30. e9-f8:SE\n31. e4-d4:N\n32. d5-c4:SE [S: c4>d4]\n33. e3-e4:N [S: c4>d4]\n34. e6-d5:S [S: c4>d4]\n35. d4:NW [A: d4>c4] [S: c4>c3] xc4\n36. f6-e5:S [S: e5>e4]\n37. d2-f4:N [S: e5>d4] xd4\n38. g6-f5:S [A: e4>f5] [S: f5>e4]\n39. c3-d4:N [A: d4>e5 e4>e5] [S: e5>d4 f5>e4]\n40. g9:SE [A: d4>d5 e4>f5] [S: e5>d4 f5>e4]\n41. c1-e3:N [A: d4>e5 e4>f5] [S: e5>d4 f5>e4] xf5\n42. i9-g7:S [A: d4>d5] [S: e5>e4]\n43. f4-f5:NW [A: d4>e5] [S: e5>d4] xd4 xe5\n44. d5-d4:SE [S: d4>e4]\n45. e4-e5:SW\n46. g7-f6:S [S: f6>e5] xd4 xe5\n47. f5-e5:N\n48. f6-f5:SW\n49. e5:NE\n50. h9-f7:SW\n51. e3-e4:N [S: f5>e4] xf5\n52. f7-e6:SE\n53. e5:N\n54. e6-d5:SE\n55. e5:NW\n56. d5-d4:NE [S: d4>e5] xd4 xe5\n57. e4-e5:NW\n58. g9-f7:SW +A\n59. e5:N\n60. f7-f6:SW\n61. d3-e4:N\n62. f6-f5:SW [S: f5>e5]\n63. e5:NE [S: f5>e4] xf5\n64. f8-f7:SW +A\n65. e5:N\n66. f7-e7:SW +A\n67. e5:NW\n68. e7-d6:SE +A\n69. e5:SW\n70. d6-e6:S\n71. e5:N\n72. e6-d5:SE\n73. e5:NW\n74. d5-d4:NE [S: d4>e5] xe5\n75. e4-e5:SW\n76. d4-e4:S\n77. e5:S xe4\n",
+   "diogenes": 300000
+  },
+  {
+   "achilles": "sparta",
+   "winner": "sparta",
+   "reason": "centre",
+   "turns": 60,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"diogenes:sims=300000 seed 13757245211066428519\"]\n[Sparta \"achilles seed 10451216379200822465\"]\n[Clock \"off\"]\n[Result \"S\"]\n[Reason \"centre\"]\n1. b2-d4:N\n2. e8-e6:S\n3. c2-e4:N\n4. f8-f7:S\n5. a2-c4:N\n6. d8-e7:S\n7. c4-d5:NE\n8. h8-f6:SW\n9. e4-f5:NW\n10. e9-f8:S\n11. d4-e5:N [A: e5>e6] [S: e6>d5]\n12. f6:S [A: e5>f6] [S: e6>d5 f6>e5] xf6\n13. f5-f6:NW [A: f6>e6] [S: e6>d5] xd5 xe6\n14. i8-g7:S xf6 +A\n15. d2-d4:N\n16. e7-e6:S\n17. d4-d5:NE [S: e6>e5]\n18. g7-f6:S [A: e5>e6] [S: e6>e5] xe5 xe6\n19. e2-e4:N\n20. i9-g7:S\n21. e4-e5:N\n22. f9-e7:S\n23. f2-d2:SW\n24. e7-e6:S [A: e5>e6] [S: e6>e5] xe5\n25. d5-d6:NE\n26. e6-e5:SW\n27. d6-e6:SE [A: e6>f6] xf6\n28. e5:NW xe6\n29. b1-d3:N +S\n30. e5:S\n31. d3-d4:NE\n32. e5:SW\n33. d2-d3:N\n34. e5:S\n35. d4-d5:NE\n36. e5:SW\n37. d3-d4:NE [S: e5>d5] xe5\n38. g7-f6:S\n39. d4-e5:N\n40. h9-g7:S\n41. d5-e6:NE [A: e6>f6] xf6\n42. g7-f6:SW [A: e6>f6] [S: f6>e6] xe6\n43. a1-c2:NE\n44. f7-e6:S [A: e5>e6]\n45. e1-e3:NW [A: e5>e6] xe5\n46. e6-e5:S\n47. e3-e4:N\n48. f6-f5:S [A: e4>e5]\n49. e4-f4:N +S\n50. f5-e4:SE xf4\n51. c2-d3:N +S\n52. e4-e3:SW\n53. d3-e4:NE\n54. e5:SE xe4\n55. c1-c3:NE +S\n56. e5:SW\n57. c3-d4:NE\n58. e3-e4:SW [A: d4>e5]\n59. d1-d3:NE [A: d4>e5] [S: e4>d4] xd4 +S\n",
+   "diogenes": 300000
+  },
+  {
+   "achilles": "athens",
+   "winner": "sparta",
+   "reason": "annihilation",
+   "turns": 75,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"achilles seed 10451216379200822465\"]\n[Sparta \"diogenes:sims=1000000 seed 13757245211066428519\"]\n[Clock \"off\"]\n[Result \"S\"]\n[Reason \"annihilation\"]\n1. b2-d3:N\n2. g8-e6:S\n3. f2-e3:N\n4. h8-f6:S\n5. a2-c3:N\n6. i8:SW\n7. c3-d4:NE\n8. d8-d6:SE\n9. a1-c3:N\n10. d6-d5:SE\n11. d4:N\n12. e6-e5:S [A: d4>e5]\n13. e3-e4:N [A: d4>e5] [S: e5>d4] xd4 xe5\n14. e8-e6:S\n15. e2-e3:N\n16. f8-d6:SE\n17. c3-d4:N\n18. d5-c4:SE\n19. b1-c3:N [S: c4>d4]\n20. c4-b3:SE\n21. c3-c4:N\n22. b3:N\n23. c4-c5:N\n24. b3-b4:NE xc5\n25. c2-c3:N\n26. b4:SE\n27. d2-c2:N\n28. b4-a3:SE\n29. c1-d2:N\n30. a3-a2:NE\n31. e1-f3:N\n32. i8-g6:S\n33. d1-e2:N\n34. d6:S\n35. f3-f4:N\n36. a2-a1:NE\n37. e2-f3:N\n38. a1-b1:N\n39. c2:SW\n40. b1-c1:N [S: c1>d2]\n41. d2:S [S: c1>c2]\n42. e9-f8:NE [S: c1>c2] xc2\n43. c3-c4:N\n44. c1-c2:NE [S: c2>d3]\n45. d3:SW [S: c2>d2]\n46. i9-g8:NW [S: c2>d2] xd2\n47. d3-c3:S\n48. c2-d3:N [S: d3>d4] xd4\n49. c3:NE xd3\n50. f9:SE\n51. c3-d4:N\n52. h9:SW\n53. c4-c5:N\n54. e6-d5:S\n55. c5:NE [A: c5>d5]\n56. f6-e5:S [A: d4>e5 c5>d5] [S: e5>d4]\n57. c5-c4:NE [A: d4>d5] [S: d5>d4 e5>d4]\n58. g6-f6:S [A: d4>e5] [S: d5>d4 e5>d4] xd4\n59. f4-f5:NW [A: f5>e5]\n60. d6-e6:S [A: f5>e5]\n61. c4-d4:N [A: d4>d5 f5>e5] [S: e5>d4]\n62. d5:SE [A: d4>d5 f5>e5] [S: e5>d4] xd4 xe5\n63. f3-f4:NW\n64. d5-d4:SE xe4\n65. f4-e4:NW\n66. e6-e5:SE [A: e4>e5 f5>e5] [S: e5>e4]\n67. e3-d3:N [A: e4>e5 f5>e5] [S: d4>e4 e5>f5]\n68. f6:SE [A: e4>e5 f5>f6] [S: d4>d3 e5>f5]\n69. f5:SW [A: e4>e5] [S: d4>d3 e5>f5]\n70. f6:S [A: e4>e5] [S: d4>d3 e5>e4] xf5\n71. e4-f5:NW [A: f5>f6]\n72. d4:S [A: f5>e5] xf5\n73. d3-e4:NW [A: e4>d4]\n74. d4:SE [A: e4>e5]\n75. e4-f5:NW [A: f5>f6] xf5\n",
+   "diogenes": 1000000
+  },
+  {
+   "achilles": "sparta",
+   "winner": "athens",
+   "reason": "centre",
+   "turns": 83,
+   "record": "[Game \"Phalanx\"]\n[Ruleset \"phalanx-v4\"]\n[Date \"\"]\n[Athens \"diogenes:sims=1000000 seed 13757245211066428519\"]\n[Sparta \"achilles seed 10451216379200822465\"]\n[Clock \"off\"]\n[Result \"A\"]\n[Reason \"centre\"]\n1. b2-d4:N\n2. e8-e6:S\n3. e2-e4:N\n4. f8-f7:S\n5. a2-b2:NE\n6. i8-g7:S\n7. f2-e2:NW\n8. d8-e7:S\n9. c2:NW\n10. e9-f8:S\n11. d2-c3:S\n12. e6-f6:S\n13. a1-b3:SE\n14. f6-e5:SE\n15. c1-d3:N\n16. e7-e6:S xe5\n17. d3:SW\n18. f9-e7:S\n19. e2-d2:NW\n20. e6-e5:SW\n21. d3:N\n22. g7-f6:S xe5\n23. d3:SW\n24. g8-g7:S\n25. d1-c1:N\n26. g9-g8:SE\n27. e1-d1:N\n28. f7-e6:S\n29. d2:SW\n30. g7-f7:S\n31. d1:NW\n32. h8-g7:S\n33. b3-c4:N\n34. g8:S\n35. c4:NE\n36. e7-d6:S\n37. c4:N\n38. f8-e7:S\n39. d1:N\n40. h9-f8:S\n41. d1:NW\n42. i9-g9:S\n43. d1:N\n44. g9-h9:S\n45. d1:NW\n46. h9-g9:S\n47. d1:N\n48. g9-h9:S\n49. d1:NW\n50. h9-g9:S\n51. d1:N\n52. e6-e5:S [S: e5>e4]\n53. d3:N [S: e5>e4]\n54. d6-e6:S [S: e5>e4] xe4 xe5\n55. d3-e4:N\n56. f6-e5:S [S: e5>e4]\n57. d2-d3:N [S: e5>e4]\n58. e5-f5:S\n59. c1-d2:N xf5\n60. e6-e5:SE\n61. c4-d5:NE xe5\n62. g7-g6:SW\n63. d4-e5:N\n64. g6-f5:SW [S: f5>e4]\n65. e5:NE [S: f5>e4] xf5\n66. e7-e6:S [S: e6>e5]\n67. e5:N [S: e6>e5]\n68. g8-g7:SE [S: e6>d5] xe6 +A\n69. d3-d4:N\n70. g7-f6:SW\n71. e4-f5:N\n72. f8-e7:S\n73. c2-e4:N xf6\n74. f7-f6:SE\n75. d5-e6:N xf6\n76. e7-d6:SE +A\n77. d4-d5:NW [S: d6>e6]\n78. g9-f8:S [S: d6>e6] +A\n79. e6:NW [S: d6>e6]\n80. f8-e7:SE [A: e6>d6] [S: d6>e6] +A\n81. d1-c1:N [A: e6>e7] [S: d6>d5]\n82. e7-f7:S [S: d6>e6] xe6 +A\n",
+   "diogenes": 1000000
+  }
+ ]
+}
