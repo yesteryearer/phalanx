@@ -8,8 +8,8 @@ The owner likes the style and wants it kept for the real thing: "Save this for t
 
 | Kind | Template | Shows | Example |
 |---|---|---|---|
-| `selfplay` | `template.html` | One Achilles self-play game, every move searched in full. Before each move: the search's top options with its visit shares beside the network's priors, a gauge of the search's value and the network's, and each pick's options. A chart shows both values across the game. | "Achilles After Night-1", `examples/after-night-1`, https://claude.ai/artifact/4GBkCerEQz7GfN6mCPS7bM |
-| `match` | `template_match.html` | Achilles against Diogenes through the arena, several games with a card each. The arena keeps no search, so the page shows the network's own value of every position. | "Achilles Against Diogenes", `examples/against-diogenes`, https://claude.ai/artifact/1tiNr5mVLju2jV2dJDRros |
+| `selfplay` | `template.html` | One Achilles self-play game, every move searched in full. Before each move: the search's top options with its visit shares beside the network's priors, a gauge of the search's value and the network's, and each pick's options. A chart shows both values across the game. | "Achilles After Night-1", `examples/after-night-1`, https://claude.ai/artifact/4GBkCerEQz7GfN6mCPS7bM; "Achilles After Night-2" (rules v4), `examples/after-night-2`, https://claude.ai/artifact/ARMYiiEDS1yrukpgzGJS6m |
+| `match` | `template_match.html` | Achilles against Diogenes through the arena, several games with a card each. The arena keeps no search, so the page shows the network's own value of every position. A card names its game's Diogenes budget when the games span several. | "Achilles Against Diogenes", `examples/against-diogenes`, https://claude.ai/artifact/1tiNr5mVLju2jV2dJDRros; "Night-2 Against Diogenes" (seven budgets), `examples/night2-vs-diogenes`, https://claude.ai/artifact/Ndp6XgCRqMk5thStvuqX7T |
 | `diogenes` | `template_dio.html` | Diogenes against himself, with each move's thinking time, and Achilles' network looking on. | "Diogenes Against Himself", `examples/diogenes-2m`, https://claude.ai/artifact/ErbNMA4bZnHWF2geAxEDo9; "Diogenes v0.2 Under v3", `examples/v02-v3-2m`, https://claude.ai/artifact/RC8HbcARax9GUAzLh6MfQf |
 
 All three share the board drawing, the transport (start, back, play, forward, end, three speeds, a scrubber, arrow keys), the move list, the value chart and the "What to notice" notes, whose buttons jump to a move. A page's texts live in its example folder:
@@ -27,7 +27,7 @@ Run these from the repository root with `python/`'s environment. `PHALANX_RUN` n
 1. `python/.venv/bin/python -u tools/viewer/play_one.py 1 out/game.bin`
    - It plays one game at full strength: 800 simulations for every move, no noise, the most visited move, no resignation.
    - It took 12.6 minutes on the M2's GPU.
-2. `(cd tools/viewer/replay && cargo build --release)`, then `tools/viewer/replay/target/release/replay out/game.bin "label" > out/game.json`. The engine replays each move: the position after the action, the strikes, the hits, the falls, the position after, and the search's value and visits.
+2. `(cd tools/viewer/replay && cargo build --release)`, then `tools/viewer/replay/target/release/replay out/game.bin "label" > out/game.json`. The engine replays each move: the position after the action, the strikes, the hits, the falls, the position after, and the search's value and visits. Each game records the ruleset of its games file, which `verify_combat.py` judges it under. Before 2026-09-30 it did not, and the checker assumed rules v2.
 3. `python/.venv/bin/python tools/viewer/annotate.py out/game.bin out/game.json out/annotated.json`. This adds the network's prior and value, through a sample store loaded from the same file, and checks that its targets equal the visits.
 
 **A match against Diogenes:**
@@ -36,6 +36,11 @@ Run these from the repository root with `python/`'s environment. `PHALANX_RUN` n
 2. `python/.venv/bin/python -u tools/viewer/play_match.py <Diogenes' simulations> <pairs> <threads> <seed> out/match.json`. The arena plays in pairs, each once from each side.
 3. `python3 tools/viewer/split_records.py out/match.json out/records`, then `tools/viewer/replay/target/release/records out/records/game-*.txt > out/replayed.json`.
 4. `python/.venv/bin/python tools/viewer/annotate_match.py out/match.json out/replayed.json out/annotated.json`
+
+**Several budgets on one page:**
+- Play each budget into its own `match-<budget>.json`. `play_match.py` serves its network calls in batches of about 2, so a budget takes 10 to 40 minutes. Running three or four at once, each its own process, uses the GPU far better.
+- Merge them with `python3 tools/viewer/merge_matches.py <dir of match-*.json> out/match.json`, then follow steps 3 and 4. Each game keeps its budget, and the page's cards show it.
+- `records` replays each record under its own `Ruleset` tag and writes it as `rules`. Before 2026-10-01 it replayed under the default ruleset, which had become v4.
 
 **Diogenes against himself:**
 
@@ -63,6 +68,10 @@ The inputs of the published pages are in the examples: `game-seed1.bin`, `match-
   - at 1,000,000 simulations, a move takes 12–13 s and 430 MB;
   - at 2,000,000, it takes 42–48 s and 535 MB, and each game holds two such trees.
 - **Pausing:** `kill -STOP <pid>` pauses a run without losing anything, and `kill -CONT` resumes it.
+- **Keep each page's `annotated.json`.** A run keeps only its latest checkpoint, `latest.pt`, so annotating again after more training shows a later network's priors and values.
+  - "Achilles After Night-2" was annotated with step 407's network, which no longer exists. Its stored `annotated.json` rebuilds the page byte for byte: `python3 tools/viewer/build.py selfplay examples/after-night-2/annotated.json examples/after-night-2 out.html`.
+  - The same holds for `examples/night2-vs-diogenes`, annotated at step 1,058.
+  - That folder also keeps step 407's benchmark games, merged, in `match-ladder-step407.json`.
 - **The games repeat.** Both players are deterministic but for blind picks. Games from the same start with other seeds often repeat move for move: the three Achilles-as-Sparta games against Diogenes at 1M did.
 
 ## To refine

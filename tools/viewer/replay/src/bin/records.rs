@@ -42,7 +42,8 @@ fn main() {
     for path in std::env::args().skip(1) {
         let text = fs::read_to_string(&path).expect("a record file");
         let record = Record::parse(&text).unwrap_or_else(|e| panic!("{path}: {e:?}"));
-        let rules = phalanx_core::Ruleset::default();
+        // The record's own ruleset, from its Ruleset tag: a game is replayed under the rules it was played by.
+        let rules = record.rules().clone();
         assert!(record.position().is_none(), "{path}: the game starts from the ruleset's start");
         let board = rules.board();
         let mut s = rules.initial();
@@ -90,8 +91,9 @@ fn main() {
         let winner = outcome.winner.map_or("D", side);
         let reason = format!("{:?}", outcome.reason).to_lowercase();
         games.push(format!(
-            "{{\"file\":{},\"athens\":{},\"sparta\":{},\"winner\":\"{winner}\",\"reason\":{},\"turns\":{},\"start\":{},\"plies\":[{}]}}",
+            "{{\"file\":{},\"rules\":{},\"athens\":{},\"sparta\":{},\"winner\":\"{winner}\",\"reason\":{},\"turns\":{},\"start\":{},\"plies\":[{}]}}",
             quote(&path),
+            quote(&rules.to_string()),
             quote(&record.labels().athens),
             quote(&record.labels().sparta),
             quote(&reason),
