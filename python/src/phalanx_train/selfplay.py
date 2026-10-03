@@ -125,8 +125,10 @@ def play_chunk(
     seed: int,
     device: torch.device,
     should_stop: Callable[[], bool],
+    book: list[list[list[int]]] | None = None,
 ) -> Chunk:
-    """Plays a chunk of self-play games under ``config`` with ``model`` judging every position."""
+    """Plays a chunk of self-play games under ``config`` with ``model`` judging every position, a
+    share of them opened from ``book`` where one is given (design-gumbel 9)."""
     sp = config.selfplay
     games = engine.SelfPlay(
         games=sp.games_per_chunk,
@@ -134,6 +136,7 @@ def play_chunk(
         seed=seed,
         rules=config.rules,
         extras=config.net.extras,
+        book=book or [],
         **sp.engine_kwargs(),
     )
     served = serve(games, model, device, sp.batch, sp.wait_ms, should_stop)

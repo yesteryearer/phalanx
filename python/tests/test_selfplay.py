@@ -67,6 +67,55 @@ def test_a_chunk_passes_every_knob(engine: object, net: AchillesNet) -> None:
     assert made.kwargs["rules"] == "phalanx-v4"
     assert made.kwargs["full"] == 800
     assert made.kwargs["noise_weight"] == 0.25
+    assert made.kwargs["gumbel"] is False
+    assert made.kwargs["gumbel_noise"] is True
+    assert [s["sharpness"]["athens"]["lessons"] for s in chunk.summaries] == [2, 2]
+    # Without a book the engine gets none; the opening knobs are off (design-gumbel 9).
+    assert made.kwargs["book"] == []
+    assert (made.kwargs["opening_turns"], made.kwargs["opening_share"]) == (0, 0.5)
+    assert [s["opening"] for s in chunk.summaries] == ["opening-0", "opening-0"]
+
+
+def test_a_chunk_passes_its_book_and_opening_knobs(engine: object, net: AchillesNet) -> None:
+    config = RunConfig().with_overrides(
+        [
+            "selfplay.games_per_chunk=1",
+            "selfplay.threads=1",
+            "selfplay.opening_turns=4",
+            "selfplay.opening_temperature=2.0",
+            "selfplay.opening_share=0.25",
+            "selfplay.book=tiny",
+            "selfplay.book_share=0.75",
+        ]
+    )
+    book = [[[0, 3]], [[0, 5], [1, 0, 1]]]
+    play_chunk(engine, net, config, 5, CPU, lambda: False, book)  # type: ignore[arg-type]
+    made = engine.made[-1]  # type: ignore[attr-defined]
+    assert made.kwargs["book"] == book
+    assert (made.kwargs["opening_turns"], made.kwargs["opening_temperature"]) == (4, 2.0)
+    assert (made.kwargs["opening_share"], made.kwargs["book_share"]) == (0.25, 0.75)
+    assert "book" not in config.selfplay.engine_kwargs(), "the name is the trainer's"
+
+
+def test_a_gumbel_chunk_passes_its_knobs_and_no_noise(engine: object, net: AchillesNet) -> None:
+    config = RunConfig().with_overrides(
+        [
+            "selfplay.games_per_chunk=1",
+            "selfplay.threads=1",
+            "selfplay.gumbel=true",
+            "selfplay.noise=false",
+            "selfplay.gumbel_k=8",
+            "selfplay.gumbel_c_scale=0.5",
+        ]
+    )
+    config.check()
+    play_chunk(engine, net, config, 5, CPU, lambda: False)  # type: ignore[arg-type]
+    made = engine.made[-1]  # type: ignore[attr-defined]
+    assert made.kwargs["gumbel"] is True
+    assert made.kwargs["noise_weight"] is None
+    assert (made.kwargs["gumbel_k"], made.kwargs["gumbel_c_scale"]) == (8, 0.5)
+    assert (made.kwargs["gumbel_c_visit"], made.kwargs["gumbel_interior"]) == (50.0, True)
+    assert made.kwargs["gumbel_noise"] is True
 
 
 def test_chunks_get_their_own_seeds() -> None:

@@ -12,9 +12,11 @@ use phalanx_core::{Params, Phase, Reason, Ruleset, Side, State};
 use phalanx_learn::net::{Batcher, NetEvaluator, Taken};
 use phalanx_learn::record::{Decision, GameRecord, Lesson};
 use phalanx_learn::selfplay::{
-    Games, Judge, Resign, SelfPlayConfig, SelfPlayError, game_seed, play,
+    Book, Games, Judge, Opening, Resign, SelfPlayConfig, SelfPlayError, game_seed, play,
 };
-use phalanx_search::{Alpha, Evaluator, FirstPlay, RootNoise, SplitMix64};
+use phalanx_search::{
+    Alpha, Evaluator, FirstPlay, Gumbel, InteriorRule, RootNoise, RootRule, SplitMix64,
+};
 
 mod common;
 use common::{VARIED, answer, serve};
@@ -91,8 +93,35 @@ fn check_game(rules: &Ruleset, record: &GameRecord, full: u32) {
                     assert!((mix.iter().sum::<f64>() - 1.0).abs() < 1e-9);
                 }
             }
+            Lesson::Improved(options) => {
+                assert_eq!(s.phase(), Phase::Move);
+                assert_eq!(options.iter().map(|&(_, n, _)| n).sum::<u32>(), full);
+                assert_eq!(options.len(), rules.legal_actions(&s).count());
+                let total: f64 = options.iter().map(|&(_, _, p)| f64::from(p)).sum();
+                assert!((total - 1.0).abs() < 1e-5, "an improved policy sums to 1: {total}");
+                assert!(options.iter().all(|&(_, _, p)| (0.0..=1.0).contains(&p)));
+            }
+            Lesson::PickImproved { side, visits, target } => {
+                assert_eq!(s.phase(), Phase::Combat);
+                assert_eq!(visits.iter().sum::<u32>(), full);
+                let choosers = rules.strikers(&s).choosers(*side).count();
+                assert_eq!((visits.len(), target.len()), (1 << choosers, 1 << choosers));
+                let total: f64 = target.iter().map(|&p| f64::from(p)).sum();
+                assert!((total - 1.0).abs() < 1e-5, "{total}");
+            }
         }
     }
+}
+
+/// The baseline with the Gumbel root and interior rule, `k` candidates and no noise of its own: small
+/// searches as `small_searches` has them.
+fn gumbel_searches(rules: Ruleset, k: u32) -> SelfPlayConfig {
+    let mut config = small_searches(rules);
+    config.noise = None;
+    config.search.root = RootRule::Gumbel;
+    config.search.interior = InteriorRule::Gumbel;
+    config.search.gumbel = Gumbel { candidates: k, ..Gumbel::PAPER };
+    config
 }
 
 #[test]
@@ -162,13 +191,13 @@ fn the_seed_decides_the_game() {
     assert_ne!(game(4).decisions, game(5).decisions);
 }
 
-/// The number of each kind of lesson, and of actions and picks.
+/// The number of each kind of lesson, moves, one-sided picks and blind picks, and of actions and picks.
 fn counts(record: &GameRecord) -> ([usize; 3], [usize; 2]) {
     let mut lessons = [0; 3];
     for sample in &record.samples {
         lessons[match sample.lesson {
-            Lesson::Move(_) => 0,
-            Lesson::Pick { .. } => 1,
+            Lesson::Move(_) | Lesson::Improved(_) => 0,
+            Lesson::Pick { .. } | Lesson::PickImproved { .. } => 1,
             Lesson::Blind(_) => 2,
         }] += 1;
     }
@@ -269,6 +298,172 @@ fn a_lost_side_resigns_unless_the_game_is_played_out() {
     // Without resignation nothing is noted.
     let off = SelfPlayConfig { resign: None, ..played_out };
     assert_eq!(play(&off, &mut Flat(-0.9), 1).expect("a whole game").would_resign, None);
+}
+
+#[test]
+fn under_the_gumbel_root_the_lessons_are_the_improved_policy() {
+    // Every move full: each move leaves an improved lesson, each one-sided pick an improved pick, and
+    // the played action is the finalist, the one with the highest improved probability among the visited.
+    let rules = Ruleset::default();
+    let config = SelfPlayConfig { full_share: 1.0, ..gumbel_searches(rules.clone(), 3) };
+    assert_eq!(config.check(), Ok(()));
+    assert!(config.gumbel());
+    let record = play(&config, &mut PretendNet::default(), 11).expect("a whole game");
+    check_game(&rules, &record, 6);
+    let ([moves, picks, blind], [actions, joint]) = counts(&record);
+    assert_eq!((moves, picks + blind), (actions, joint));
+    assert!(
+        record.samples.iter().all(|s| !matches!(s.lesson, Lesson::Move(_) | Lesson::Pick { .. }))
+    );
+    let mut improved = 0;
+    for sample in &record.samples {
+        if let Lesson::Improved(options) = &sample.lesson {
+            let Decision::Action(played) = record.decisions[usize::try_from(sample.ply).unwrap()]
+            else {
+                panic!("a move's decision is an action")
+            };
+            let (_, n, _) =
+                options.iter().find(|&&(a, _, _)| a == played).expect("the played action");
+            assert!(*n > 0, "the finalist was searched");
+            // With three candidates and six simulations, at most three actions were visited.
+            assert!(options.iter().filter(|&&(_, n, _)| n > 0).count() <= 3);
+            improved += 1;
+        }
+    }
+    assert!(improved > 0);
+    assert_eq!(improved, moves, "every move's lesson is an improved one");
+    assert_eq!(improved + picks + blind, record.samples.len());
+    // Quick searches leave no lesson, as before.
+    let quarter = gumbel_searches(rules.clone(), 3);
+    let record = play(&quarter, &mut PretendNet::default(), 11).expect("a whole game");
+    let ([moves, _, _], [actions, _]) = counts(&record);
+    assert!(moves < actions);
+    check_game(&rules, &record, 6);
+}
+
+#[test]
+fn under_the_gumbel_root_the_sampling_turns_change_nothing() {
+    // The finalist is played at every turn, so sample_turns is not used: 0 and 120 give one game.
+    let rules = Ruleset::default();
+    let base = gumbel_searches(rules, 3);
+    let none =
+        play(&SelfPlayConfig { sample_turns: 0, ..base.clone() }, &mut PretendNet::default(), 5);
+    let all = play(&SelfPlayConfig { sample_turns: 120, ..base }, &mut PretendNet::default(), 5);
+    assert_eq!(none.expect("a whole game"), all.expect("a whole game"));
+}
+
+#[test]
+fn the_gumbel_root_refuses_noise_and_bad_constants() {
+    let base = gumbel_searches(Ruleset::default(), 16);
+    let noisy = SelfPlayConfig {
+        noise: Some(RootNoise { weight: 0.25, alpha: Alpha::PerOption(10.83) }),
+        ..base.clone()
+    };
+    assert!(noisy.check().is_err());
+    let mut bad = base.clone();
+    bad.search.gumbel.candidates = 0;
+    assert!(bad.check().is_err());
+    let mut bad = base.clone();
+    bad.search.gumbel.c_scale = 0.0;
+    assert!(bad.check().is_err());
+    // The interior rule alone, under a PUCT root with noise, is allowed, but its constants still matter.
+    let mut inside = small_searches(Ruleset::default());
+    inside.search.interior = InteriorRule::Gumbel;
+    assert_eq!(inside.check(), Ok(()));
+    inside.search.gumbel.c_visit = f64::NAN;
+    assert!(inside.check().is_err());
+    // Without noise of its own, a PUCT search still takes the config's noise; the Gumbel root never does.
+    assert!(!small_searches(Ruleset::default()).gumbel());
+}
+
+#[test]
+fn varied_openings_draw_the_first_turns_from_the_prior_without_lessons() {
+    // Every game varied up to turn 4, every other move searched in full: the moves of turns 1 to 4 leave
+    // no lesson and the rest do, and the game is otherwise whole.
+    let rules = Ruleset::default();
+    let opening = Opening { turns: 4, temperature: 1.5, share: 1.0 };
+    let config =
+        SelfPlayConfig { full_share: 1.0, opening: Some(opening), ..small_searches(rules.clone()) };
+    assert_eq!(config.check(), Ok(()));
+    let record = play(&config, &mut PretendNet::default(), 21).expect("a whole game");
+    check_game(&rules, &record, 6);
+    let replayed = record.replay(&rules).expect("the game replays");
+    let mut early = 0;
+    for (ply, decision) in record.decisions.iter().enumerate() {
+        let s = replayed.states[ply];
+        if let Decision::Action(_) = decision {
+            let kept =
+                record.samples.iter().any(|sample| usize::try_from(sample.ply).unwrap() == ply);
+            if s.turn() <= 4 {
+                assert!(!kept, "turn {} was drawn, not searched", s.turn());
+                early += 1;
+            } else {
+                assert!(kept, "turn {} was searched in full", s.turn());
+            }
+        }
+    }
+    assert_eq!(early, 4, "the moves of turns 1 to 4");
+    // With a share of 0 nothing is varied, and the game is the game without the knob.
+    let off = SelfPlayConfig { opening: Some(Opening { share: 0.0, ..opening }), ..config.clone() };
+    let plain = SelfPlayConfig { opening: None, ..config.clone() };
+    let with_off = play(&off, &mut PretendNet::default(), 21).expect("a whole game");
+    let without = play(&plain, &mut PretendNet::default(), 21).expect("a whole game");
+    assert_eq!(with_off.decisions.len(), without.decisions.len());
+    // A temperature draws differently from a near-uniform one, over several seeds, but both are legal.
+    let hot = SelfPlayConfig {
+        opening: Some(Opening { temperature: 1_000.0, ..opening }),
+        ..config.clone()
+    };
+    let mut differ = false;
+    for seed in 30..36 {
+        let warm = play(&config, &mut PretendNet::default(), seed).expect("a whole game");
+        let hotter = play(&hot, &mut PretendNet::default(), seed).expect("a whole game");
+        check_game(&rules, &hotter, 6);
+        differ |= warm.decisions[..4] != hotter.decisions[..4];
+    }
+    assert!(differ, "the temperature changes the draw");
+}
+
+#[test]
+fn a_book_opening_starts_the_game_and_the_record_keeps_it() {
+    let rules = Ruleset::default();
+    let act = |text: &str| -> phalanx_core::Action {
+        rules.parse(text).unwrap_or_else(|e| panic!("{text}: {e:?}"))
+    };
+    let opening = vec![Decision::Action(act("b2-d3:N")), Decision::Action(act("f8-e6:S"))];
+    let book = Book { openings: vec![opening.clone()], share: 1.0 };
+    let config = SelfPlayConfig { book: Some(book.clone()), ..small_searches(rules.clone()) };
+    assert_eq!(config.check(), Ok(()));
+    let record = play(&config, &mut PretendNet::default(), 8).expect("a whole game");
+    assert_eq!(&record.decisions[..2], &opening[..]);
+    assert!(record.samples.iter().all(|s| s.ply >= 2), "the book's moves leave no lesson");
+    check_game(&rules, &record, 6);
+    // A share of 0 never opens the book, and an opening the rules refuse breaks the game.
+    let closed = SelfPlayConfig { book: Some(Book { share: 0.0, ..book }), ..config.clone() };
+    let record = play(&closed, &mut PretendNet::default(), 8).expect("a whole game");
+    assert_ne!(&record.decisions[..2], &opening[..]);
+    let illegal = Book { openings: vec![vec![Decision::Action(act("b2-d3:N")); 2]], share: 1.0 };
+    let broken = SelfPlayConfig { book: Some(illegal), ..config.clone() };
+    assert_eq!(play(&broken, &mut PretendNet::default(), 8), Err(SelfPlayError::Broken));
+    // The checks: a book needs openings with decisions, and shares and temperatures that are such.
+    let base = small_searches(rules);
+    let books = [
+        Book { openings: vec![], share: 0.5 },
+        Book { openings: vec![vec![]], share: 0.5 },
+        Book { openings: vec![opening.clone()], share: 1.5 },
+    ];
+    for book in books {
+        let bad = SelfPlayConfig { book: Some(book), ..base.clone() };
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
+    let openings = [
+        Opening { turns: 4, temperature: 0.0, share: 0.5 },
+        Opening { turns: 4, temperature: 1.0, share: -0.1 },
+    ];
+    for opening in openings {
+        let bad = SelfPlayConfig { opening: Some(opening), ..base.clone() };
+        assert!(bad.check().is_err(), "{bad:?}");
+    }
 }
 
 #[test]

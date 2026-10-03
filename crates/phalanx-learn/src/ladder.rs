@@ -5,10 +5,12 @@
 use std::thread::{self, JoinHandle};
 
 use phalanx_ai::{Achilles, Arena, ArenaError, Diogenes, Player, Report};
-use phalanx_core::Ruleset;
+use phalanx_core::{Ruleset, State};
 use phalanx_search::Settings;
 
+use crate::book::position_after;
 use crate::net::{Batcher, NetEvaluator};
+use crate::record::Decision;
 
 /// A ladder's settings (design-achilles-v0.1 5.4).
 #[derive(Clone, Debug, PartialEq)]
@@ -27,6 +29,9 @@ pub struct LadderConfig {
     pub seed: u64,
     /// Games played at once.
     pub threads: usize,
+    /// A book of openings (design-gumbel 9): each rung plays `pairs` pairs from each, opening i seeded
+    /// with `seed + i`; empty, every pair starts from the ruleset's start.
+    pub book: Vec<Vec<Decision>>,
 }
 
 impl LadderConfig {
@@ -51,6 +56,8 @@ pub enum LadderError {
     Arena(u32, ArenaError),
     /// The ladder's thread stopped before finishing.
     Worker,
+    /// The book's opening of this number does not reach a position a game can start from.
+    Book(u32),
 }
 
 /// A ladder being climbed, on its own thread, while the driver serves Achilles' network.
@@ -104,31 +111,58 @@ impl Drop for Ladder {
     }
 }
 
-/// Every rung's match, in order.
+/// The positions the rungs' pairs start from, with the number each takes as its seed's offset: the
+/// ruleset's start alone without a book, else the book's openings in order.
+fn starts(config: &LadderConfig) -> Result<Vec<(u64, Option<State>)>, LadderError> {
+    if config.book.is_empty() {
+        return Ok(vec![(0, None)]);
+    }
+    config
+        .book
+        .iter()
+        .enumerate()
+        .map(|(i, opening)| {
+            let number = u32::try_from(i).unwrap_or(u32::MAX);
+            let s =
+                position_after(&config.rules, opening).map_err(|_| LadderError::Book(number))?;
+            if !crate::book::awaits_move(&s) {
+                return Err(LadderError::Book(number));
+            }
+            Ok((u64::from(number), Some(s)))
+        })
+        .collect()
+}
+
+/// Every rung's match, in order: from each start, `pairs` pairs.
 fn climb(config: &LadderConfig, batcher: &Batcher) -> Result<Vec<Rung>, LadderError> {
+    let starts = starts(config)?;
     let mut rungs = Vec::with_capacity(config.rungs.len());
     for &simulations in &config.rungs {
-        let arena = Arena {
-            rules: config.rules.clone(),
-            start: None,
-            pairs: config.pairs,
-            seed: config.seed,
-            threads: config.threads,
-            records: false,
-            names: ["achilles".into(), format!("diogenes:sims={simulations}")],
-        };
-        let achilles = |seed| {
-            let net = NetEvaluator::new(batcher.join(), config.extras);
-            Box::new(Achilles::guided_by(config.rules.clone(), seed, config.achilles, net))
-                as Box<dyn Player>
-        };
-        let diogenes = |seed| {
-            let settings = Settings { simulations, ..Settings::default() };
-            Box::new(Diogenes::new(config.rules.clone(), seed, settings)) as Box<dyn Player>
-        };
-        let report =
-            arena.run(&achilles, &diogenes).map_err(|e| LadderError::Arena(simulations, e))?;
-        rungs.push(Rung { simulations, report });
+        let mut games = Vec::new();
+        for (offset, start) in &starts {
+            let arena = Arena {
+                rules: config.rules.clone(),
+                start: *start,
+                pairs: config.pairs,
+                seed: config.seed.wrapping_add(*offset),
+                threads: config.threads,
+                records: false,
+                names: ["achilles".into(), format!("diogenes:sims={simulations}")],
+            };
+            let achilles = |seed| {
+                let net = NetEvaluator::new(batcher.join(), config.extras);
+                Box::new(Achilles::guided_by(config.rules.clone(), seed, config.achilles, net))
+                    as Box<dyn Player>
+            };
+            let diogenes = |seed| {
+                let settings = Settings { simulations, ..Settings::default() };
+                Box::new(Diogenes::new(config.rules.clone(), seed, settings)) as Box<dyn Player>
+            };
+            let report =
+                arena.run(&achilles, &diogenes).map_err(|e| LadderError::Arena(simulations, e))?;
+            games.extend(report.games);
+        }
+        rungs.push(Rung { simulations, report: Report { games } });
     }
     Ok(rungs)
 }

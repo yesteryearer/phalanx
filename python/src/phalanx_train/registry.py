@@ -4,6 +4,7 @@ Everything lives under one home folder, ``$PHALANX_HOME`` or ``~/.phalanx``::
 
     runs/<run>/        config.json, run.json, metrics.jsonl, games/, checkpoints/, ladder/, STOP
     models/<model>/    weights.pt, card.json
+    books/<name>.json  an opening book (design-gumbel 9)
     registry.json      every model's card
 
 Each network registered from a run becomes the next minor version of Achilles: v0.1, v0.2 and so on.
@@ -133,6 +134,11 @@ class Run:
         """The run's games files, oldest first."""
         return sorted(self.games.glob("chunk-*.bin"))
 
+    @property
+    def home(self) -> Path:
+        """The home folder the run lives under."""
+        return self.path.parent.parent
+
 
 @dataclass
 class Card:
@@ -179,6 +185,27 @@ class Registry:
     @property
     def file(self) -> Path:
         return self.root / "registry.json"
+
+    @property
+    def books(self) -> Path:
+        return self.root / "books"
+
+    def book_path(self, name: str) -> Path:
+        return self.books / f"{name}.json"
+
+    def save_book(self, name: str, book: dict[str, Any]) -> Path:
+        """Writes an opening book (design-gumbel 9) under its name."""
+        path = self.book_path(name)
+        write_atomically(path, json.dumps(book, indent=1, sort_keys=True))
+        return path
+
+    def book(self, name: str) -> dict[str, Any]:
+        """The opening book called ``name``."""
+        path = self.book_path(name)
+        if not path.exists():
+            raise ValueError(f"no book {name!r} in {self.books}")
+        book: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+        return book
 
     def new_run(self, config: RunConfig, name: str | None = None) -> Run:
         """A new run's folder, named for the time and preset, holding its whole configuration."""

@@ -235,9 +235,10 @@ impl SampleStore {
         for sample in &record.samples {
             let ply = usize::try_from(sample.ply).map_err(|_| RecordError::Malformed("ply"))?;
             let state = *replayed.states.get(ply).ok_or(RecordError::Malformed("ply"))?;
-            let fits = match sample.lesson {
-                Lesson::Move(_) => state.phase() == Phase::Move,
-                Lesson::Pick { .. } | Lesson::Blind(_) => state.phase() == Phase::Combat,
+            let fits = if sample.lesson.is_move() {
+                state.phase() == Phase::Move
+            } else {
+                state.phase() == Phase::Combat
             };
             if !fits {
                 return Err(RecordError::Malformed("lesson"));
@@ -247,12 +248,13 @@ impl SampleStore {
                 .flat_map(|&side| state.pieces(side))
                 .map(|piece| (piece.tile, replayed.survives(ply, piece.tile).unwrap_or(false)))
                 .collect();
-            let reply = match sample.lesson {
-                Lesson::Move(_) => record.decisions.iter().skip(ply + 1).find_map(|d| match d {
+            let reply = if sample.lesson.is_move() {
+                record.decisions.iter().skip(ply + 1).find_map(|d| match d {
                     Decision::Action(action) => Some(*action),
                     Decision::Picks(_) => None,
-                }),
-                Lesson::Pick { .. } | Lesson::Blind(_) => None,
+                })
+            } else {
+                None
             };
             added.push(Stored {
                 state,
@@ -347,6 +349,20 @@ impl SampleStore {
                     for (side, weights) in Side::BOTH.into_iter().zip(mixes) {
                         add_picks(rules, s, side, v, weights, row, &mut out);
                     }
+                }
+                // Under the Gumbel rules the lesson is the improved policy itself (design-gumbel M5).
+                Lesson::Improved(options) => {
+                    out.kind.push(0);
+                    for &(action, _, p) in options {
+                        out.move_slots.push(slot(board, action, v));
+                        out.move_rows.push(row);
+                        out.move_targets.push(p);
+                    }
+                }
+                Lesson::PickImproved { side, target, .. } => {
+                    out.kind.push(1);
+                    let weights: Vec<f64> = target.iter().map(|&p| f64::from(p)).collect();
+                    add_picks(rules, s, *side, v, &weights, row, &mut out);
                 }
             }
             out.by_rules.push(f32::from(u8::from(stored.by_rules)));

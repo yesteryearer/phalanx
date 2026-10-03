@@ -172,6 +172,45 @@ fn training_rows_worked_by_hand() {
 }
 
 #[test]
+fn an_improved_lesson_is_the_target_itself() {
+    // The same two moves as quick_win, as the Gumbel rules record them: the improved policy, not the
+    // visit shares, is the target (design-gumbel M5).
+    let mut record = quick_win();
+    record.samples[0].lesson =
+        Lesson::Improved(vec![(act("b1-c3:N"), 3, 0.9), (act("a1:NE"), 1, 0.1)]);
+    record.samples[1].lesson =
+        Lesson::Improved(vec![(act("e5:SW"), 2, 0.5), (act("c5-c4:S"), 2, 0.5)]);
+    let mut moves = store();
+    assert_eq!(moves.add(&record), Ok(2));
+    let batch = moves.batch_of(&[(0, Sym::IDENTITY), (1, Sym::IDENTITY)], true);
+    assert_eq!(batch.kind, [0, 0]);
+    assert_eq!(batch.move_slots, [210, 1, 1, 258]);
+    assert_eq!(batch.move_rows, [0, 0, 1, 1]);
+    assert_eq!(batch.move_targets, [0.9, 0.1, 0.5, 0.5]);
+    assert_eq!(moves.get(0).expect("the first position").reply, Some(act("e5:SW")));
+    assert_eq!(batch.reply, [2_056, -1]);
+    // An improved pick: the strikers' chances come from the improved probabilities, not the visits.
+    let mut record = fight();
+    record.samples[0].lesson =
+        Lesson::PickImproved { side: Side::Athens, visits: vec![5, 3], target: vec![0.4, 0.6] };
+    let mut picks = store();
+    assert_eq!(picks.add(&record), Ok(2));
+    let batch = picks.batch_of(&[(0, Sym::IDENTITY)], true);
+    assert_eq!(batch.kind, [1]);
+    assert_eq!(batch.picks, [[9, 5, 4]]);
+    assert_eq!(batch.pick_targets, [0.4], "c3's chance of c4 is its improved probability");
+    assert!(batch.move_slots.is_empty());
+    // An improved lesson at a combat, or an improved pick at a move, does not fit.
+    let mut wrong = quick_win();
+    wrong.samples[0].lesson =
+        Lesson::PickImproved { side: Side::Athens, visits: vec![1, 1], target: vec![0.5, 0.5] };
+    assert_eq!(store().add(&wrong), Err(RecordError::Malformed("lesson")));
+    let mut wrong = fight();
+    wrong.samples[0].lesson = Lesson::Improved(vec![(act("a1:NE"), 1, 1.0)]);
+    assert_eq!(store().add(&wrong), Err(RecordError::Malformed("lesson")));
+}
+
+#[test]
 fn a_pick_teaches_each_strikers_chance() {
     let rules = small();
     let mut store = store();

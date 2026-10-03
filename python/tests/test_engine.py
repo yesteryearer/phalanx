@@ -18,6 +18,7 @@ import torch
 
 engine: Any = pytest.importorskip("phalanx_train._engine")
 
+from phalanx_train import checkpoint  # noqa: E402
 from phalanx_train.cli import main  # noqa: E402
 from phalanx_train.config import RunConfig  # noqa: E402
 from phalanx_train.ladder import climb, crossover  # noqa: E402
@@ -329,6 +330,205 @@ def test_every_knob_reaches_the_games() -> None:
     assert len(engine.summaries(data, SMALL)) == 1
 
 
+def test_the_gumbel_rules_play_and_leave_improved_lessons() -> None:
+    # Under the Gumbel root every full search's lesson is the improved policy: the summaries'
+    # sharpness counts them, and a target's entropy is at most the uniform one over the legal moves.
+    games = engine.SelfPlay(
+        games=2,
+        threads=2,
+        seed=8,
+        rules=SMALL,
+        full=4,
+        quick=2,
+        full_share=1.0,
+        noise_weight=None,
+        gumbel=True,
+        gumbel_k=2,
+    )
+    serve_evenly(games)
+    data, failures = games.finish()
+    assert failures == []
+    summaries = engine.summaries(data, SMALL)
+    assert len(summaries) == 2
+    for summary in summaries:
+        athens, sparta = summary["sharpness"]["athens"], summary["sharpness"]["sparta"]
+        assert athens["lessons"] + sparta["lessons"] > 0
+        for side in (athens, sparta):
+            if side["lessons"]:
+                assert 0.0 <= side["target_entropy"] / side["lessons"] <= math.log(2166)
+                assert 0.0 < side["top_target"] / side["lessons"] <= 1.0
+    store = engine.Store(seed=1, rules=SMALL, start=100)
+    added = store.add(data)
+    assert added == sum(s["samples"] for s in summaries)
+    rows = store.batch_of([(0, 0)])
+    assert rows["kind"].tolist() == [0]
+    assert rows["move_targets"].sum() == pytest.approx(1.0, abs=1e-5), "a policy sums to 1"
+    # Noise under the Gumbel root, and constants that are not constants, are refused.
+    with pytest.raises(ValueError, match="takes no root noise"):
+        engine.SelfPlay(games=1, threads=1, seed=1, rules=SMALL, gumbel=True)
+    with pytest.raises(ValueError, match="Gumbel constants"):
+        engine.SelfPlay(
+            games=1, threads=1, seed=1, rules=SMALL, noise_weight=None, gumbel=True, gumbel_k=0
+        )
+    with pytest.raises(ValueError, match="Gumbel constants"):
+        engine.Ladder(
+            rungs=[2], pairs=1, seed=1, threads=1, rules=SMALL, gumbel=True, gumbel_c_scale=0.0
+        )
+
+
+def test_the_ladder_climbs_with_the_gumbel_rules() -> None:
+    ladder = engine.Ladder(
+        rungs=[2], pairs=1, seed=3, threads=2, rules=SMALL, simulations=4, gumbel=True, gumbel_k=2
+    )
+    serve_evenly(ladder)
+    (rung,) = ladder.finish()
+    assert rung["simulations"] == 2
+    assert [side for side, _, _, _ in rung["games"]] == ["athens", "sparta"]
+    assert sum(rung["results"]) == 2
+
+
+def test_random_openings_are_legal_and_say_what_they_reach() -> None:
+    openings = engine.random_openings(SMALL, seed=1, plies=2, count=6)
+    assert len(openings) == 6
+    assert openings == engine.random_openings(SMALL, 1, 2, 6), "the seed decides"
+    for opening in openings:
+        assert set(opening) == {"decisions", "notation", "position", "awaits_move"}
+        assert 1 <= len(opening["decisions"]) <= 2
+        assert all(len(d) == 2 and d[0] == 0 for d in opening["decisions"]), "moves, no combat"
+        assert len(opening["notation"].split(" ")) == len(opening["decisions"])
+        # After two plies it is Athens' third turn, unless the game ended there.
+        assert opening["awaits_move"] == opening["position"].startswith("A M 3")
+        engine.encode_position(opening["position"], SMALL)
+    # One ply is Athens' first move, after which Sparta acts; no plies leave the start.
+    for opening in engine.random_openings(SMALL, seed=1, plies=1, count=6):
+        assert opening["position"].startswith("S M 2")
+        assert opening["awaits_move"]
+    (none,) = engine.random_openings(SMALL, seed=1, plies=0, count=1)
+    assert none == {"decisions": [], "notation": "", "position": START, "awaits_move": True}
+
+
+def test_diogenes_values_positions_on_rust_threads() -> None:
+    values = engine.diogenes_values([START, START], SMALL, simulations=50, threads=2, seed=1)
+    assert len(values) == 2
+    assert all(-1.0 < v < 1.0 for v in values)
+    assert values == engine.diogenes_values([START, START], SMALL, 50, 2, 1), "the seeds decide"
+    # Position i draws from seed + i, so a list's values are each its own.
+    assert values[0] == engine.diogenes_values([START], SMALL, 50, 1, 1)[0]
+    assert values[1] == engine.diogenes_values([START], SMALL, 50, 1, 2)[0]
+    assert engine.diogenes_values([], SMALL) == []
+    with pytest.raises(ValueError, match="is not a position"):
+        engine.diogenes_values(["junk"], SMALL)
+
+
+def test_a_book_opens_self_play_and_the_ladder() -> None:
+    # Two one-move openings: every game starts with one of them, which its record keeps as its first
+    # decision, so its summary's opening names it.
+    openings = engine.random_openings(SMALL, seed=4, plies=1, count=2)
+    book = [o["decisions"] for o in openings]
+    first = {o["notation"] for o in openings}
+    games = engine.SelfPlay(
+        games=4, threads=2, seed=2, rules=SMALL, full=4, quick=2, book=book, book_share=1.0
+    )
+    serve_evenly(games)
+    data, failures = games.finish()
+    assert failures == []
+    summaries = engine.summaries(data, SMALL)
+    assert len(summaries) == 4
+    assert all(s["opening"].split(" ")[0] in first for s in summaries)
+    # Varied openings draw the first turns from the prior: the games finish all the same.
+    varied = engine.SelfPlay(
+        games=2,
+        threads=2,
+        seed=2,
+        rules=SMALL,
+        full=4,
+        quick=2,
+        opening_turns=2,
+        opening_share=1.0,
+        opening_temperature=1.0,
+    )
+    serve_evenly(varied)
+    data, failures = varied.finish()
+    assert failures == []
+    assert len(engine.summaries(data, SMALL)) == 2
+    # The ladder plays a pair from each opening at every rung.
+    ladder = engine.Ladder(
+        rungs=[2], pairs=1, seed=3, threads=2, rules=SMALL, simulations=2, book=book
+    )
+    serve_evenly(ladder)
+    (rung,) = ladder.finish()
+    assert [side for side, _, _, _ in rung["games"]] == ["athens", "sparta", "athens", "sparta"]
+    assert sum(rung["results"]) == 4
+    assert all(turns >= 2 for _, _, _, turns in rung["games"])
+
+
+def test_a_book_opening_may_hold_a_pick() -> None:
+    # Seed 23's six random plies on the small board end with a joint pick, written as the Rust
+    # test pins it (crates/phalanx-learn/tests/book.rs): Athens with nothing to pick, Sparta's e3
+    # striking d3. The pick goes to Python as [1, athens, sparta] and comes back the same way: a
+    # game from the book plays it, so it is not refused, and the ladder starts from the position
+    # after it.
+    (opening,) = engine.random_openings(SMALL, seed=23, plies=6, count=1)
+    assert opening["notation"] == "c1-d3:N d5-c3:SW a1:SE e5-e3:SW b1-d2:NW [A:|S: e3>d3]"
+    assert opening["decisions"][5] == [1, 0, 1]
+    assert opening["awaits_move"]
+    assert opening["position"].startswith("S M 6 0-0 ")
+    games = engine.SelfPlay(
+        games=1,
+        threads=1,
+        seed=2,
+        rules=SMALL,
+        full=4,
+        quick=2,
+        book=[opening["decisions"]],
+        book_share=1.0,
+    )
+    serve_evenly(games)
+    data, failures = games.finish()
+    assert failures == []
+    (summary,) = engine.summaries(data, SMALL)
+    assert summary["decisions"] >= 6
+    assert summary["turns"] >= 6
+    assert summary["opening"] == "c1-d3:N d5-c3:SW a1:SE e5-e3:SW"
+    ladder = engine.Ladder(
+        rungs=[2],
+        pairs=1,
+        seed=1,
+        threads=2,
+        rules=SMALL,
+        simulations=2,
+        book=[opening["decisions"]],
+    )
+    serve_evenly(ladder)
+    (rung,) = ladder.finish()
+    assert [side for side, _, _, _ in rung["games"]] == ["athens", "sparta"]
+    assert all(turns >= 6 for _, _, _, turns in rung["games"])
+
+
+def test_books_and_openings_the_engine_cannot_use_are_refused() -> None:
+    plain = {"games": 1, "threads": 1, "seed": 1, "rules": SMALL}
+    with pytest.raises(ValueError, match=r"a decision is \[0, action\] or \[1, athens, sparta\]"):
+        engine.SelfPlay(**plain, book=[[[2, 0]]])
+    with pytest.raises(ValueError, match="no action has the index 65535"):
+        engine.SelfPlay(**plain, book=[[[0, 65535]]])
+    with pytest.raises(ValueError, match="a book holds at least one opening of at least one"):
+        engine.SelfPlay(**plain, book=[[]])
+    with pytest.raises(ValueError, match="an opening's share lies from 0 to 1 and its temperature"):
+        engine.SelfPlay(**plain, opening_turns=2, opening_temperature=0.0)
+    with pytest.raises(ValueError, match="no action has the index"):
+        engine.Ladder(rungs=[2], pairs=1, seed=1, threads=1, rules=SMALL, book=[[[0, 65535]]])
+    # An opening the rules refuse, Athens' first move played again on Sparta's turn, stops the
+    # ladder before it starts.
+    (opening,) = engine.random_openings(SMALL, seed=1, plies=1, count=1)
+    twice = opening["decisions"] * 2
+    ladder = engine.Ladder(
+        rungs=[2], pairs=1, seed=1, threads=1, rules=SMALL, simulations=2, book=[twice]
+    )
+    serve_evenly(ladder)
+    with pytest.raises(RuntimeError, match=r"the ladder stopped: Book\(0\)"):
+        ladder.finish()
+
+
 def test_the_ladder_is_served_as_self_play_is() -> None:
     ladder = engine.Ladder(rungs=[2], pairs=1, seed=3, threads=2, rules=SMALL, simulations=2)
     serve_evenly(ladder)
@@ -453,3 +653,41 @@ def test_a_small_run_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     assert crossover(rungs) is None, "one rung places nobody"
     assert main(["ladder", "v0.1"]) == 0
     assert registry.card("v0.1").ladder is not None
+    # A book from the run's network and Diogenes (design-gumbel 9): with a window of 1 every
+    # one-move opening is kept, and the ladder then plays a pair from each.
+    made = [
+        "book", "--name", "e2e", "--run", run.id, "--count", "3", "--plies", "1",
+        "--diogenes", "20", "--window", "1.0", "--threads", "2",
+    ]  # fmt: skip
+    assert main(made) == 0
+    book = registry.book("e2e")
+    assert (book["run"], book["candidates"], book["kept"]) == (run.id, 3, 3)
+    assert all(o["net"] is not None and abs(o["diogenes"]) <= 1.0 for o in book["openings"])
+    assert main(["ladder", "v0.1", "--book", "e2e", "--pairs", "1"]) == 0
+    (rung,) = registry.card("v0.1").ladder or []
+    assert (rung["book"], len(rung["games"])) == ("e2e", 6)
+    # A new run from its network, through the command line (design-gumbel M9), under the Gumbel
+    # preset: its first checkpoint holds the registered network, its counters start at 0, and it
+    # plays on.
+    sets = [arg for knob in tiny for arg in ("--set", knob)]
+    started = ["run", "--preset", "gumbel", "--name", "from-e2e", "--from", run.id, "--games", "2"]
+    opened = ["--set", "selfplay.book=e2e", "--set", "selfplay.book_share=1.0"]
+    assert main([*started, *sets, *opened]) == 0
+    (child,) = [r for r in registry.all_runs() if r.id.endswith("-gumbel-from-e2e")]
+    state = child.state()
+    assert state["from"]["run"] == run.id
+    assert state["from"]["games"] == 4
+    assert state["games"] == 2
+    assert state["steps"] > 0
+    assert child.config().selfplay.gumbel
+    assert not child.config().selfplay.noise
+    events = [line["event"] for line in child.read_log()]
+    assert events[:2] == ["from", "start"]
+    chunk = next(line for line in child.read_log() if line["event"] == "chunk")
+    assert chunk["lessons_athens"] + chunk["lessons_sparta"] > 0
+    assert 1 <= chunk["openings"] <= 2
+    assert chunk["target_entropy_athens"] is None or chunk["target_entropy_athens"] >= 0.0
+    latest = torch.load(
+        child.checkpoints / checkpoint.LATEST, map_location="cpu", weights_only=False
+    )
+    assert latest["counters"]["games"] == 2

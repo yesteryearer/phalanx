@@ -79,7 +79,9 @@ for game in replay["games"]:
             b, out = judged(s["sample"])
             assert int(b["kind"][0]) == 0 and len(b["move_slots"]) == len(s["moves"])
             visits = np.array([m[1] for m in s["moves"]], dtype=np.float64)
-            assert np.allclose(b["move_targets"], visits / visits.sum(), atol=1e-6), "moves misaligned"
+            # The store's target is the visit shares, or the improved policy under the Gumbel rules.
+            expected = np.array(s["target"], dtype=np.float64) if s.get("target") else visits / visits.sum()
+            assert np.allclose(b["move_targets"], expected, atol=1e-5), "moves misaligned"
             prior = softmax(out.moves.numpy())
             names = [m[0] for m in s["moves"]]
             played = names.index(p["act"])

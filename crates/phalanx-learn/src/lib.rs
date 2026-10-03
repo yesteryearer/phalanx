@@ -23,6 +23,7 @@
     clippy::unreachable
 )]
 
+pub mod book;
 pub mod encode;
 pub mod ladder;
 pub mod net;

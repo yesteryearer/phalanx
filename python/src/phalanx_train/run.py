@@ -19,8 +19,9 @@ from typing import Any
 import torch
 
 from phalanx_train import checkpoint
+from phalanx_train.book import engine_openings
 from phalanx_train.model import AchillesNet, Board, device, parameters
-from phalanx_train.registry import Run
+from phalanx_train.registry import Registry, Run
 from phalanx_train.selfplay import Chunk, chunk_seed, play_chunk
 from phalanx_train.train import Trainer
 
@@ -72,6 +73,12 @@ class Session:
             most=train.window_most,
         )
         self.counters: dict[str, int] = {"chunks": 0, "games": 0, "steps": 0}
+        #: The opening book's openings for the engine, where the run names a book (design-gumbel 9).
+        self.book = (
+            engine_openings(Registry(run.home).book(self.config.selfplay.book))
+            if self.config.selfplay.book
+            else []
+        )
         #: Set by Ctrl-C: stop at the next chance.
         self.interrupted = False
         self.resume()
@@ -147,6 +154,30 @@ class Session:
         """Self-play gets the averaged network (design-achilles-v0.1 4.4)."""
         self.playing.load_state_dict(self.trainer.average.state_dict())
 
+    def adopt(self, source: Run) -> dict[str, int]:
+        """Starts this run from another's network (design-gumbel M9): the source checkpoint's
+        network and its average replace this run's, self-play gets the average, and the optimizer,
+        the counters and the window stay fresh. Checkpointed and logged at once. Returns the
+        source's counters."""
+        rng = torch.get_rng_state()
+        state = checkpoint.load(source.checkpoints)
+        torch.set_rng_state(rng)
+        if state is None:
+            raise ValueError(f"{source.id} has no checkpoint to start from")
+        try:
+            self.trainer.model.load_state_dict(state["trainer"]["model"])
+            self.trainer.average.load_state_dict(state["trainer"]["average"])
+        except RuntimeError as e:
+            raise ValueError(f"{source.id}'s network does not fit this run's: {e}") from e
+        self.playing.load_state_dict(self.trainer.average.state_dict())
+        counters: dict[str, int] = {k: int(v) for k, v in state["counters"].items()}
+        self.checkpoint()
+        run_state = self.run.state()
+        run_state["from"] = {"run": source.id, **counters}
+        self.run.write_state(run_state)
+        self.run.log({"event": "from", "run": source.id, "counters": counters})
+        return counters
+
     def loop(self, limits: Limits) -> str:
         """Runs until a limit or a stop: ``"limit"`` or ``"stopped"``."""
         train = self.config.train
@@ -177,7 +208,13 @@ class Session:
             seed = chunk_seed(self.config.seed, self.counters["chunks"])
             began = self.clock()
             chunk = play_chunk(
-                self.engine, self.playing, self.config, seed, self.device, self.stop_asked
+                self.engine,
+                self.playing,
+                self.config,
+                seed,
+                self.device,
+                self.stop_asked,
+                self.book,
             )
             added = self.keep(chunk)
             self.run.log({"event": "chunk", **chunk_numbers(chunk, added, self.clock() - began)})
@@ -205,11 +242,29 @@ class Session:
                 last_checkpoint = now
 
 
+def sharpness_numbers(games: list[dict[str, Any]]) -> dict[str, Any]:
+    """Each side's mean target entropy, visit entropy and top target probability over the games'
+    move lessons (design-gumbel M10), flat for the log: ``target_entropy_athens`` and so on,
+    ``None`` where a side had no lesson. Games without the figures count for nothing."""
+    out: dict[str, Any] = {}
+    for side in ("athens", "sparta"):
+        rows = [g["sharpness"][side] for g in games if "sharpness" in g]
+        lessons = sum(int(r["lessons"]) for r in rows)
+        out[f"lessons_{side}"] = lessons
+        for name in ("target_entropy", "visit_entropy", "top_target"):
+            total = sum(float(r[name]) for r in rows)
+            out[f"{name}_{side}"] = total / lessons if lessons else None
+    return out
+
+
 def chunk_numbers(chunk: Chunk, added: int, seconds: float) -> dict[str, Any]:
-    """A chunk's numbers for the log: games, results, length, positions and batching."""
+    """A chunk's numbers for the log: games, results, length, positions, batching, each side's
+    sharpness, and the distinct openings over the games' first four plies (design-gumbel 9)."""
     games = chunk.summaries
     winners = [g["winner"] for g in games]
     return {
+        **sharpness_numbers(games),
+        "openings": len({g["opening"] for g in games if "opening" in g}),
         "games": len(games),
         "athens": winners.count("athens"),
         "sparta": winners.count("sparta"),

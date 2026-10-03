@@ -4,8 +4,8 @@
 
 use phalanx_core::{Action, Assignment, Phase, Ruleset, Side, State};
 use phalanx_search::{
-    Evaluator, FirstPlay, Game, Node, Player as Seat, Root, Search, Settings, SplitMix64, draw,
-    purify,
+    Evaluator, FirstPlay, Game, Gumbel, InteriorRule, Node, Player as Seat, Root, RootRule, Search,
+    Settings, SplitMix64, draw, purify,
 };
 
 use crate::diogenes::PURIFY;
@@ -42,6 +42,9 @@ impl Achilles {
             table_limit: 64,
             first_play: FirstPlay::Fixed(0.0),
             root_noise: None,
+            root: RootRule::Puct,
+            interior: InteriorRule::Puct,
+            gumbel: Gumbel::PAPER,
         }
     }
 
