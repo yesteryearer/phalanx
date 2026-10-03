@@ -9,6 +9,7 @@
 //! - `Store`: the window of recent positions, and training batches drawn from it.
 //! - `Ladder`: Achilles against Diogenes at each rung, served the same way.
 //! - `games_header` and `summaries`: the games files' header, and what each game came to.
+//! - `random_openings` and `diogenes_values`: what an opening book is made from (design-gumbel 9).
 #![allow(
     clippy::needless_pass_by_value,
     clippy::too_many_arguments,
@@ -16,6 +17,8 @@
     reason = "PyO3 passes arguments by value, and the constructors take every knob as a keyword"
 )]
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 use std::time::Duration;
 
 use numpy::prelude::*;
@@ -25,19 +28,57 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
 
 use phalanx_ai::Achilles;
-use phalanx_core::{Ruleset, Side, State, Sym};
+use phalanx_core::{Action, Ruleset, Side, State, Sym};
+use phalanx_learn::book;
 use phalanx_learn::encode::{self, Encoded, GLOBALS, Layout, PER_TILE, TILE_FEATURES};
 use phalanx_learn::ladder::{Ladder as Climb, LadderConfig};
 use phalanx_learn::net::{Batch, Batcher, Taken};
-use phalanx_learn::record::{self, RecordError};
-use phalanx_learn::selfplay::{Games, Resign, SelfPlayConfig};
+use phalanx_learn::record::{self, Decision, RecordError};
+use phalanx_learn::selfplay::{Book, Games, Opening, Resign, SelfPlayConfig};
 use phalanx_learn::store::{SampleStore, TrainingBatch, Window};
-use phalanx_search::{Alpha, FirstPlay, RootNoise, Settings};
+use phalanx_search::{Alpha, FirstPlay, Gumbel, InteriorRule, RootNoise, RootRule, Settings};
 
 /// The ruleset with the id `id`, such as `phalanx-v4`.
 fn rules_of(id: &str) -> PyResult<Ruleset> {
     id.parse::<Ruleset>()
         .map_err(|e| PyValueError::new_err(format!("{id:?} is not a ruleset id: {e:?}")))
+}
+
+/// A position as Python writes it.
+fn position_of(rules: &Ruleset, ppn: &str) -> PyResult<State> {
+    rules.parse(ppn).map_err(|e| PyValueError::new_err(format!("{ppn:?} is not a position: {e:?}")))
+}
+
+/// A decision as Python writes it (design-gumbel 9): `[0, index]` for the action of that index on the
+/// board, and `[1, athens, sparta]` for both sides' options at a joint pick.
+fn decision_of(rules: &Ruleset, written: &[u32]) -> PyResult<Decision> {
+    match *written {
+        [0, index] => u16::try_from(index)
+            .ok()
+            .and_then(|index| Action::from_index(rules.board(), index))
+            .map(Decision::Action)
+            .ok_or_else(|| PyValueError::new_err(format!("no action has the index {index}"))),
+        [1, athens, sparta] => Ok(Decision::Picks([athens, sparta])),
+        _ => Err(PyValueError::new_err("a decision is [0, action] or [1, athens, sparta]")),
+    }
+}
+
+/// A decision written as Python reads it: the form `decision_of` takes.
+fn written(decision: &Decision) -> Vec<u32> {
+    match *decision {
+        Decision::Action(action) => vec![0, u32::from(action.index())],
+        Decision::Picks([athens, sparta]) => vec![1, athens, sparta],
+    }
+}
+
+/// A book of openings as Python writes it: each opening its decisions.
+fn openings_of(rules: &Ruleset, book: &[Vec<Vec<u32>>]) -> PyResult<Vec<Vec<Decision>>> {
+    book.iter().map(|opening| opening.iter().map(|d| decision_of(rules, d)).collect()).collect()
+}
+
+/// A count as a seed's offset.
+fn offset(i: usize) -> u64 {
+    u64::try_from(i).unwrap_or(u64::MAX)
 }
 
 /// Integers as a NumPy array of int64.
@@ -131,6 +172,23 @@ fn games_header<'py>(py: Python<'py>, rules: &str) -> PyResult<Bound<'py, PyByte
     Ok(PyBytes::new(py, &out))
 }
 
+/// The search's rules from the Gumbel knobs (design-gumbel 4): the root rule, the interior rule, which
+/// applies only with the Gumbel root, and the constants.
+fn gumbel_rules(
+    gumbel: bool,
+    k: u32,
+    c_visit: f64,
+    c_scale: f64,
+    interior: bool,
+    noise: bool,
+) -> (RootRule, InteriorRule, Gumbel) {
+    (
+        if gumbel { RootRule::Gumbel } else { RootRule::Puct },
+        if gumbel && interior { InteriorRule::Gumbel } else { InteriorRule::Puct },
+        Gumbel { candidates: k, c_visit, c_scale, noise },
+    )
+}
+
 /// A side as Python sees it.
 const fn side_name(side: Side) -> &'static str {
     match side {
@@ -139,8 +197,14 @@ const fn side_name(side: Side) -> &'static str {
     }
 }
 
+/// The decisions of a game's opening that its summary names: its first four.
+const OPENING_PLIES: usize = 4;
+
 /// What each game in `data`, games one after another, came to: its seed, winner, reason and length,
-/// its decisions and lessons, and where it would have been resigned.
+/// its decisions and lessons, where it would have been resigned, its first four decisions as the
+/// notation writes them (design-gumbel 9), and each side's sharpness over its move lessons
+/// (design-gumbel M10): `sharpness` maps `athens` and `sparta` to the lessons, and the summed target
+/// entropy, visit entropy and top target probability.
 #[pyfunction]
 #[pyo3(signature = (data, rules = "phalanx-v4"))]
 fn summaries<'py>(py: Python<'py>, data: &[u8], rules: &str) -> PyResult<Vec<Bound<'py, PyDict>>> {
@@ -159,10 +223,23 @@ fn summaries<'py>(py: Python<'py>, data: &[u8], rules: &str) -> PyResult<Vec<Bou
             out.set_item("turns", game.turns)?;
             out.set_item("decisions", game.decisions.len())?;
             out.set_item("samples", game.samples.len())?;
+            let first = &game.decisions[..game.decisions.len().min(OPENING_PLIES)];
+            out.set_item("opening", book::notation(&rules, first).map_err(record_error)?)?;
             out.set_item(
                 "would_resign",
                 game.would_resign.map(|(ply, side)| (ply, side_name(side))),
             )?;
+            let sharpness = game.sharpness(&rules).map_err(record_error)?;
+            let by_side = PyDict::new(py);
+            for (side, s) in Side::BOTH.into_iter().zip(sharpness) {
+                let one = PyDict::new(py);
+                one.set_item("lessons", s.lessons)?;
+                one.set_item("target_entropy", s.target_entropy)?;
+                one.set_item("visit_entropy", s.visit_entropy)?;
+                one.set_item("top_target", s.top_target)?;
+                by_side.set_item(side_name(side), one)?;
+            }
+            out.set_item("sharpness", by_side)?;
             Ok(out)
         })
         .collect()
@@ -267,8 +344,11 @@ struct SelfPlay {
 impl SelfPlay {
     /// Starts `games` games, `threads` at once, game i seeded from `seed + i`, with every self-play knob
     /// (design-achilles-v0.1 4.1). `noise_weight = None` turns root noise off, and `resign_threshold =
-    /// None` resignation. `first_play` is `"fixed"`, an untried option worth `first_play_value`, or
+    /// None` resignation. ``first_play`` is `"fixed"`, an untried option worth `first_play_value`, or
     /// `"reduced"`, the position's value less `first_play_value` times the root of the priors tried.
+    /// `gumbel` puts the Gumbel root rule on (design-gumbel 4), with `gumbel_k` candidates, σ's
+    /// `gumbel_c_visit` and `gumbel_c_scale`, the interior rule if `gumbel_interior`, and its own noise
+    /// if `gumbel_noise`.
     #[new]
     #[pyo3(signature = (
         *,
@@ -296,6 +376,17 @@ impl SelfPlay {
         table_limit = 64,
         first_play = "fixed",
         first_play_value = 0.0,
+        gumbel = false,
+        gumbel_k = 16,
+        gumbel_c_visit = 50.0,
+        gumbel_c_scale = 1.0,
+        gumbel_interior = true,
+        gumbel_noise = true,
+        opening_turns = 0,
+        opening_temperature = 1.5,
+        opening_share = 0.5,
+        book = Vec::new(),
+        book_share = 0.5,
     ))]
     fn new(
         games: usize,
@@ -322,9 +413,30 @@ impl SelfPlay {
         table_limit: u32,
         first_play: &str,
         first_play_value: f64,
+        gumbel: bool,
+        gumbel_k: u32,
+        gumbel_c_visit: f64,
+        gumbel_c_scale: f64,
+        gumbel_interior: bool,
+        gumbel_noise: bool,
+        opening_turns: u16,
+        opening_temperature: f64,
+        opening_share: f64,
+        book: Vec<Vec<Vec<u32>>>,
+        book_share: f64,
     ) -> PyResult<SelfPlay> {
         let rules = rules_of(rules)?;
         let tiles = usize::from(rules.board().tile_count());
+        let opening = (opening_turns > 0).then_some(Opening {
+            turns: opening_turns,
+            temperature: opening_temperature,
+            share: opening_share,
+        });
+        let book = if book.is_empty() {
+            None
+        } else {
+            Some(Book { openings: openings_of(&rules, &book)?, share: book_share })
+        };
         let first_play = match first_play {
             "fixed" => FirstPlay::Fixed(first_play_value),
             "reduced" => FirstPlay::Reduced(first_play_value),
@@ -339,6 +451,14 @@ impl SelfPlay {
         } else {
             Alpha::Fixed(noise_alpha)
         };
+        let (root, interior, constants) = gumbel_rules(
+            gumbel,
+            gumbel_k,
+            gumbel_c_visit,
+            gumbel_c_scale,
+            gumbel_interior,
+            gumbel_noise,
+        );
         let config = SelfPlayConfig {
             search: Settings {
                 simulations: full,
@@ -348,6 +468,9 @@ impl SelfPlay {
                 table_limit,
                 first_play,
                 root_noise: None,
+                root,
+                interior,
+                gumbel: constants,
             },
             full,
             quick,
@@ -360,6 +483,8 @@ impl SelfPlay {
             purify,
             resign: resign_threshold
                 .map(|threshold| Resign { threshold, played_out: resign_played_out }),
+            opening,
+            book,
             rules,
         };
         config.check().map_err(PyValueError::new_err)?;
@@ -604,9 +729,28 @@ struct Ladder {
 #[pymethods]
 impl Ladder {
     /// Starts the ladder: at each of `rungs`, Diogenes' simulations, `pairs` pairs from `seed`, `threads`
-    /// games at once, Achilles searching `simulations` with `c_init`.
+    /// games at once, Achilles searching `simulations` with `c_init`, and with the Gumbel rules if
+    /// `gumbel` (design-gumbel M7), without their noise unless `gumbel_noise`. With a `book` of
+    /// openings (design-gumbel 9), each rung plays `pairs` pairs from each opening.
     #[new]
-    #[pyo3(signature = (*, rungs, pairs, seed, threads, rules = "phalanx-v4", simulations = 800, c_init = 1.25, extras = true))]
+    #[pyo3(signature = (
+        *,
+        rungs,
+        pairs,
+        seed,
+        threads,
+        rules = "phalanx-v4",
+        simulations = 800,
+        c_init = 1.25,
+        extras = true,
+        gumbel = false,
+        gumbel_k = 16,
+        gumbel_c_visit = 50.0,
+        gumbel_c_scale = 1.0,
+        gumbel_interior = true,
+        gumbel_noise = false,
+        book = Vec::new(),
+    ))]
     fn new(
         rungs: Vec<u32>,
         pairs: u32,
@@ -616,11 +760,39 @@ impl Ladder {
         simulations: u32,
         c_init: f64,
         extras: bool,
+        gumbel: bool,
+        gumbel_k: u32,
+        gumbel_c_visit: f64,
+        gumbel_c_scale: f64,
+        gumbel_interior: bool,
+        gumbel_noise: bool,
+        book: Vec<Vec<Vec<u32>>>,
     ) -> PyResult<Ladder> {
         let rules = rules_of(rules)?;
         let tiles = usize::from(rules.board().tile_count());
-        let achilles = Settings { simulations, c_init, ..Achilles::settings() };
-        let config = LadderConfig { rules, achilles, extras, rungs, pairs, seed, threads };
+        let book = openings_of(&rules, &book)?;
+        let (root, interior, constants) = gumbel_rules(
+            gumbel,
+            gumbel_k,
+            gumbel_c_visit,
+            gumbel_c_scale,
+            gumbel_interior,
+            gumbel_noise,
+        );
+        if (gumbel || interior == InteriorRule::Gumbel) && !constants.is_valid() {
+            return Err(PyValueError::new_err(
+                "the Gumbel constants are at least one candidate, a c_visit of 0 or more and a c_scale above 0",
+            ));
+        }
+        let achilles = Settings {
+            simulations,
+            c_init,
+            root,
+            interior,
+            gumbel: constants,
+            ..Achilles::settings()
+        };
+        let config = LadderConfig { rules, achilles, extras, rungs, pairs, seed, threads, book };
         Ok(Ladder { pump: Pump { pending: None, tiles }, ladder: Some(Climb::start(config)) })
     }
 
@@ -698,6 +870,92 @@ impl Ladder {
     }
 }
 
+/// `count` random openings of `plies` decisions each from the ruleset's start (design-gumbel 9),
+/// opening i drawn with the seed `seed + i`, shorter where the game ends first: each as its decisions
+/// as Python writes them, its notation, the position it reaches, and whether that position awaits a
+/// move, as a game started from it must.
+#[pyfunction]
+#[pyo3(signature = (rules = "phalanx-v4", seed = 1, plies = 6, count = 100))]
+fn random_openings<'py>(
+    py: Python<'py>,
+    rules: &str,
+    seed: u64,
+    plies: u32,
+    count: usize,
+) -> PyResult<Vec<Bound<'py, PyDict>>> {
+    let rules = rules_of(rules)?;
+    (0..count)
+        .map(|i| {
+            let (decisions, reached) =
+                book::random_opening(&rules, seed.wrapping_add(offset(i)), plies);
+            let out = PyDict::new(py);
+            out.set_item("decisions", decisions.iter().map(written).collect::<Vec<_>>())?;
+            out.set_item("notation", book::notation(&rules, &decisions).map_err(record_error)?)?;
+            out.set_item("position", rules.show(&reached).to_string())?;
+            out.set_item("awaits_move", book::awaits_move(&reached))?;
+            Ok(out)
+        })
+        .collect()
+}
+
+/// Diogenes v0.1's value to Athens of each of `positions` (design-gumbel 9): his search at
+/// `simulations` under his defaults, `threads` positions at once with Python's lock released, position
+/// i drawing with the seed `seed + i`.
+#[pyfunction]
+#[pyo3(signature = (positions, rules = "phalanx-v4", simulations = 30_000, threads = 4, seed = 1))]
+fn diogenes_values(
+    py: Python<'_>,
+    positions: Vec<String>,
+    rules: &str,
+    simulations: u32,
+    threads: usize,
+    seed: u64,
+) -> PyResult<Vec<f32>> {
+    let rules = rules_of(rules)?;
+    let states =
+        positions.iter().map(|ppn| position_of(&rules, ppn)).collect::<PyResult<Vec<State>>>()?;
+    let values: Vec<Option<f32>> = py.detach(|| {
+        let next = AtomicUsize::new(0);
+        let mut values = vec![None; states.len()];
+        thread::scope(|scope| {
+            let workers: Vec<_> = (0..threads.clamp(1, states.len().max(1)))
+                .map(|_| {
+                    scope.spawn(|| {
+                        let mut mine = Vec::new();
+                        loop {
+                            let i = next.fetch_add(1, Ordering::Relaxed);
+                            let Some(s) = states.get(i) else { break };
+                            let value = book::diogenes_value(
+                                &rules,
+                                s,
+                                simulations,
+                                seed.wrapping_add(offset(i)),
+                            );
+                            mine.push((i, value));
+                        }
+                        mine
+                    })
+                })
+                .collect();
+            for worker in workers {
+                for (i, value) in worker.join().unwrap_or_default() {
+                    values[i] = value;
+                }
+            }
+        });
+        values
+    });
+    values
+        .into_iter()
+        .enumerate()
+        .map(|(i, value)| {
+            value.ok_or_else(|| {
+                PyRuntimeError::new_err(format!("Diogenes' search of position {i} stopped"))
+            })
+        })
+        .collect()
+}
+
 /// The Phalanx engine for Achilles' trainer (design-achilles-v0.1).
 #[pymodule]
 mod _engine {
@@ -708,6 +966,8 @@ mod _engine {
     #[pymodule_export]
     use super::Store;
     #[pymodule_export]
+    use super::diogenes_values;
+    #[pymodule_export]
     use super::displacements;
     #[pymodule_export]
     use super::encode_position;
@@ -717,6 +977,8 @@ mod _engine {
     use super::layout;
     #[pymodule_export]
     use super::move_geometry;
+    #[pymodule_export]
+    use super::random_openings;
     #[pymodule_export]
     use super::summaries;
 }

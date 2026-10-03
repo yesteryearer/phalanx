@@ -28,6 +28,13 @@ def test_the_defaults_are_the_first_runs() -> None:
         "fixed",
         0.0,
     )
+    assert (sp.gumbel, sp.gumbel_k, sp.gumbel_c_visit, sp.gumbel_c_scale) == (
+        False,
+        16,
+        50.0,
+        1.0,
+    )
+    assert (sp.gumbel_interior, sp.gumbel_noise) == (True, True)
     net = config.net
     assert (net.layers, net.width, net.heads, net.feedforward) == (6, 128, 8, 512)
     assert (net.extras, net.position) == (True, "shaw")
@@ -67,13 +74,37 @@ def test_the_engines_keywords() -> None:
         "full", "quick", "full_share", "noise_weight", "noise_alpha", "noise_per_option",
         "noise_on_quick", "noise_on_picks", "picks_full", "sample_turns", "purify",
         "resign_threshold", "resign_played_out", "c_init", "c_base", "even_share", "table_limit",
-        "first_play", "first_play_value",
+        "first_play", "first_play_value", "gumbel", "gumbel_k", "gumbel_c_visit", "gumbel_c_scale",
+        "gumbel_interior", "gumbel_noise", "opening_turns", "opening_temperature", "opening_share",
+        "book_share",
     }  # fmt: skip
+    assert kwargs["gumbel"] is False
+    # The openings are off, and the book's name is the trainer's business, not the engine's.
+    assert (kwargs["opening_turns"], kwargs["opening_temperature"]) == (0, 1.5)
+    assert (kwargs["opening_share"], kwargs["book_share"]) == (0.5, 0.5)
+    assert (sp.book, RunConfig().ladder.book) == ("", "")
+    ladder = sp.ladder_kwargs()
+    assert ladder == {
+        "c_init": 1.25,
+        "gumbel": False,
+        "gumbel_k": 16,
+        "gumbel_c_visit": 50.0,
+        "gumbel_c_scale": 1.0,
+        "gumbel_interior": True,
+        "gumbel_noise": False,
+    }
 
 
 def test_the_presets() -> None:
-    assert presets() == ["baseline", "strict-alphazero"]
+    assert presets() == ["baseline", "gumbel", "strict-alphazero"]
     assert preset("baseline") == RunConfig()
+    gumbel = preset("gumbel")
+    assert (gumbel.preset, gumbel.selfplay.gumbel, gumbel.selfplay.noise) == ("gumbel", True, False)
+    assert gumbel.selfplay.engine_kwargs()["noise_weight"] is None
+    assert gumbel.net == RunConfig().net
+    assert gumbel.loss == RunConfig().loss
+    gumbel.check()
+    assert "Gumbel" in describe("gumbel")
     strict = preset("strict-alphazero")
     assert strict.preset == "strict-alphazero"
     assert (strict.selfplay.full_share, strict.selfplay.noise_alpha) == (1.0, 0.3)
@@ -152,6 +183,14 @@ def test_a_configuration_round_trips_through_json() -> None:
         ("train.gate=true", "not built yet"),
         ("ladder.rungs=[]", "ladder.rungs"),
         ("train.window_alpha=0", "window_alpha"),
+        ("selfplay.gumbel=true", "no Dirichlet noise"),
+        ("selfplay.gumbel_k=0", "gumbel_k"),
+        ("selfplay.gumbel_c_scale=0", "gumbel_c_scale"),
+        ("selfplay.gumbel_c_visit=-1", "gumbel_c_visit"),
+        ("selfplay.opening_turns=-1", "opening_turns is 0 or more"),
+        ("selfplay.opening_temperature=0.0", "opening_temperature is above 0"),
+        ("selfplay.opening_share=1.5", "selfplay.opening_share"),
+        ("selfplay.book_share=-0.1", "selfplay.book_share"),
     ],
 )
 def test_settings_no_run_can_use_are_refused(override: str, message: str) -> None:

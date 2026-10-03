@@ -48,6 +48,28 @@ class SelfPlay:
     #: 0.2).
     first_play: str = "fixed"
     first_play_value: float = 0.0
+    #: The Gumbel root (design-gumbel 4): ``gumbel_k`` candidates sampled from the prior,
+    #: sequential halving, the finalist played, and the improved policy as the lesson. It takes
+    #: no Dirichlet noise.
+    gumbel: bool = False
+    gumbel_k: int = 16
+    #: The scale of the value term: ``(c_visit + most visits) * c_scale * (value + 1) / 2``.
+    gumbel_c_visit: float = 50.0
+    gumbel_c_scale: float = 1.0
+    #: Whether, with the Gumbel root, the vertices below it use the Gumbel rule as well.
+    gumbel_interior: bool = True
+    #: Whether the root draws its noise: yes in self-play; the ladder leaves it out.
+    gumbel_noise: bool = True
+    #: Varied openings (design-gumbel 9): in ``opening_share`` of the games, the moves up to turn
+    #: ``opening_turns`` are drawn from the prior at ``opening_temperature``, searched by nobody. 0
+    #: turns is off.
+    opening_turns: int = 0
+    opening_temperature: float = 1.5
+    opening_share: float = 0.5
+    #: A book of openings by name (``train book``), which ``book_share`` of the games start from;
+    #: empty for none.
+    book: str = ""
+    book_share: float = 0.5
     #: Games played between rounds of training.
     games_per_chunk: int = 256
     #: Games played at once, each on its own thread.
@@ -80,6 +102,29 @@ class SelfPlay:
             "table_limit": self.table_limit,
             "first_play": self.first_play,
             "first_play_value": self.first_play_value,
+            "gumbel": self.gumbel,
+            "gumbel_k": self.gumbel_k,
+            "gumbel_c_visit": self.gumbel_c_visit,
+            "gumbel_c_scale": self.gumbel_c_scale,
+            "gumbel_interior": self.gumbel_interior,
+            "gumbel_noise": self.gumbel_noise,
+            "opening_turns": self.opening_turns,
+            "opening_temperature": self.opening_temperature,
+            "opening_share": self.opening_share,
+            "book_share": self.book_share,
+        }
+
+    def ladder_kwargs(self) -> dict[str, Any]:
+        """The engine's ``Ladder`` keywords for Achilles' own search: his exploration constant
+        and the Gumbel rules as self-play has them, but never their noise (design-gumbel M7)."""
+        return {
+            "c_init": self.c_init,
+            "gumbel": self.gumbel,
+            "gumbel_k": self.gumbel_k,
+            "gumbel_c_visit": self.gumbel_c_visit,
+            "gumbel_c_scale": self.gumbel_c_scale,
+            "gumbel_interior": self.gumbel_interior,
+            "gumbel_noise": False,
         }
 
 
@@ -162,6 +207,8 @@ class Ladder:
     simulations: int = 800
     threads: int = 4
     seed: int = 1
+    #: A book of openings by name: each rung plays ``pairs`` pairs from each; empty for the start.
+    book: str = ""
 
 
 SECTIONS = ("selfplay", "net", "loss", "train", "ladder")
@@ -248,6 +295,8 @@ class RunConfig:
             "selfplay.resign_threshold": sp.resign_threshold,
             "selfplay.resign_played_out": sp.resign_played_out,
             "selfplay.even_share": sp.even_share,
+            "selfplay.opening_share": sp.opening_share,
+            "selfplay.book_share": sp.book_share,
             "train.warmup_share": train.warmup_share,
             "train.ema_decay": train.ema_decay,
         }
@@ -262,6 +311,18 @@ class RunConfig:
             raise ValueError(f"selfplay.first_play is fixed or reduced, not {sp.first_play!r}")
         if sp.noise_alpha <= 0.0:
             raise ValueError("selfplay.noise_alpha is above 0")
+        if sp.gumbel and sp.noise:
+            raise ValueError("selfplay.gumbel takes no Dirichlet noise: set selfplay.noise=false")
+        if sp.gumbel_k < 1:
+            raise ValueError(f"selfplay.gumbel_k must be at least 1, not {sp.gumbel_k}")
+        if sp.gumbel_c_visit < 0.0 or sp.gumbel_c_scale <= 0.0:
+            raise ValueError(
+                "selfplay.gumbel_c_visit is 0 or more and selfplay.gumbel_c_scale is above 0"
+            )
+        if sp.opening_turns < 0:
+            raise ValueError(f"selfplay.opening_turns is 0 or more, not {sp.opening_turns}")
+        if not sp.opening_temperature > 0.0:
+            raise ValueError("selfplay.opening_temperature is above 0")
         if train.lr <= 0.0 or train.reuse <= 0.0:
             raise ValueError("train.lr and train.reuse are above 0")
         for drop in train.drops:

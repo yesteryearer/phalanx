@@ -47,12 +47,56 @@ def games_header(rules: str = "fake") -> bytes:
     return b"HEAD"
 
 
+#: Each fake game's sharpness: two Athenian lessons whose entropies sum to 1.0 and 1.2 and top
+#: targets to 1.4, and one Spartan lesson at 0.5, 0.6 and 0.7, so a chunk's means are 0.5, 0.6 and
+#: 0.7 for both sides.
+SHARPNESS = {
+    "athens": {"lessons": 2, "target_entropy": 1.0, "visit_entropy": 1.2, "top_target": 1.4},
+    "sparta": {"lessons": 1, "target_entropy": 0.5, "visit_entropy": 0.6, "top_target": 0.7},
+}
+
+
 def summaries(data: bytes, rules: str = "fake") -> list[dict[str, Any]]:
-    """One summary per byte ``G``: Athens wins the even games and Sparta the odd."""
+    """One summary per byte ``G``: Athens wins the even games and Sparta the odd, each with the same
+    sharpness; the first two games open alike and every later one differently."""
     return [
-        {"seed": i, "winner": "athens" if i % 2 == 0 else "sparta", "reason": "centre", "turns": 30}
+        {
+            "seed": i,
+            "winner": "athens" if i % 2 == 0 else "sparta",
+            "reason": "centre",
+            "turns": 30,
+            "sharpness": {side: dict(figures) for side, figures in SHARPNESS.items()},
+            "opening": "opening-0" if i < 2 else f"opening-{i}",
+        }
         for i in range(data.count(b"G"))
     ]
+
+
+def random_openings(rules: str, seed: int, plies: int, count: int) -> list[dict[str, Any]]:
+    """``count`` openings of one action each; every third ends in a combat."""
+    return [
+        {
+            "decisions": [[0, seed + i]] * plies,
+            "notation": f"open-{i}",
+            "position": f"P{i}",
+            "awaits_move": i % 3 != 2,
+        }
+        for i in range(count)
+    ]
+
+
+def diogenes_values(
+    positions: list[str], rules: str, simulations: int, threads: int, seed: int
+) -> list[float]:
+    """A value per position from its number: ((7 i mod 10) - 5) / 10, so -0.5 to 0.4."""
+    return [((7 * int(p[1:]) % 10) - 5) / 10 for p in positions]
+
+
+def encode_position(
+    ppn: str, rules: str = "fake", sym: int = 0, extras: bool = True
+) -> tuple[Any, Any]:
+    """A position's tiles and whole-board numbers on the made-up board: all 0.5."""
+    return np.full((TILES, FEATURES), 0.5, dtype=np.float32), np.zeros(GLOBALS, dtype=np.float32)
 
 
 def inference_batch(rows: int) -> dict[str, Any]:
@@ -198,6 +242,9 @@ def engine() -> SimpleNamespace:
         displacements=displacements,
         games_header=games_header,
         summaries=summaries,
+        random_openings=random_openings,
+        diogenes_values=diogenes_values,
+        encode_position=encode_position,
         SelfPlay=selfplay,
         Store=Store,
         made=made,

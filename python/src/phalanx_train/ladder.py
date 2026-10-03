@@ -29,8 +29,10 @@ def climb(
     config: RunConfig,
     device: torch.device,
     should_stop: Callable[[], bool],
+    book: list[list[list[int]]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Plays the ladder of ``config`` with ``model`` guiding Achilles: each rung's match."""
+    """Plays the ladder of ``config`` with ``model`` guiding Achilles: each rung's match, from the
+    openings of ``book`` where one is given (design-gumbel 9)."""
     ladder = config.ladder
     match = engine.Ladder(
         rungs=ladder.rungs,
@@ -39,8 +41,9 @@ def climb(
         threads=ladder.threads,
         rules=config.rules,
         simulations=ladder.simulations,
-        c_init=config.selfplay.c_init,
         extras=config.net.extras,
+        book=book or [],
+        **config.selfplay.ladder_kwargs(),
     )
     serve(match, model, device, ladder.threads, 2.0, should_stop)
     rungs: list[dict[str, Any]] = match.finish()

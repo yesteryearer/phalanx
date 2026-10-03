@@ -52,6 +52,19 @@ def test_a_runs_log_and_stop_file() -> None:
     assert not run.stop_requested()
 
 
+def test_books_are_kept_under_their_names(home: Path) -> None:
+    registry = Registry()
+    book = {"name": "tiny", "rules": "phalanx-v4", "openings": [{"decisions": [[0, 3]]}]}
+    path = registry.save_book("tiny", book)
+    assert path == home / "books" / "tiny.json"
+    assert json.loads(path.read_text()) == book
+    assert registry.book("tiny") == book
+    with pytest.raises(ValueError, match="no book 'other'"):
+        registry.book("other")
+    run = registry.new_run(RunConfig())
+    assert run.home == home
+
+
 def test_registered_networks_get_the_next_versions(home: Path, tmp_path: Path) -> None:
     registry = Registry()
     run = registry.new_run(RunConfig())

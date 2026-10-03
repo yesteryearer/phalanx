@@ -5,8 +5,9 @@
 //! whose answers are worked out by hand, before it plays Phalanx. It is Monte Carlo tree search
 //! ([`Search`], spec 6.8): PUCT where one player chooses, and regret matching+ where both pick blind.
 //! Where a network guides it (spec 6.9), PUCT weighs each option with the network's prior, and in
-//! self-play Dirichlet noise may be mixed into the root's priors (spec 6.10). Around it this crate holds
-//! the interface, a seeded generator and a uniform playout.
+//! self-play Dirichlet noise may be mixed into the root's priors (spec 6.10); or, under the Gumbel rules
+//! (design-gumbel), the root samples a few candidates from the priors and halves them, and the lesson is
+//! the improved policy. Around it this crate holds the interface, a seeded generator and a uniform playout.
 //!
 //! ```
 //! use phalanx_search::toys::{Nim, NimState};
@@ -33,6 +34,7 @@
 )]
 
 mod game;
+mod gumbel;
 mod noise;
 mod playout;
 mod rng;
@@ -40,6 +42,7 @@ mod search;
 pub mod toys;
 
 pub use game::{Game, Node, Player};
+pub use gumbel::{Gumbel, InteriorRule, RootRule};
 pub use noise::{Alpha, RootNoise, dirichlet};
 pub use playout::playout;
 pub use rng::SplitMix64;

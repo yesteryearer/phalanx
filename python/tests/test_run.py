@@ -67,6 +67,104 @@ def test_chunks_are_kept_and_trained_on(home: Path, engine: SimpleNamespace) -> 
     assert (chunk["games"], chunk["athens"], chunk["sparta"], chunk["positions"]) == (2, 1, 1, 6)
     assert chunk["batches"] == 2
     assert chunk["mean_batch"] == 2.0
+    # Each side's sharpness over the chunk: the fake's two games, each of two Athenian lessons and
+    # one Spartan.
+    assert (chunk["lessons_athens"], chunk["lessons_sparta"]) == (4, 2)
+    assert (chunk["target_entropy_athens"], chunk["target_entropy_sparta"]) == (0.5, 0.5)
+    assert (chunk["visit_entropy_athens"], chunk["top_target_sparta"]) == (0.6, 0.7)
+    # The fake's two games open alike: one distinct opening in the chunk (design-gumbel 9), not two.
+    assert chunk["openings"] == 1
+    assert session.book == []
+
+
+def test_a_run_with_a_book_plays_from_it(home: Path, engine: SimpleNamespace) -> None:
+    registry = Registry(home)
+    registry.save_book("tiny", {"name": "tiny", "openings": [{"decisions": [[0, 3]]}]})
+    run = new_run(home, "selfplay.book=tiny", "selfplay.book_share=1.0")
+    session = Session(run, engine=engine, on=CPU)  # type: ignore[arg-type]
+    assert session.book == [[[0, 3]]]
+    assert session.loop(Limits(games=2)) == "limit"
+    made = engine.made[-1]
+    assert made.kwargs["book"] == [[[0, 3]]]
+    assert made.kwargs["book_share"] == 1.0
+    with pytest.raises(ValueError, match="no book 'missing'"):
+        Session(new_run(home, "selfplay.book=missing"), engine=engine, on=CPU)  # type: ignore[arg-type]
+
+
+def test_the_sharpness_of_a_chunk_without_lessons_is_none() -> None:
+    from phalanx_train.run import sharpness_numbers
+
+    assert sharpness_numbers([]) == {
+        "lessons_athens": 0,
+        "target_entropy_athens": None,
+        "visit_entropy_athens": None,
+        "top_target_athens": None,
+        "lessons_sparta": 0,
+        "target_entropy_sparta": None,
+        "visit_entropy_sparta": None,
+        "top_target_sparta": None,
+    }
+    without = [{"winner": "athens"}]
+    assert sharpness_numbers(without)["lessons_athens"] == 0, "a summary without the figures"
+    one = [{"sharpness": {"athens": {"lessons": 2, "target_entropy": 3.0, "visit_entropy": 1.0,
+                                     "top_target": 1.0},
+                          "sparta": {"lessons": 0, "target_entropy": 0.0, "visit_entropy": 0.0,
+                                     "top_target": 0.0}}}]  # fmt: skip
+    numbers = sharpness_numbers(one)
+    assert (numbers["target_entropy_athens"], numbers["target_entropy_sparta"]) == (1.5, None)
+
+
+def test_a_run_can_start_from_another_runs_network(home: Path) -> None:
+    import fakes
+
+    source = new_run(home / "a")
+    trained = Session(source, engine=fakes.engine(), on=CPU)  # type: ignore[arg-type]
+    assert trained.loop(Limits(games=2)) == "limit"
+    assert trained.counters["steps"] > 0
+    fresh = new_run(home / "b")
+    session = Session(fresh, engine=fakes.engine(), on=CPU)  # type: ignore[arg-type]
+    counters = session.adopt(source)
+    assert counters == trained.counters
+    for mine, theirs in zip(weights(session), weights(trained), strict=True):
+        assert torch.equal(mine, theirs)
+    for mine, theirs in zip(
+        session.trainer.average.parameters(), trained.trainer.average.parameters(), strict=True
+    ):
+        assert torch.equal(mine, theirs)
+    for playing, average in zip(
+        session.playing.parameters(), session.trainer.average.parameters(), strict=True
+    ):
+        assert torch.equal(playing, average), "self-play gets the average"
+    assert session.counters == {"chunks": 0, "games": 0, "steps": 0}, "the counters are its own"
+    assert len(session.store) == 0
+    assert session.trainer.steps == 0
+    assert not session.trainer.optimizer.state, "a fresh optimizer"
+    state = fresh.state()
+    assert state["from"] == {"run": source.id, **trained.counters}
+    assert (fresh.checkpoints / checkpoint.LATEST).exists()
+    events = [line["event"] for line in fresh.read_log()]
+    assert events == ["from"]
+    # Resumed, it still starts from the adopted network.
+    again = Session(fresh, engine=fakes.engine(), on=CPU)  # type: ignore[arg-type]
+    for mine, theirs in zip(weights(again), weights(trained), strict=True):
+        assert torch.equal(mine, theirs)
+    assert again.counters == {"chunks": 0, "games": 0, "steps": 0}
+
+
+def test_starting_from_a_run_without_a_checkpoint_is_refused(home: Path) -> None:
+    import fakes
+
+    empty = new_run(home / "a")
+    fresh = new_run(home / "b")
+    session = Session(fresh, engine=fakes.engine(), on=CPU)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="no checkpoint"):
+        session.adopt(empty)
+    # A network of another size does not fit.
+    other = new_run(home / "c", "net.width=16")
+    trained = Session(other, engine=fakes.engine(), on=CPU)  # type: ignore[arg-type]
+    trained.loop(Limits(games=2))
+    with pytest.raises(ValueError, match="does not fit"):
+        session.adopt(other)
 
 
 def test_training_waits_for_enough_positions(home: Path, engine: SimpleNamespace) -> None:

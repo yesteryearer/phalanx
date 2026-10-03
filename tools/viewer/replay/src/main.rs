@@ -84,19 +84,29 @@ fn main() {
                 Some(&i) => {
                     kept += 1;
                     let sample = &record.samples[i];
-                    let Lesson::Move(visits) = &sample.lesson else {
-                        panic!("game {n}: a move's sample is not a move's lesson")
+                    // A move's lesson: the visits, and under the Gumbel rules the improved policy too.
+                    let (visits, target): (Vec<(Action, u32)>, Option<Vec<f32>>) = match &sample.lesson {
+                        Lesson::Move(visits) => (visits.clone(), None),
+                        Lesson::Improved(options) => (
+                            options.iter().map(|&(a, v, _)| (a, v)).collect(),
+                            Some(options.iter().map(|&(_, _, p)| p).collect()),
+                        ),
+                        _ => panic!("game {n}: a move's sample is not a move's lesson"),
                     };
                     assert!(visits.iter().any(|(a, _)| *a == action), "the move played is not among the options");
                     let moves: Vec<String> = visits
                         .iter()
                         .map(|(a, v)| format!("[{},{},{}]", quote(&rules.show(a).to_string()), v, kind(a)))
                         .collect();
+                    let target = target.map_or(String::from("null"), |t| {
+                        format!("[{}]", t.iter().map(|p| format!("{p:.6}")).collect::<Vec<_>>().join(","))
+                    });
                     format!(
-                        "{{\"sample\":{},\"value\":{:.5},\"moves\":[{}]}}",
+                        "{{\"sample\":{},\"value\":{:.5},\"moves\":[{}],\"target\":{}}}",
                         first_sample + i,
                         sample.value,
-                        moves.join(",")
+                        moves.join(","),
+                        target
                     )
                 }
             };
@@ -116,7 +126,8 @@ fn main() {
                         kept += 1;
                         let sample = &record.samples[i];
                         pick_search = match &sample.lesson {
-                            Lesson::Pick { side: sd, visits } => {
+                            Lesson::Pick { side: sd, visits }
+                            | Lesson::PickImproved { side: sd, visits, .. } => {
                                 let options: Vec<String> = (0u32..)
                                     .zip(visits)
                                     .map(|(o, v)| {
@@ -157,7 +168,9 @@ fn main() {
                                     list(Side::Sparta, sparta)
                                 )
                             }
-                            Lesson::Move(_) => panic!("game {n}: a pick's sample is a move's lesson"),
+                            Lesson::Move(_) | Lesson::Improved(_) => {
+                                panic!("game {n}: a pick's sample is a move's lesson")
+                            }
                         };
                     }
                     let athens = game.assignment(&combat, Side::Athens, *a).expect("Athens' picks");

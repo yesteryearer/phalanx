@@ -1,0 +1,5 @@
+description = "The Gumbel rules (design-gumbel): the root samples 16 candidates from the prior and halves them, the finalist is played, the lesson is the improved policy, and there is no Dirichlet noise. Everything else as the baseline."
+
+[selfplay]
+gumbel = true
+noise = false

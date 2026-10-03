@@ -12,10 +12,18 @@
 //! chooses gets its value and a prior for each option from one call to the evaluator. The walk then weighs
 //! every option by PUCT with those priors, counting an untried option at the first-play value. In
 //! self-play, noise may be mixed into the root's priors first (spec 6.10).
+//!
+//! Under the Gumbel rules (design-gumbel 1), the root instead samples a few candidates from the priors
+//! with Gumbel noise, spends its budget on them by sequential halving and plays the finalist, leaving the
+//! improved policy as its lesson; below the root, each vertex visits the option whose share of the visits
+//! lags its improved policy most. The arithmetic is in [`crate::gumbel`].
 
 use core::cmp::Ordering;
 
 use crate::game::{Game, Node, Player};
+use crate::gumbel::{
+    FLOOR, Gumbel, InteriorRule, RootRule, gumbel, halving_plan, improved, lagging, top_k, v_mix,
+};
 use crate::noise::RootNoise;
 use crate::rng::SplitMix64;
 
@@ -40,13 +48,22 @@ pub struct Settings {
     /// Noise mixed into the priors at the root, where a network guides the search and one player chooses
     /// there (spec 6.10): self-play's exploration. `None` searches the priors as the network gives them.
     pub root_noise: Option<RootNoise>,
+    /// How the root chooses (design-gumbel 2): PUCT over every option, with the root noise if any, or
+    /// Gumbel-top-k candidates and sequential halving, which need a network's priors and take no noise.
+    pub root: RootRule,
+    /// How the vertices below the root choose (design-gumbel 1.5): PUCT, or the option whose share of
+    /// the visits lags its improved policy most.
+    pub interior: InteriorRule,
+    /// The Gumbel rules' constants (design-gumbel M3), for whichever of `root` and `interior` is Gumbel.
+    pub gumbel: Gumbel,
 }
 
 impl Default for Settings {
     /// Diogenes v0.1's settings: 3,000 simulations, AlphaZero's `c_init` of 1.25 and `c_base` of 19,652, a
     /// tenth of even picks, tables of up to 64 combinations, every option tried once before any is tried
-    /// twice, and no root noise. The budget and `c_init` are the acceptance sweep's choice
-    /// (design-diogenes 5): the smallest budget that won all 40 of its games against the one-move player.
+    /// twice, no root noise, and PUCT at the root and below. The budget and `c_init` are the acceptance
+    /// sweep's choice (design-diogenes 5): the smallest budget that won all 40 of its games against the
+    /// one-move player.
     fn default() -> Settings {
         Settings {
             simulations: 3_000,
@@ -56,6 +73,9 @@ impl Default for Settings {
             table_limit: 64,
             first_play: FirstPlay::Untried,
             root_noise: None,
+            root: RootRule::Puct,
+            interior: InteriorRule::Puct,
+            gumbel: Gumbel::default(),
         }
     }
 }
@@ -145,6 +165,9 @@ pub enum SearchError {
     Noise,
     /// The game's pick filter gave an option past the player's count (design-v3-diogenes-v0.2 D2).
     Filter,
+    /// The Gumbel rules were asked for without a network's priors, or with constants that are not
+    /// constants (design-gumbel 2).
+    Rule,
 }
 
 /// What decides at a vertex of the search's tree: at its root ([`Search::root`]), or anywhere in it
@@ -237,6 +260,9 @@ struct Vertex<S> {
     /// At a joint pick where the game's filter has been asked: where its answers start in `answers`, or
     /// `NO_ANSWERS` before. A `u32` fits in the vertex's padding, so the vertex is no bigger for it.
     answers: u32,
+    /// The evaluator's value of its position to the first player when it was created, the network's where
+    /// one guides the search: the Gumbel rules' mixed value starts from it (design-gumbel M4).
+    net_value: f64,
 }
 
 impl<S: Copy> Vertex<S> {
@@ -256,6 +282,7 @@ impl<S: Copy> Vertex<S> {
             data: 0,
             edges: 0,
             answers: NO_ANSWERS,
+            net_value: 0.0,
         }
     }
 
@@ -263,6 +290,81 @@ impl<S: Copy> Vertex<S> {
     fn mean(&self) -> f64 {
         self.total / f64::from(self.visits.max(1))
     }
+}
+
+/// The sign that turns a value to the first player into one to `player`.
+const fn sign_of(player: Player) -> f64 {
+    match player {
+        Player::First => 1.0,
+        Player::Second => -1.0,
+    }
+}
+
+/// Working space for the improved policy at one vertex (design-gumbel 1.4): option by option, the
+/// child's visits, its value to the chooser, the completed value, the log-prior and the improved
+/// probability.
+#[derive(Clone, Debug, Default)]
+struct Policy {
+    counts: Vec<u32>,
+    values: Vec<Option<f64>>,
+    completed: Vec<f64>,
+    logits: Vec<f64>,
+    improved: Vec<f64>,
+}
+
+impl Policy {
+    fn clear(&mut self) {
+        self.counts.clear();
+        self.values.clear();
+        self.completed.clear();
+        self.logits.clear();
+        self.improved.clear();
+    }
+}
+
+/// The improved policy at the vertex `at` of `tree`, where `player` chooses (design-gumbel 1.4), into
+/// `scratch`: each option's visits and value to the chooser, the completed values with the mixed value
+/// for the unvisited, the log-priors, and `softmax(log-prior + σ(completed))`. Empty at a vertex without
+/// priors.
+fn improve<S: Copy>(
+    settings: &Settings,
+    tree: &[Vertex<S>],
+    priors: &[f64],
+    links: &[usize],
+    at: usize,
+    player: Player,
+    scratch: &mut Policy,
+) {
+    scratch.clear();
+    let Some(vertex) = tree.get(at) else { return };
+    let span = vertex.edges..vertex.edges + index(vertex.options);
+    let (Some(priors), Some(links)) = (priors.get(span.clone()), links.get(span)) else {
+        return;
+    };
+    let sign = sign_of(player);
+    for &child in links {
+        match tree.get(child) {
+            Some(c) if child != NONE && c.visits > 0 => {
+                scratch.counts.push(c.visits);
+                scratch.values.push(Some(sign * c.mean()));
+            }
+            _ => {
+                scratch.counts.push(0);
+                scratch.values.push(None);
+            }
+        }
+    }
+    let mixed = v_mix(sign * vertex.net_value, priors, &scratch.values, &scratch.counts);
+    scratch.completed.extend(scratch.values.iter().map(|v| v.unwrap_or(mixed)));
+    scratch.logits.extend(priors.iter().map(|&p| p.max(FLOOR).ln()));
+    let max_visits = scratch.counts.iter().copied().max().unwrap_or(0);
+    improved(
+        &scratch.logits,
+        &scratch.completed,
+        &settings.gumbel,
+        max_visits,
+        &mut scratch.improved,
+    );
 }
 
 /// Where one step of the walk down the tree leads.
@@ -379,6 +481,15 @@ pub struct Search<G: Game> {
     answers: Vec<u32>,
     /// Simulations run by the last search.
     spent: u32,
+    /// Under a Gumbel root (design-gumbel 1): each root option's log-prior and Gumbel draw, the
+    /// candidates still in, and the finalist once the halving is done.
+    logits: Vec<f64>,
+    gumbels: Vec<f64>,
+    candidates: Vec<u32>,
+    finalist: Option<u32>,
+    /// Working space for the ranking of the candidates, and for the improved policy at a vertex.
+    ranks: Vec<(f64, u32)>,
+    policy: Policy,
 }
 
 impl<G: Game> Search<G> {
@@ -397,6 +508,12 @@ impl<G: Game> Search<G> {
             hunches: Vec::new(),
             answers: Vec::new(),
             spent: 0,
+            logits: Vec::new(),
+            gumbels: Vec::new(),
+            candidates: Vec::new(),
+            finalist: None,
+            ranks: Vec::new(),
+            policy: Policy::default(),
         }
     }
 
@@ -416,13 +533,15 @@ impl<G: Game> Search<G> {
     ///
     /// Where a network guides the search and one player chooses at the root, the root gets its priors
     /// before the first simulation, and the settings' root noise, if any, is mixed into them with `rng`'s
-    /// first draws (spec 6.10).
+    /// first draws (spec 6.10). Under a Gumbel root, `rng`'s first draws are the Gumbel noise instead,
+    /// one for each option (design-gumbel 1.1).
     ///
     /// # Errors
     /// The game broke its contract: a move listed no actions, a joint pick offered a player no options,
     /// or the game refused an action or a pick it offered. Or, where a network guides the search, the
-    /// evaluator's priors were not probabilities, or the root noise was not noise. The search stops where
-    /// it was.
+    /// evaluator's priors were not probabilities, or the root noise was not noise, or noise was asked for
+    /// under a Gumbel root. Or the Gumbel rules were asked for without a network's priors or with constants
+    /// that are not constants. The search stops where it was.
     pub fn run<E: Evaluator<G>>(
         &mut self,
         game: &G,
@@ -437,23 +556,42 @@ impl<G: Game> Search<G> {
         self.links.clear();
         self.answers.clear();
         self.path.clear();
+        self.candidates.clear();
+        self.finalist = None;
         self.spent = 0;
         let kind = Kind::of(game.node(root))?;
         self.tree.push(Vertex::new(*root, kind, [0, 0]));
         if matches!(kind, Kind::Over(_)) {
             return Ok(());
         }
-        if self.guided() && matches!(kind, Kind::Move(_) | Kind::Pick(..)) {
-            // A network gives the root its priors before the first simulation; the root's own value is
-            // never used.
-            let _ = self.consult(game, eval, root, kind)?;
+        let chooses = matches!(kind, Kind::Move(_) | Kind::Pick(..));
+        let gumbel_root = self.settings.root == RootRule::Gumbel;
+        let gumbel_inside = self.settings.interior == InteriorRule::Gumbel;
+        if chooses && gumbel_root && !self.guided() {
+            return Err(SearchError::Rule);
+        }
+        if self.guided() && chooses {
+            if (gumbel_root || gumbel_inside) && !self.settings.gumbel.is_valid() {
+                return Err(SearchError::Rule);
+            }
+            // A network gives the root its priors before the first simulation, and its value, which only
+            // the Gumbel rules' mixed value uses (design-gumbel M4).
+            let value = self.consult(game, eval, root, kind)?;
+            self.tree[0].net_value = value;
+            if gumbel_root {
+                if self.settings.root_noise.is_some() {
+                    return Err(SearchError::Noise);
+                }
+                self.settle(0);
+                return self.gumbel_root(game, eval, rng);
+            }
             if let Some(noise) = self.settings.root_noise {
                 noise.mix(&mut self.hunches, rng, &mut self.scratch).ok_or(SearchError::Noise)?;
             }
             self.settle(0);
         }
         while self.spent < self.settings.simulations {
-            self.simulate(game, eval, rng)?;
+            self.simulate(game, eval, rng, None)?;
             self.spent += 1;
         }
         Ok(())
@@ -474,9 +612,17 @@ impl<G: Game> Search<G> {
         self.tree.len()
     }
 
-    /// The root's value to the first player: its payoff if the game is over, otherwise the mean of the
-    /// values passed up through it, or 0 before any simulation.
+    /// The root's value to the first player: its payoff if the game is over; under a Gumbel root with a
+    /// finalist that has been visited, the finalist's child's mean, the value of the move the search chose
+    /// (design-gumbel 2); otherwise the mean of the values passed up through the root, or 0 before any
+    /// simulation.
     pub fn value(&self) -> f32 {
+        if let Some(option) = self.finalist
+            && let Some(child) = self.root_child(option)
+            && child.visits > 0
+        {
+            return narrow(child.mean());
+        }
         match self.tree.first() {
             Some(Vertex { kind: Kind::Over(payoff), .. }) => *payoff,
             Some(root) if root.visits > 0 => narrow(root.mean()),
@@ -498,8 +644,12 @@ impl<G: Game> Search<G> {
     /// Where one player chooses at the root, its most visited option. Among equally visited options it is
     /// the one with the best value to the chooser, and then the lowest: with a budget near the number of
     /// options, many share the most visits (design-diogenes M5). A guided search creates its children out of
-    /// order, so the lowest is compared, not the first created.
+    /// order, so the lowest is compared, not the first created. Under a Gumbel root, the finalist
+    /// (design-gumbel 1.3).
     pub fn best(&self) -> Option<u32> {
+        if let Some(option) = self.finalist {
+            return Some(option);
+        }
         let root = self.tree.first()?;
         let (Kind::Move(player) | Kind::Pick(player, _)) = root.kind else { return None };
         let mut best: Option<(u32, f64, u32)> = None;
@@ -520,6 +670,26 @@ impl<G: Game> Search<G> {
             }
         }
         best.map(|(_, _, option)| option)
+    }
+
+    /// Under a Gumbel root, after a run: the improved policy over the root's options (design-gumbel 1.4),
+    /// `softmax(log-prior + σ(completed Q))`, written into `out` after clearing it, in option order. It is
+    /// the lesson a training game keeps. Empty under any other root, or before a run.
+    pub fn target(&mut self, out: &mut Vec<f64>) {
+        out.clear();
+        if self.finalist.is_none() {
+            return;
+        }
+        let Some(root) = self.tree.first() else { return };
+        let (Kind::Move(player) | Kind::Pick(player, _)) = root.kind else { return };
+        self.improved_at(0, player);
+        out.extend_from_slice(&self.policy.improved);
+    }
+
+    /// Under a Gumbel root, after a run: the candidates the root sampled, in their final ranking, the
+    /// finalist first (design-gumbel 1.1); empty otherwise.
+    pub fn candidates(&self) -> &[u32] {
+        if self.finalist.is_some() { &self.candidates } else { &[] }
     }
 
     /// Where a player moves at the root, the action of `option`.
@@ -582,6 +752,10 @@ impl<G: Game> Search<G> {
     /// `at` (design-achilles 1.5), which at a pick the game's filter may still replace
     /// (design-v3-diogenes-v0.2 D2). `None`, with `out` empty, at a vertex where one player does not
     /// choose, or whose options are not yet set up, or past the end.
+    ///
+    /// Under the Gumbel rules (design-gumbel 2), `bonus` is σ of the option's completed value and `score`
+    /// the rule's own: at a Gumbel root, `g + log-prior + σ`, and the option returned is the finalist;
+    /// below it, `π′(a) − N(a) / (1 + ΣN)`, and the option returned is the one that lags most.
     pub fn weigh(&self, at: usize, out: &mut Vec<Weighed>) -> Option<u32> {
         out.clear();
         let vertex = self.tree.get(at)?;
@@ -590,6 +764,14 @@ impl<G: Game> Search<G> {
             return None;
         }
         if self.guided() {
+            let gumbel = if at == 0 {
+                self.settings.root == RootRule::Gumbel
+            } else {
+                self.settings.interior == InteriorRule::Gumbel
+            };
+            if gumbel {
+                return self.weigh_gumbel(at, player, out);
+            }
             self.each_guided(at, player, |_, weighed| out.push(weighed));
             return Some(self.choose(at, player));
         }
@@ -692,12 +874,14 @@ impl<G: Game> Search<G> {
         self.children(0).map(|child| &self.tree[child]).find(|child| child.option == key)
     }
 
-    /// One simulation: down the tree to a new position or a finished game, then its value back up.
+    /// One simulation: down the tree to a new position or a finished game, then its value back up. Under
+    /// a Gumbel root, `forced` is the candidate the first step goes through (design-gumbel 1.2).
     fn simulate<E: Evaluator<G>>(
         &mut self,
         game: &G,
         eval: &mut E,
         rng: &mut SplitMix64,
+        forced: Option<u32>,
     ) -> Result<(), SearchError> {
         self.path.clear();
         let mut at = 0;
@@ -710,10 +894,10 @@ impl<G: Game> Search<G> {
             if !self.tree[at].expanded {
                 self.expand(game, at)?;
             }
-            let step = if self.guided() {
-                self.step_guided(game, eval, rng, at)?
-            } else {
-                self.step(game, eval, rng, at)?
+            let step = match forced {
+                Some(option) if at == 0 => self.step_forced(game, eval, option)?,
+                _ if self.guided() => self.step_guided(game, eval, rng, at)?,
+                _ => self.step(game, eval, rng, at)?,
             };
             match step {
                 Step::Into(child) => at = child,
@@ -816,9 +1000,29 @@ impl<G: Game> Search<G> {
         }
     }
 
+    /// The first step of a simulation a Gumbel root forces through `option` (design-gumbel 1.2): into its
+    /// child, or a new child for it.
+    fn step_forced<E: Evaluator<G>>(
+        &mut self,
+        game: &G,
+        eval: &mut E,
+        option: u32,
+    ) -> Result<Step, SearchError> {
+        let root = &self.tree[0];
+        if !matches!(root.kind, Kind::Move(_) | Kind::Pick(..)) || option >= root.options {
+            return Err(SearchError::Refused);
+        }
+        let edge = root.edges + index(option);
+        match self.links.get(edge) {
+            Some(&child) if child != NONE => Ok(Step::Into(child)),
+            _ => self.create(game, eval, 0, [option, 0]),
+        }
+    }
+
     /// One step down from the expanded vertex `at` where a network guides the search (design-achilles
-    /// 1.4): where one player chooses, into the child of the option `choose` takes, or a new child for it;
-    /// anywhere else, the same step as Diogenes'.
+    /// 1.4): where one player chooses, into the child of the option the rule takes, PUCT's or the Gumbel
+    /// interior rule's below the root (design-gumbel 1.5), or a new child for it; anywhere else, the same
+    /// step as Diogenes'.
     fn step_guided<E: Evaluator<G>>(
         &mut self,
         game: &G,
@@ -829,7 +1033,11 @@ impl<G: Game> Search<G> {
         let (Kind::Move(player) | Kind::Pick(player, _)) = self.tree[at].kind else {
             return self.step(game, eval, rng, at);
         };
-        let option = self.choose(at, player);
+        let option = if at != 0 && self.settings.interior == InteriorRule::Gumbel {
+            self.choose_lagging(at, player)
+        } else {
+            self.choose(at, player)
+        };
         let edge = self.tree[at].edges + index(option);
         match self.links.get(edge) {
             Some(&child) if child != NONE => Ok(Step::Into(child)),
@@ -868,7 +1076,9 @@ impl<G: Game> Search<G> {
             _ => f64::from(eval.value(game, &next)),
         };
         let child = self.tree.len();
-        self.tree.push(Vertex::new(next, kind, option));
+        let mut vertex = Vertex::new(next, kind, option);
+        vertex.net_value = value;
+        self.tree.push(vertex);
         if consulted {
             self.settle(child);
         }
@@ -977,6 +1187,128 @@ impl<G: Game> Search<G> {
         priors.extend_from_slice(hunches);
         links.resize(links.len() + hunches.len(), NONE);
         vertex.expanded = true;
+    }
+
+    /// The Gumbel root (design-gumbel 1.1 to 1.3): the candidates, a sample without replacement from the
+    /// priors by Gumbel-top-k, or the most likely without noise; sequential halving over them, each
+    /// simulation forced through its candidate's child and free below; then the finalist, who gets the
+    /// simulations the plan's rounding leaves over.
+    fn gumbel_root<E: Evaluator<G>>(
+        &mut self,
+        game: &G,
+        eval: &mut E,
+        rng: &mut SplitMix64,
+    ) -> Result<(), SearchError> {
+        let g = self.settings.gumbel;
+        let (player, span) = {
+            let root = &self.tree[0];
+            let (Kind::Move(player) | Kind::Pick(player, _)) = root.kind else { return Ok(()) };
+            (player, root.edges..root.edges + index(root.options))
+        };
+        self.logits.clear();
+        self.logits.extend(self.priors.get(span).unwrap_or(&[]).iter().map(|&p| p.max(FLOOR).ln()));
+        self.gumbels.clear();
+        for _ in 0..self.logits.len() {
+            self.gumbels.push(if g.noise { gumbel(rng.next_f64()) } else { 0.0 });
+        }
+        let scores: Vec<f64> = self.logits.iter().zip(&self.gumbels).map(|(l, d)| l + d).collect();
+        let m = index(g.candidates).clamp(1, scores.len().max(1));
+        self.candidates.clear();
+        self.candidates.extend(top_k(&scores, m).into_iter().filter_map(|i| u32::try_from(i).ok()));
+        for (remaining, each) in halving_plan(self.settings.simulations, self.candidates.len()) {
+            self.candidates.truncate(remaining);
+            for i in 0..self.candidates.len() {
+                let option = self.candidates[i];
+                for _ in 0..each {
+                    self.simulate(game, eval, rng, Some(option))?;
+                    self.spent += 1;
+                }
+            }
+            self.rank_candidates(player);
+        }
+        self.candidates.truncate(1);
+        let finalist = self.candidates.first().copied();
+        if let Some(option) = finalist {
+            while self.spent < self.settings.simulations {
+                self.simulate(game, eval, rng, Some(option))?;
+                self.spent += 1;
+            }
+        }
+        self.finalist = finalist;
+        Ok(())
+    }
+
+    /// Sorts the root's candidates by `g + log-prior + σ(q̂)` to `player`, the best first and the lower
+    /// option among equals (design-gumbel 1.2), q̂ being the candidate's child's mean, or the root's own
+    /// value while it is unvisited.
+    fn rank_candidates(&mut self, player: Player) {
+        let g = self.settings.gumbel;
+        let sign = sign_of(player);
+        let max_visits =
+            self.candidates.iter().map(|&o| self.root_child(o).map_or(0, |c| c.visits)).max();
+        let net_value = self.tree.first().map_or(0.0, |root| root.net_value);
+        self.ranks.clear();
+        for &option in &self.candidates {
+            let q = match self.root_child(option) {
+                Some(child) if child.visits > 0 => sign * child.mean(),
+                _ => sign * net_value,
+            };
+            let i = index(option);
+            let score = self.gumbels.get(i).copied().unwrap_or(0.0)
+                + self.logits.get(i).copied().unwrap_or(0.0)
+                + g.sigma(max_visits.unwrap_or(0), q);
+            self.ranks.push((score, option));
+        }
+        self.ranks.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        self.candidates.clear();
+        self.candidates.extend(self.ranks.iter().map(|&(_, option)| option));
+    }
+
+    /// The option the Gumbel interior rule takes at `at`, where `player` chooses (design-gumbel 1.5).
+    fn choose_lagging(&mut self, at: usize, player: Player) -> u32 {
+        self.improved_at(at, player);
+        u32::try_from(lagging(&self.policy.improved, &self.policy.counts)).unwrap_or(0)
+    }
+
+    /// The improved policy at `at` for `player`, into the search's working space (design-gumbel 1.4).
+    fn improved_at(&mut self, at: usize, player: Player) {
+        let Search { settings, tree, priors, links, policy, .. } = self;
+        improve(settings, tree, priors, links, at, player, policy);
+    }
+
+    /// `weigh` under the Gumbel rules: each option's prior, visits, value, σ and the rule's score, and the
+    /// option the rule takes.
+    fn weigh_gumbel(&self, at: usize, player: Player, out: &mut Vec<Weighed>) -> Option<u32> {
+        let mut scratch = Policy::default();
+        improve(&self.settings, &self.tree, &self.priors, &self.links, at, player, &mut scratch);
+        let vertex = self.tree.get(at)?;
+        let span = vertex.edges..vertex.edges + index(vertex.options);
+        let (priors, links) = (self.priors.get(span.clone())?, self.links.get(span)?);
+        let g = self.settings.gumbel;
+        let max_visits = scratch.counts.iter().copied().max().unwrap_or(0);
+        let total = f64::from(scratch.counts.iter().sum::<u32>()) + 1.0;
+        for i in 0..priors.len().min(scratch.improved.len()) {
+            let bonus = g.sigma(max_visits, scratch.completed[i]);
+            let score = if at == 0 {
+                self.gumbels.get(i).copied().unwrap_or(0.0) + scratch.logits[i] + bonus
+            } else {
+                scratch.improved[i] - f64::from(scratch.counts[i]) / total
+            };
+            let child = (links[i] != NONE).then_some(links[i]);
+            out.push(Weighed {
+                prior: priors[i],
+                visits: scratch.counts[i],
+                value: scratch.values[i],
+                bonus,
+                score,
+                child,
+            });
+        }
+        if at == 0 {
+            self.finalist
+        } else {
+            u32::try_from(lagging(&scratch.improved, &scratch.counts)).ok()
+        }
     }
 
     /// The option a guided search takes at `at`, where `player` chooses (design-achilles 1.4): the best

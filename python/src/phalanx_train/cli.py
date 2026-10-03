@@ -1,11 +1,12 @@
 """The command line, ``python -m phalanx_train <command>`` (design-achilles-v0.1 5.1)::
 
-run --preset baseline --set selfplay.full=400 [--name N] [--games G] [--hours H]
+run --preset baseline --set selfplay.full=400 [--name N] [--from RUN] [--games G] [--hours H]
 resume RUN [--games G] [--hours H]
 stop RUN
 status [RUN]
 register RUN
-ladder MODEL [--rungs 1000,3000] [--pairs P] [--threads T]
+ladder MODEL [--rungs 1000,3000] [--pairs P] [--threads T] [--book NAME]
+book --name NAME [--run RUN] [--count 300] [--plies 6] [--diogenes 30000] [--window 0.2]
 models
 presets
 config --preset P --set KNOB=VALUE
@@ -25,9 +26,10 @@ from typing import Any
 import torch
 
 from phalanx_train import checkpoint
+from phalanx_train.book import BookSettings, engine_openings, make_book
 from phalanx_train.config import RunConfig, describe, preset, presets
 from phalanx_train.ladder import climb, crossover
-from phalanx_train.model import AchillesNet, device
+from phalanx_train.model import AchillesNet, Board, device
 from phalanx_train.registry import Registry, Run, write_atomically
 from phalanx_train.run import Limits, Session, engine_module, load_weights
 
@@ -53,6 +55,12 @@ def parser() -> argparse.ArgumentParser:
     run = commands.add_parser("run", help="start a new run")
     knobs(run)
     run.add_argument("--name", help="a word to add to the run's name")
+    run.add_argument(
+        "--from",
+        dest="from_run",
+        metavar="RUN",
+        help="start from this run's latest network, with a fresh optimizer and an empty window",
+    )
     limits(run)
     resume = commands.add_parser("resume", help="go on with a run from its last checkpoint")
     resume.add_argument("run")
@@ -74,6 +82,22 @@ def parser() -> argparse.ArgumentParser:
     ladder.add_argument("--pairs", type=int)
     ladder.add_argument("--threads", type=int)
     ladder.add_argument("--device")
+    ladder.add_argument(
+        "--book", help="an opening book's name: each rung plays its pairs from each opening"
+    )
+    book = commands.add_parser(
+        "book", help="make an opening book of balanced random openings (design-gumbel 9)"
+    )
+    book.add_argument("--name", required=True)
+    book.add_argument("--run", help="the run whose network also judges the positions")
+    book.add_argument("--rules", help="the ruleset, the run's or phalanx-v4")
+    book.add_argument("--count", type=int, default=300, help="random openings drawn")
+    book.add_argument("--plies", type=int, default=6, help="decisions in each opening")
+    book.add_argument("--diogenes", type=int, default=30_000, help="Diogenes' simulations")
+    book.add_argument("--window", type=float, default=0.2, help="balanced within this of 0")
+    book.add_argument("--seed", type=int, default=1)
+    book.add_argument("--threads", type=int, default=4)
+    book.add_argument("--device")
     commands.add_parser("models", help="the registered models")
     commands.add_parser("presets", help="the named presets")
     config = commands.add_parser("config", help="print the configuration a run would get")
@@ -93,9 +117,12 @@ def interrupt_with(session: Session) -> None:
     signal.signal(signal.SIGINT, handler)
 
 
-def go(run: Run, args: argparse.Namespace) -> int:
+def go(run: Run, args: argparse.Namespace, source: Run | None = None) -> int:
     on = torch.device(args.device) if args.device else None
     session = Session(run, on=on)
+    if source is not None:
+        counters = session.adopt(source)
+        print(f"{run.id}: the network of {source.id} at step {counters.get('steps', 0)}")
     interrupt_with(session)
     print(f"{run.id}: on {session.device}, {session.counters['games']} games so far")
     ended = session.loop(Limits(games=args.games, hours=args.hours))
@@ -138,9 +165,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run":
         config = preset(args.preset).with_overrides(args.set)
         config.check()
+        source = registry.run(args.from_run) if args.from_run else None
         run = registry.new_run(config, args.name)
         print(f"new run {run.id} in {run.path}")
-        return go(run, args)
+        return go(run, args, source)
     if args.command == "resume":
         run = registry.run(args.run)
         run.clear_stop()
@@ -169,6 +197,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "ladder":
         return ladder(registry, args)
+    if args.command == "book":
+        return book(registry, args)
     if args.command == "models":
         for card in registry.cards():
             x = card.crossover
@@ -196,6 +226,48 @@ def status(registry: Registry, run_id: str | None) -> int:
     return 0
 
 
+def book(registry: Registry, args: argparse.Namespace) -> int:
+    """Makes an opening book (design-gumbel 9) and prints what it kept."""
+    engine = engine_module()
+    model = None
+    run_id = None
+    rules = args.rules or "phalanx-v4"
+    extras = True
+    on = device(args.device or "cpu")
+    if args.run:
+        run = registry.run(args.run)
+        config = run.config()
+        rules = args.rules or config.rules
+        extras = config.net.extras
+        state = checkpoint.load(run.checkpoints)
+        if state is None:
+            raise ValueError(f"{run.id} has no checkpoint to judge with")
+        board = Board.from_engine(engine, rules)
+        net = AchillesNet(config.net, board).to(on)
+        net.load_state_dict(state["playing"])
+        model, run_id = net, run.id
+    settings = BookSettings(
+        name=args.name,
+        rules=rules,
+        candidates=args.count,
+        plies=args.plies,
+        diogenes=args.diogenes,
+        window=args.window,
+        seed=args.seed,
+        threads=args.threads,
+    )
+    made = make_book(engine, registry, settings, model, extras, on, run_id)
+    print(
+        f"book {made['name']}: kept {made['kept']} of {made['candidates']} openings "
+        f"({made['awaiting_a_move']} awaited a move) within {made['window']} by "
+        f"{'the network and ' if model else ''}Diogenes at {made['diogenes']:,}; "
+        f"saved to {registry.book_path(made['name'])}"
+    )
+    for opening in made["openings"][:10]:
+        print(f"  {opening['notation']}  net {opening['net']}  diogenes {opening['diogenes']}")
+    return 0
+
+
 def ladder(registry: Registry, args: argparse.Namespace) -> int:
     card = registry.card(args.model)
     config = RunConfig.from_dict(card.config)
@@ -205,12 +277,17 @@ def ladder(registry: Registry, args: argparse.Namespace) -> int:
         config.ladder.pairs = args.pairs
     if args.threads:
         config.ladder.threads = args.threads
+    if args.book:
+        config.ladder.book = args.book
     config.check()
     engine = engine_module()
     on = device(args.device or config.train.device)
     model: AchillesNet = load_weights(registry.root / card.weights, engine, on)
-    rungs = climb(engine, model, config, on, lambda: False)
+    openings = engine_openings(registry.book(config.ladder.book)) if config.ladder.book else []
+    rungs = climb(engine, model, config, on, lambda: False, openings)
     fit = crossover(rungs)
+    for rung in rungs:
+        rung["book"] = config.ladder.book or None
     card.ladder = rungs
     card.crossover = dataclasses.asdict(fit) if fit else None
     registry.update(card)

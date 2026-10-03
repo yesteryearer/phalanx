@@ -1,6 +1,14 @@
 //! Self-play (design-achilles-v0.1 3.3, 4.1): Achilles plays himself, every decision searched afresh, and
 //! each full search is kept as a lesson for the network. Many games play at once, each on its own thread,
 //! all asking one network through one batcher.
+//!
+//! Under the Gumbel root (design-gumbel 3), the option played is the search's finalist at every turn, and
+//! the lesson a full search leaves is the improved policy over every option, beside the visits.
+//!
+//! Openings vary two ways (design-gumbel 9), both off by default: in a share of games the moves up to a
+//! turn are drawn from the network's prior at a temperature, searched by nobody and kept by nobody; and a
+//! share of games start after an opening drawn from a book, a sequence of decisions from the ruleset's
+//! start, which the record keeps as its first decisions.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -9,8 +17,8 @@ use std::thread::{self, JoinHandle};
 use phalanx_ai::{Phalanx, PretendNet};
 use phalanx_core::{Action, Outcome, Reason, Ruleset, Side, State};
 use phalanx_search::{
-    Alpha, Evaluator, FirstPlay, Game, Node, Player, Root, RootNoise, Search, SearchError,
-    Settings, SplitMix64, draw, purify,
+    Alpha, Choices, Evaluator, FirstPlay, Game, Gumbel, InteriorRule, Node, Player, Root,
+    RootNoise, RootRule, Search, SearchError, Settings, SplitMix64, draw, purify,
 };
 
 use crate::net::{Batcher, NetEvaluator};
@@ -25,6 +33,30 @@ pub struct Resign {
     pub threshold: f64,
     /// The share of games played out however bad they look, from 0 to 1: 10% in AlphaGo Zero.
     pub played_out: f64,
+}
+
+/// Varied openings (design-gumbel 9): in `share` of the games, every move up to turn `turns` is drawn from
+/// the network's prior raised to `1 / temperature`, with no search and no lesson. A high temperature
+/// approaches a uniform draw; 1 draws from the prior as it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Opening {
+    /// The last turn whose move is drawn: 0 varies nothing.
+    pub turns: u16,
+    /// The temperature the prior is drawn at, above 0.
+    pub temperature: f64,
+    /// The share of games that get varied openings, from 0 to 1.
+    pub share: f64,
+}
+
+/// A book of openings (design-gumbel 9): `share` of the games start after one of `openings`, drawn
+/// uniformly, each a sequence of decisions from the ruleset's start that the record keeps as its own
+/// first decisions, so that every game still replays from the start.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Book {
+    /// The openings, each at least one decision.
+    pub openings: Vec<Vec<Decision>>,
+    /// The share of games that start from the book, from 0 to 1.
+    pub share: f64,
 }
 
 /// Self-play's settings, every one a knob (design-achilles-v0.1 4.1).
@@ -60,6 +92,10 @@ pub struct SelfPlayConfig {
     pub purify: f64,
     /// Resignation: off by default.
     pub resign: Option<Resign>,
+    /// Varied openings drawn from the prior (design-gumbel 9): off by default.
+    pub opening: Option<Opening>,
+    /// A book of openings a share of games start from (design-gumbel 9): none by default.
+    pub book: Option<Book>,
 }
 
 impl SelfPlayConfig {
@@ -78,6 +114,9 @@ impl SelfPlayConfig {
                 table_limit: 64,
                 first_play: FirstPlay::Fixed(0.0),
                 root_noise: None,
+                root: RootRule::Puct,
+                interior: InteriorRule::Puct,
+                gumbel: Gumbel::default(),
             },
             full: 800,
             quick: 100,
@@ -89,18 +128,38 @@ impl SelfPlayConfig {
             sample_turns: 16,
             purify: 0.05,
             resign: None,
+            opening: None,
+            book: None,
         }
+    }
+
+    /// Whether the Gumbel root rule is on (design-gumbel 3): the lessons are then the improved policy,
+    /// the option played is the finalist at every turn, and the root noise and `sample_turns` are not
+    /// used.
+    pub fn gumbel(&self) -> bool {
+        self.search.root == RootRule::Gumbel
     }
 
     /// Checks that the settings can play.
     ///
     /// # Errors
     /// Why they cannot: a search needs simulations, shares lie from 0 to 1, a network must guide the
-    /// search, and noise and resignation must be what they say.
+    /// search, noise and resignation must be what they say, the Gumbel root takes no noise, and the
+    /// Gumbel constants must be constants.
     pub fn check(&self) -> Result<(), &'static str> {
         let share = |x: f64| (0.0..=1.0).contains(&x);
         if self.full == 0 || self.quick == 0 {
             return Err("a search needs at least one simulation");
+        }
+        if self.gumbel() && self.noise.is_some() {
+            return Err("the Gumbel root takes no root noise: its own draws are the exploration");
+        }
+        if (self.gumbel() || self.search.interior == InteriorRule::Gumbel)
+            && !self.search.gumbel.is_valid()
+        {
+            return Err(
+                "the Gumbel constants are at least one candidate, a c_visit of 0 or more and a c_scale above 0",
+            );
         }
         if !share(self.full_share) || !share(self.purify) || !share(self.search.even_share) {
             return Err("a share lies from 0 to 1");
@@ -114,12 +173,29 @@ impl SelfPlayConfig {
         if self.resign.is_some_and(|r| !share(r.threshold) || !share(r.played_out)) {
             return Err("resignation's threshold and share lie from 0 to 1");
         }
+        if self
+            .opening
+            .is_some_and(|o| !share(o.share) || !o.temperature.is_finite() || o.temperature <= 0.0)
+        {
+            return Err("an opening's share lies from 0 to 1 and its temperature above 0");
+        }
+        if let Some(book) = &self.book
+            && (!share(book.share)
+                || book.openings.is_empty()
+                || book.openings.iter().any(Vec::is_empty))
+        {
+            return Err(
+                "a book holds at least one opening of at least one decision, and its share lies from 0 to 1",
+            );
+        }
         Ok(())
     }
 
-    /// The search's settings for a decision: `simulations`, and the noise if `noisy`.
+    /// The search's settings for a decision: `simulations`, and the noise if `noisy`, never under the
+    /// Gumbel root.
     fn settings(&self, simulations: u32, noisy: bool) -> Settings {
-        Settings { simulations, root_noise: self.noise.filter(|_| noisy), ..self.search }
+        let root_noise = self.noise.filter(|_| noisy && !self.gumbel());
+        Settings { simulations, root_noise, ..self.search }
     }
 }
 
@@ -179,6 +255,15 @@ fn resigns(search: &Search<Phalanx>, player: Player, threshold: f64) -> bool {
     root < -threshold && best.is_some_and(|v| v < -threshold)
 }
 
+/// A probability of the improved policy as the records keep it.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a probability in [0, 1] rounds to the nearest f32"
+)]
+fn narrow(p: f64) -> f32 {
+    p as f32
+}
+
 /// The side a search's player is.
 const fn side_of(player: Player) -> Side {
     match player {
@@ -235,13 +320,30 @@ impl<E: Judge> Table<'_, E> {
         self.searched(s, simulations, noisy)?;
         self.game.actions(s, &mut self.actions);
         let options = u32::try_from(self.actions.len()).map_err(|_| SelfPlayError::Broken)?;
-        let option =
-            chosen(&self.search, options, sampling, &mut self.rng).ok_or(SelfPlayError::Broken)?;
+        // Under the Gumbel root the finalist is played at every turn (design-gumbel M6).
+        let option = if config.gumbel() {
+            self.search.best()
+        } else {
+            chosen(&self.search, options, sampling, &mut self.rng)
+        }
+        .ok_or(SelfPlayError::Broken)?;
         let action = self.search.action(option).ok_or(SelfPlayError::Broken)?;
         let sample = full.then(|| {
-            let visits =
-                (0u32..).zip(&self.actions).map(|(o, &a)| (a, self.search.visits(o))).collect();
-            Sample { ply, value: self.search.value(), lesson: Lesson::Move(visits) }
+            let lesson = if config.gumbel() {
+                self.search.target(&mut self.mix);
+                Lesson::Improved(
+                    (0u32..)
+                        .zip(&self.actions)
+                        .zip(&self.mix)
+                        .map(|((o, &a), &p)| (a, self.search.visits(o), narrow(p)))
+                        .collect(),
+                )
+            } else {
+                Lesson::Move(
+                    (0u32..).zip(&self.actions).map(|(o, &a)| (a, self.search.visits(o))).collect(),
+                )
+            };
+            Sample { ply, value: self.search.value(), lesson }
         });
         let resigning =
             config.resign.is_some_and(|resign| resigns(&self.search, player, resign.threshold));
@@ -249,6 +351,37 @@ impl<E: Judge> Table<'_, E> {
             return Ok(Moved::Resign(side_of(player), sample));
         }
         Ok(Moved::Play(action, sample))
+    }
+
+    /// A varied opening's move at `s`, where `player` moves (design-gumbel 9): drawn from the network's
+    /// prior raised to `1 / temperature`, with no search. Even chances where the prior gives none.
+    fn opened(
+        &mut self,
+        s: &State,
+        player: Player,
+        temperature: f64,
+    ) -> Result<Action, SelfPlayError> {
+        self.game.actions(s, &mut self.actions);
+        if self.actions.is_empty() {
+            return Err(SelfPlayError::Broken);
+        }
+        let choices = Choices::Actions(player, &self.actions);
+        let _ = self.eval.evaluate(&self.game, s, choices, &mut self.mix);
+        if self.eval.failed() {
+            return Err(SelfPlayError::Stopped);
+        }
+        if self.mix.len() != self.actions.len() {
+            return Err(SelfPlayError::Broken);
+        }
+        let power = 1.0 / temperature;
+        for w in &mut self.mix {
+            *w = if w.is_finite() && *w > 0.0 { w.powf(power) } else { 0.0 };
+        }
+        if self.mix.iter().sum::<f64>() <= 0.0 {
+            self.mix.fill(1.0);
+        }
+        let drawn = draw(&self.mix, self.rng.next_f64());
+        self.actions.get(drawn).copied().ok_or(SelfPlayError::Broken)
     }
 
     /// The picks at the joint pick `s`: a full search unless picks draw them as moves do, one side's
@@ -273,14 +406,25 @@ impl<E: Judge> Table<'_, E> {
                     return Err(SelfPlayError::Broken);
                 };
                 let n = counts[player.index()];
-                let option = chosen(&self.search, n, sampling, &mut self.rng)
-                    .ok_or(SelfPlayError::Broken)?;
-                let visits = (0..n).map(|o| self.search.visits(o)).collect();
+                let option = if config.gumbel() {
+                    self.search.best()
+                } else {
+                    chosen(&self.search, n, sampling, &mut self.rng)
+                }
+                .ok_or(SelfPlayError::Broken)?;
+                let visits: Vec<u32> = (0..n).map(|o| self.search.visits(o)).collect();
                 let picks = match player {
                     Player::First => [option, 0],
                     Player::Second => [0, option],
                 };
-                (picks, Lesson::Pick { side: side_of(player), visits })
+                let lesson = if config.gumbel() {
+                    self.search.target(&mut self.mix);
+                    let target = self.mix.iter().map(|&p| narrow(p)).collect();
+                    Lesson::PickImproved { side: side_of(player), visits, target }
+                } else {
+                    Lesson::Pick { side: side_of(player), visits }
+                };
+                (picks, lesson)
             }
             Some(Root::Pair(_)) => {
                 let mut picks = [0; 2];
@@ -310,10 +454,14 @@ impl<E: Judge> Table<'_, E> {
 /// full search's root takes the noise, and its result is kept as a lesson. Up to `sample_turns`, a move
 /// or a one-sided pick is drawn by its visits; after that the most visited is played. Where both sides
 /// pick, each purifies its average mix and draws from it. With resignation on, a move's search may end
-/// the game, unless the game was drawn at its start to be played out.
+/// the game, unless the game was drawn at its start to be played out. Under the Gumbel root
+/// (design-gumbel 3) there is no noise and no sampling: the finalist is played at every turn, and the
+/// lessons are the improved policy. With varied openings or a book (design-gumbel 9), the game draws at
+/// its start whether it gets them; a game that does is played and recorded like any other from there.
 ///
 /// # Errors
-/// The network stopped answering, the search stopped, or the search or the game broke its contract.
+/// The network stopped answering, the search stopped, or the search or the game broke its contract,
+/// which a book opening the rules refuse counts as.
 pub fn play<E: Judge>(
     config: &SelfPlayConfig,
     eval: &mut E,
@@ -321,6 +469,16 @@ pub fn play<E: Judge>(
 ) -> Result<GameRecord, SelfPlayError> {
     let mut rng = SplitMix64::new(seed);
     let played_out = config.resign.is_some_and(|r| rng.next_f64() < r.played_out);
+    // The openings' draws come after resignation's and only when their share is above 0, so a game
+    // without them, or with a share of 0, is the game it was.
+    let varied =
+        config.opening.filter(|o| o.turns > 0 && o.share > 0.0 && rng.next_f64() < o.share);
+    let from_book = config.book.as_ref().and_then(|book| {
+        (book.share > 0.0 && rng.next_f64() < book.share).then(|| {
+            let count = u64::try_from(book.openings.len()).unwrap_or(u64::MAX);
+            usize::try_from(rng.below(count)).unwrap_or(0)
+        })
+    });
     let mut table = Table {
         config,
         eval,
@@ -334,12 +492,31 @@ pub fn play<E: Judge>(
     let mut decisions = Vec::new();
     let mut samples = Vec::new();
     let mut would_resign = None;
+    if let (Some(index), Some(book)) = (from_book, &config.book) {
+        let opening: &[Decision] = book.openings.get(index).map_or(&[], Vec::as_slice);
+        for &decision in opening {
+            s = match decision {
+                Decision::Action(action) => table.game.play(&s, action),
+                Decision::Picks(picks) => table.game.play_joint(&s, picks),
+            }
+            .ok_or(SelfPlayError::Broken)?;
+            decisions.push(decision);
+        }
+    }
     let outcome = loop {
         let ply = u32::try_from(decisions.len()).map_err(|_| SelfPlayError::Broken)?;
         let sampling = s.turn() <= config.sample_turns;
         match table.game.node(&s) {
             Node::Over(_) => break s.outcome().ok_or(SelfPlayError::Broken)?,
             Node::Move(player) => {
+                if let Some(opening) = varied
+                    && s.turn() <= opening.turns
+                {
+                    let action = table.opened(&s, player, opening.temperature)?;
+                    decisions.push(Decision::Action(action));
+                    s = table.game.play(&s, action).ok_or(SelfPlayError::Broken)?;
+                    continue;
+                }
                 let moved = table.moved(&s, player, ply, sampling, played_out)?;
                 let (action, sample) = match moved {
                     Moved::Resign(side, sample) => {

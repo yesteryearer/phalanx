@@ -5,7 +5,8 @@
 //! A file is a header, then games until the end:
 //!
 //! - **Header:** the bytes `PHXG`, the format's version as a `u16`, and the ruleset's id as a `u16` length
-//!   and its UTF-8 bytes. Every number is little-endian.
+//!   and its UTF-8 bytes. Every number is little-endian. The version is 2; version 1, which lacks the two
+//!   lessons the Gumbel rules leave (design-gumbel M5), still reads.
 //! - **Game:** its body's length as a `u32`, then the body:
 //!   - the game's seed, `u64`;
 //!   - the winner, `u8`: 0 for a draw, 1 for Athens, 2 for Sparta; the reason, `u8`: 0 centre,
@@ -19,7 +20,10 @@
 //!     then each action's index, `u16`, and visits, `u32`; 1 for a pick where one side chooses, that side,
 //!     `u8` (0 Athens, 1 Sparta), the count of options, `u16`, and each option's visits, `u32`; 2 for a
 //!     pick where both choose, each side's count of options, `u16`, followed by its average mix, `f64`
-//!     each.
+//!     each; 3 for a move under the Gumbel rules, the count of actions, `u16`, then each action's index,
+//!     `u16`, visits, `u32`, and improved probability, `f32`; 4 for a one-sided pick under the Gumbel
+//!     rules, the side, `u8`, the count of options, `u16`, each option's visits, `u32`, then each
+//!     option's improved probability, `f32`.
 
 use core::fmt;
 
@@ -30,8 +34,11 @@ use phalanx_search::Game;
 /// The file's first four bytes.
 pub const MAGIC: [u8; 4] = *b"PHXG";
 
-/// The format's version.
-pub const VERSION: u16 = 1;
+/// The format's version, which new files are written in.
+pub const VERSION: u16 = 2;
+
+/// The versions this code reads: 1, before the Gumbel rules' lessons, and 2.
+pub const READABLE: [u16; 2] = [1, 2];
 
 /// One decision of a game, in order from the start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +63,26 @@ pub enum Lesson {
     },
     /// A pick where both sides choose: each side's average mix, Athens' first.
     Blind([Vec<f64>; 2]),
+    /// A move under the Gumbel rules (design-gumbel M5): each legal action, in the game's order, with the
+    /// visits its child had and its probability under the improved policy, the lesson proper.
+    Improved(Vec<(Action, u32, f32)>),
+    /// A pick where only `side` chooses, under the Gumbel rules: each option's visits and its improved
+    /// probability.
+    PickImproved {
+        /// The side that picks.
+        side: Side,
+        /// Each option's visits, by option.
+        visits: Vec<u32>,
+        /// Each option's probability under the improved policy, by option.
+        target: Vec<f32>,
+    },
+}
+
+impl Lesson {
+    /// Whether the lesson is a move's: a position where a side moves, not a combat's picks.
+    pub const fn is_move(&self) -> bool {
+        matches!(self, Lesson::Move(_) | Lesson::Improved(_))
+    }
 }
 
 /// A position a full search judged, and what it taught (design-achilles-v0.1 3.3).
@@ -110,7 +137,7 @@ impl fmt::Display for RecordError {
         match self {
             RecordError::Magic => f.write_str("not a game file"),
             RecordError::Version(v) => {
-                write!(f, "game file version {v}, but only {VERSION} is read")
+                write!(f, "game file version {v}, but only 1 and {VERSION} are read")
             }
             RecordError::Rules => f.write_str("the file's ruleset id is not one"),
             RecordError::Truncated => f.write_str("the bytes end inside a game"),
@@ -239,6 +266,26 @@ pub fn write_game(record: &GameRecord, out: &mut Vec<u8>) {
                     }
                 }
             }
+            Lesson::Improved(options) => {
+                body.push(3);
+                put_count(&mut body, options.len(), u16_bytes);
+                for (action, n, p) in options {
+                    body.extend_from_slice(&action.index().to_le_bytes());
+                    body.extend_from_slice(&n.to_le_bytes());
+                    body.extend_from_slice(&p.to_le_bytes());
+                }
+            }
+            Lesson::PickImproved { side, visits, target } => {
+                body.push(4);
+                body.push(u8::from(*side == Side::Sparta));
+                put_count(&mut body, visits.len(), u16_bytes);
+                for n in visits {
+                    body.extend_from_slice(&n.to_le_bytes());
+                }
+                for p in target.iter().take(visits.len()) {
+                    body.extend_from_slice(&p.to_le_bytes());
+                }
+            }
         }
     }
     put_count(out, body.len(), u32_bytes);
@@ -316,7 +363,7 @@ pub fn read_header(bytes: &[u8]) -> Result<(Ruleset, usize), RecordError> {
         return Err(RecordError::Magic);
     }
     let version = r.u16()?;
-    if version != VERSION {
+    if !READABLE.contains(&version) {
         return Err(RecordError::Version(version));
     }
     let length = usize::from(r.u16()?);
@@ -416,6 +463,29 @@ fn read_game(board: &Board, body: &[u8]) -> Result<GameRecord, RecordError> {
                 let sparta = mix()?;
                 Lesson::Blind([athens, sparta])
             }
+            3 => {
+                let k = r.short_count(10)?;
+                let mut options = Vec::with_capacity(k);
+                for _ in 0..k {
+                    let index = r.u16()?;
+                    let action =
+                        Action::from_index(board, index).ok_or(RecordError::Malformed("action"))?;
+                    let n = r.u32()?;
+                    options.push((action, n, r.f32()?));
+                }
+                Lesson::Improved(options)
+            }
+            4 => {
+                let side = match r.u8()? {
+                    0 => Side::Athens,
+                    1 => Side::Sparta,
+                    _ => return Err(RecordError::Malformed("side")),
+                };
+                let k = r.short_count(8)?;
+                let visits = (0..k).map(|_| r.u32()).collect::<Result<Vec<_>, _>>()?;
+                let target = (0..k).map(|_| r.f32()).collect::<Result<Vec<_>, _>>()?;
+                Lesson::PickImproved { side, visits, target }
+            }
             _ => return Err(RecordError::Malformed("lesson")),
         };
         samples.push(Sample { ply, value, lesson });
@@ -431,6 +501,75 @@ fn read_game(board: &Board, body: &[u8]) -> Result<GameRecord, RecordError> {
         turns,
         would_resign,
     })
+}
+
+/// How sharp a game's move lessons were for one side (design-gumbel M10): how many there were, and the
+/// sums of their targets' entropies, their visits' entropies and their targets' largest probabilities, so
+/// that a mean comes out by dividing by `lessons`. A move lesson's target is the improved policy under
+/// the Gumbel rules, and the visit shares otherwise.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Sharpness {
+    /// The side's move lessons.
+    pub lessons: u32,
+    /// The sum of the targets' entropies, in nats.
+    pub target_entropy: f64,
+    /// The sum of the visit distributions' entropies, in nats.
+    pub visit_entropy: f64,
+    /// The sum of the targets' largest probabilities.
+    pub top_target: f64,
+}
+
+/// The entropy in nats of the distribution `weights` make once scaled to sum to 1: `−Σ p ln p` over the
+/// positive weights; 0 with no weight.
+pub fn entropy(weights: &[f64]) -> f64 {
+    let total: f64 = weights.iter().filter(|&&w| w > 0.0).sum();
+    if total <= 0.0 {
+        return 0.0;
+    }
+    -weights
+        .iter()
+        .filter(|&&w| w > 0.0)
+        .map(|&w| {
+            let p = w / total;
+            p * p.ln()
+        })
+        .sum::<f64>()
+}
+
+impl GameRecord {
+    /// Each side's sharpness over the game's move lessons (design-gumbel M10), Athens' first: the side
+    /// to act at each lesson's position, found by replaying the game under `rules`.
+    ///
+    /// # Errors
+    /// A game that does not replay, or a sample past its end.
+    pub fn sharpness(&self, rules: &Ruleset) -> Result<[Sharpness; 2], RecordError> {
+        let replayed = self.replay(rules)?;
+        let mut out = [Sharpness::default(); 2];
+        for sample in &self.samples {
+            let ply = usize::try_from(sample.ply).map_err(|_| RecordError::Malformed("ply"))?;
+            let state = replayed.states.get(ply).ok_or(RecordError::Malformed("ply"))?;
+            let (visits, target): (Vec<f64>, Vec<f64>) = match &sample.lesson {
+                Lesson::Move(options) => {
+                    let visits: Vec<f64> = options.iter().map(|&(_, n)| f64::from(n)).collect();
+                    (visits.clone(), visits)
+                }
+                Lesson::Improved(options) => (
+                    options.iter().map(|&(_, n, _)| f64::from(n)).collect(),
+                    options.iter().map(|&(_, _, p)| f64::from(p)).collect(),
+                ),
+                Lesson::Pick { .. } | Lesson::PickImproved { .. } | Lesson::Blind(_) => continue,
+            };
+            let sharpness = &mut out[usize::from(state.to_act() == Side::Sparta)];
+            sharpness.lessons += 1;
+            sharpness.target_entropy += entropy(&target);
+            sharpness.visit_entropy += entropy(&visits);
+            let total: f64 = target.iter().filter(|&&p| p > 0.0).sum();
+            if total > 0.0 {
+                sharpness.top_target += target.iter().copied().fold(0.0, f64::max) / total;
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// No identity: an empty tile.
