@@ -7,6 +7,9 @@ Usage: build.py <selfplay|match|diogenes> <data json> <texts dir> <out html>
 - match: Achilles against Diogenes through the arena (play_match.py, the records converter,
   annotate_match.py). Arena games keep no search, so the page shows the network's own view.
 - diogenes: Diogenes against himself (probe's dioself, annotate_dio.py), with Achilles' network looking on.
+- games: several self-play training games from a run's games file (the replay converter, annotate_games.py),
+  a card each. Only the quarter of moves that got a full search were kept, and show what the search weighed;
+  the rest show the network's own view of the position.
 
 The texts dir holds title.txt (the page's name), head.html (its eyebrow, heading and lede), notes.html (the
 "What to notice" items) and fine.html (how the games were played)."""
@@ -18,7 +21,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TEMPLATES = {"selfplay": "template.html", "match": "template_match.html", "diogenes": "template_dio.html"}
+TEMPLATES = {"selfplay": "template.html", "match": "template_match.html", "diogenes": "template_dio.html", "games": "template_games.html"}
 
 
 def check(kind: str, data: dict) -> None:
@@ -35,6 +38,16 @@ def check(kind: str, data: dict) -> None:
     elif kind == "match":
         for g in games:
             assert g["achilles"] in ("A", "S") and all("net" in p for p in g["plies"])
+    elif kind == "games":
+        assert games and "source" in data, "training games carry their source"
+        for g in games:
+            for k, p in enumerate(g["plies"]):
+                # Every move has the network's view; a kept search has the network's priors beside it.
+                assert "net" in p, (g["title"], k)
+                if p["search"] is not None:
+                    assert all(key in p["search"] for key in ("prior", "played", "netTop", "netRank", "net")), (g["title"], k)
+                if p["pickSearch"] and p["pickSearch"]["kind"] == "pick":
+                    assert "prior" in p["pickSearch"], (g["title"], k)
     else:
         for g in games:
             assert all("net" in p and "seconds" in p for p in g["plies"])
